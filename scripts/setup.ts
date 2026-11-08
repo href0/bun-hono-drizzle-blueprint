@@ -591,12 +591,14 @@ function applyPartner(rootDir: string, keepPartner: boolean, dryRun: boolean): b
 
 /**
  * Notes in package.json which boilerplate version and commit the project started from, and whether
- * it kept each feature (`features`, D84) — what `feature:enable` needs to fetch the same code.
+ * it kept each feature (`features`) and the answers a replay needs (`setup`) — what
+ * `feature:enable` needs to rebuild the same files (D78, D84).
  * Returns that version on the first setup, `undefined` when the origin was already recorded.
  */
 function recordBoilerplateOrigin(
   rootDir: string,
-  keepPartner: boolean,
+  request: SetupRequest,
+  identity: ProjectIdentity,
   dryRun: boolean,
 ): string | undefined {
   const packagePath = resolve(rootDir, 'package.json');
@@ -606,10 +608,16 @@ function recordBoilerplateOrigin(
   const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: rootDir, stderr: 'pipe' });
   const commit = head.exitCode === 0 ? head.stdout.toString().trim() : undefined;
   say(
-    `[Setup] ${dryRun ? 'Would record' : 'Record'} the boilerplate origin in package.json (version, commit, partner)`,
+    `[Setup] ${dryRun ? 'Would record' : 'Record'} the boilerplate origin in package.json (version, commit, features, setup)`,
   );
   if (dryRun) return version;
-  packageJson.boilerplate = { version, commit, features: { partner: keepPartner } };
+  // `setup` is what feature:enable replays to rebuild the files setup left (D78, D84).
+  packageJson.boilerplate = {
+    version,
+    commit,
+    features: { partner: request.partner },
+    setup: { name: identity.name, title: identity.title, keepExamples: request.keepExamples },
+  };
   writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, 'utf-8');
   return version;
 }
@@ -844,7 +852,7 @@ function initialize(rootDir: string, request: SetupRequest | undefined, dryRun: 
     }
     newBaseline = applyPartner(rootDir, request.partner, dryRun) || newBaseline;
     if (dryRun) template = partnerPlan.edits.get('.env.example');
-    const boilerplateVersion = recordBoilerplateOrigin(rootDir, request.partner, dryRun);
+    const boilerplateVersion = recordBoilerplateOrigin(rootDir, request, identity, dryRun);
     if (boilerplateVersion !== undefined) {
       startProjectChangelog(rootDir, boilerplateVersion, dryRun);
     }
