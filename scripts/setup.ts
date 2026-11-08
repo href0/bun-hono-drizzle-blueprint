@@ -31,10 +31,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { SNAPSHOT_PATH } from './lib/api-contract/document';
 import { exitOnHelp } from './lib/cli-args';
+import { fillGeneratedSecrets } from './lib/env-secrets';
 import { gitHooksAdvice, readGitState } from './lib/git-hooks';
 import { FEATURES, planFeature } from './lib/feature-prune';
 import { projectChangelog } from './lib/project-changelog';
@@ -740,38 +740,10 @@ function applyIdentity(rootDir: string, id: ProjectIdentity, dryRun: boolean): v
 const DEV_ENV_FILE = '.env.dev';
 const LEGACY_ENV_FILE = '.env';
 
-/**
- * Values the app refuses to start without, generated for a local env file: the JWT secret (32+
- * characters) and the keyring that encrypts partner secrets (one 32-byte key, `k1`). Only those
- * `.env.example` declares: a project without the partner gateway has no keyring.
- */
-const GENERATED_SECRETS: readonly { name: string; generate: () => string }[] = [
-  { name: 'JWT_SECRET', generate: () => randomBytes(48).toString('base64url') },
-  { name: 'PARTNER_SECRET_KEYS', generate: () => `k1:${randomBytes(32).toString('hex')}` },
-  { name: 'PARTNER_SECRET_ACTIVE_KEY_ID', generate: () => 'k1' },
-];
-
-/**
- * Fills each GENERATED_SECRETS variable the env file does not set (empty or missing line). An existing
- * value is never replaced or printed.
- */
+/** Fills the secrets the app refuses to start without (scripts/lib/env-secrets.ts, shared with feature:enable). */
 function ensureGeneratedSecrets(envPath: string, template: string, dryRun: boolean): void {
-  let content = existsSync(envPath) ? readFileSync(envPath, 'utf-8') : '';
-  const generated: string[] = [];
-
-  for (const { name, generate } of GENERATED_SECRETS) {
-    if (!new RegExp(`^${name}=`, 'm').test(template)) continue;
-    if (new RegExp(`^${name}=\\S`, 'm').test(content)) continue;
-    const emptyLine = new RegExp(`^${name}=[ \\t]*$`, 'm');
-    const line = `${name}=${generate()}`;
-    content = emptyLine.test(content)
-      ? content.replace(emptyLine, () => line)
-      : `${content.replace(/\n?$/, '\n')}${line}\n`;
-    generated.push(name);
-  }
-
+  const generated = fillGeneratedSecrets(envPath, template, dryRun);
   if (generated.length === 0) return;
-  if (!dryRun) writeFileSync(envPath, content, 'utf-8');
   say(
     `[Setup] ${dryRun ? 'Would generate' : 'Generated'} ${generated.join(', ')} in ${DEV_ENV_FILE}`,
   );
@@ -806,7 +778,7 @@ function ensureEnvFile(
     return;
   }
 
-  // An existing env file holds local secrets: only APP_NAME and missing GENERATED_SECRETS are
+  // An existing env file holds local secrets: only APP_NAME and missing generated secrets are
   // touched, and no value is ever printed.
   ensureGeneratedSecrets(envPath, template, dryRun);
   if (id) {

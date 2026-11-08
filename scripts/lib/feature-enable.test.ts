@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -8,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,8 +20,8 @@ import {
   gitUpstream,
   planFeatureEnable,
   replayArgs,
-  replayBoth,
   resolveUpstreamRef,
+  runFeatureEnable,
   setupRecordOf,
   UpstreamError,
 } from './feature-enable';
@@ -391,34 +393,209 @@ describe('the boilerplate from git (D79)', () => {
   });
 });
 
-describe('a real replay of setup on this repository', () => {
-  it('restores the partner gateway into the project that setup --no-partner leaves, with no conflict', () => {
-    const repo = join(import.meta.dir, '../..');
-    const replays = replayBoth(repo, partner, gitUpstream(repo, 'HEAD'));
-    const project = scratch();
-    try {
-      expect(existsSync(join(replays.without, 'src/modules/partner-gateway'))).toBe(false);
-      expect(existsSync(join(replays.with, 'src/modules/partner-gateway'))).toBe(true);
+const git = (cwd: string, ...args: string[]): string => {
+  const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+    cwd,
+    encoding: 'utf-8',
+  });
+  expect(result.status).toBe(0);
+  return result.stdout.trim();
+};
 
-      // The project is what setup left without the gateway.
-      cpSync(replays.without, project, {
-        recursive: true,
-        filter: (source) => !source.endsWith('node_modules'),
-      });
-      const plan = planFeatureEnable(project, partner, replays);
-      expect(plan.problems).toEqual([]);
-      expect(plan.merged).toBeGreaterThan(20);
-      apply(project, plan);
-      const generated = ['package.json', 'CHANGELOG.md', 'bun.lock'];
-      for (const file of listing(replays.with)) {
-        if (generated.includes(file) || /^(drizzle|docs\/api)\//.test(file)) continue;
-        if (file.split('/').at(-1)?.startsWith('.env') && !file.endsWith('.env.example')) continue;
-        expect(readFileSync(join(project, file), 'utf-8')).toBe(
-          readFileSync(join(replays.with, file), 'utf-8'),
-        );
-      }
-    } finally {
-      replays.cleanup();
+const LOCAL_ENV = '.env.dev';
+
+describe('runFeatureEnable (the command)', () => {
+  /** A fixture project under git, clean, with a local env file git ignores. */
+  const committed = () => {
+    const { project, ...replays } = fixture();
+    put(project, {
+      '.gitignore': '.env.*\n!.env.example\n',
+      [LOCAL_ENV]: 'JWT_SECRET=kept-as-it-is\n',
+    });
+    git(project, 'init', '-q', '-b', 'main');
+    git(project, 'add', '-A');
+    git(project, 'commit', '-q', '-m', 'project');
+    let cleaned = 0;
+    const deps = (lines: string[]) => ({
+      replays: () => ({
+        ...replays,
+        cleanup: () => {
+          cleaned += 1;
+        },
+      }),
+      log: (line: string) => {
+        lines.push(line);
+      },
+    });
+    return { project, replays, deps, cleanedCount: () => cleaned };
+  };
+
+  it('--dry-run prints the plan and writes nothing', () => {
+    const { project, deps, cleanedCount } = committed();
+    const lines: string[] = [];
+    expect(runFeatureEnable(project, partner, true, deps(lines))).toBe(0);
+    expect(git(project, 'status', '--porcelain')).toBe('');
+    expect(readFileSync(join(project, LOCAL_ENV), 'utf-8')).toBe('JWT_SECRET=kept-as-it-is\n');
+    // The fixture's template declares the keyring only (the real one also its active key id).
+    expect(lines).toContain('[feature:enable] Would generate PARTNER_SECRET_KEYS in .env.dev');
+    expect(lines.at(-1)).toBe('[feature:enable] Nothing was written (--dry-run).');
+    expect(cleanedCount()).toBe(1);
+  });
+
+  it('writes the plan, fills the secrets the feature needs (never printed) and says what is next', () => {
+    const { project, replays, deps } = committed();
+    const lines: string[] = [];
+    expect(runFeatureEnable(project, partner, false, deps(lines))).toBe(0);
+
+    expect(readFileSync(join(project, 'src/app.ts'), 'utf-8')).toBe(
+      readFileSync(join(replays.with, 'src/app.ts'), 'utf-8'),
+    );
+    expect(existsSync(join(project, partner.only[0]))).toBe(true);
+    const env = readFileSync(join(project, LOCAL_ENV), 'utf-8');
+    expect(env).toContain('JWT_SECRET=kept-as-it-is\n');
+    const key = /^PARTNER_SECRET_KEYS=(k1:[0-9a-f]{64})$/m.exec(env)?.[1];
+    expect(key).toBeDefined();
+    expect(lines.join('\n')).not.toContain(key);
+    expect(lines).toContain(
+      '  2. bun run db:generate      (a migration for the tables it brings back)',
+    );
+  });
+
+  it('without a local env file it only says that setup creates one', () => {
+    const { project, deps } = committed();
+    rmSync(join(project, LOCAL_ENV));
+    const lines: string[] = [];
+    expect(runFeatureEnable(project, partner, false, deps(lines))).toBe(0);
+    expect(existsSync(join(project, LOCAL_ENV))).toBe(false);
+    expect(lines).toContain(
+      '[feature:enable] No .env.dev yet: bun run setup creates it with the settings the partner gateway needs',
+    );
+  });
+
+  it('runs the feature’s hook after the files are back (tenancy writes its migration there, D84)', () => {
+    const { project, deps } = committed();
+    const calls: string[] = [];
+    const withHook: Feature = {
+      ...partner,
+      afterEnable: ({ rootDir }) => {
+        calls.push(readFileSync(join(rootDir, 'src/app.ts'), 'utf-8'));
+      },
+    };
+    expect(runFeatureEnable(project, withHook, false, deps([]))).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('gateway');
+  });
+
+  it('refuses uncommitted changes, a folder without git, a feature already on, a plan with problems', () => {
+    const { project, deps } = committed();
+    const lines: string[] = [];
+    put(project, { 'notes.txt': 'work in progress' });
+    expect(runFeatureEnable(project, partner, false, deps(lines))).toBe(1);
+    expect(lines.join('\n')).toContain('the working tree has uncommitted changes');
+    expect(lines.at(-1)).toBe('[feature:enable] Nothing was written.');
+    // --dry-run does not mind them.
+    expect(runFeatureEnable(project, partner, true, deps([]))).toBe(0);
+    rmSync(join(project, 'notes.txt'));
+
+    const noGit = scratch();
+    cpSync(project, noGit, { recursive: true, filter: (source) => !source.endsWith('.git') });
+    const noGitLines: string[] = [];
+    expect(runFeatureEnable(noGit, partner, false, deps(noGitLines))).toBe(1);
+    expect(noGitLines).toContain('  - this is not a git repository');
+
+    const unreachable = (): never => {
+      throw new Error('no replay for a feature that is already on');
+    };
+    for (const boilerplateRecord of [undefined, { features: { partner: true } }]) {
+      put(project, { 'package.json': JSON.stringify({ boilerplate: boilerplateRecord }) });
+      expect(
+        runFeatureEnable(project, partner, true, { replays: unreachable, log: () => undefined }),
+      ).toBe(1);
     }
-  }, 180_000);
+    git(project, 'checkout', '--', 'package.json');
+
+    put(project, { 'docs/guide.md': '# Mine now' });
+    git(project, 'commit', '-q', '-am', 'my guide');
+    const conflictLines: string[] = [];
+    expect(runFeatureEnable(project, partner, false, deps(conflictLines))).toBe(1);
+    expect(conflictLines.join('\n')).toContain('docs/guide.md: 1 conflict(s)');
+    expect(git(project, 'status', '--porcelain')).toBe('');
+  });
+
+  it('a missing boilerplate release is reported, any other failure is not swallowed', () => {
+    const { project } = committed();
+    const lines: string[] = [];
+    const missing = (): never => {
+      throw new UpstreamError('run "git fetch upstream --tags"');
+    };
+    expect(
+      runFeatureEnable(project, partner, true, {
+        replays: missing,
+        log: (line) => lines.push(line),
+      }),
+    ).toBe(1);
+    expect(lines).toContain('  - run "git fetch upstream --tags"');
+    const broken = (): never => {
+      throw new Error('disk full');
+    };
+    expect(() =>
+      runFeatureEnable(project, partner, true, { replays: broken, log: () => undefined }),
+    ).toThrow('disk full');
+  });
+});
+
+describe('feature:enable end to end on this repository', () => {
+  it('a project set up without the partner gateway gets exactly what setup would have kept', () => {
+    const repo = join(import.meta.dir, '../..');
+    /** A clone of this repository's HEAD after a real `bun run setup`, committed. */
+    const setUp = (flags: readonly string[]): string => {
+      const dir = scratch();
+      git(dir, 'clone', '-q', repo, '.');
+      symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
+      appendFileSync(join(dir, '.git/info/exclude'), 'node_modules\n');
+      // Built apart from the call: knip reads the arguments of a spawn written in place as imports
+      // and binaries.
+      const args = [join('scripts', 'setup.ts'), 'e2e-app', '--title=E2E App', ...flags];
+      const setup = spawnSync('bun', args, {
+        cwd: dir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        encoding: 'utf-8',
+      });
+      expect(setup.status).toBe(0);
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-q', '-m', 'setup');
+      return dir;
+    };
+    const project = setUp(['--no-partner']);
+    const kept = setUp([]);
+    expect(existsSync(join(project, 'src/modules/partner-gateway'))).toBe(false);
+
+    const lines: string[] = [];
+    expect(runFeatureEnable(project, partner, false, { log: (line) => lines.push(line) })).toBe(0);
+
+    // Everything but the generated and local files equals the project that kept the gateway.
+    const compared = (root: string): string[] =>
+      listing(root).filter(
+        (file) =>
+          !['package.json', 'CHANGELOG.md', 'bun.lock'].includes(file) &&
+          !/^(drizzle|docs\/api)\//.test(file) &&
+          !(file.split('/').at(-1)?.startsWith('.env') && !file.endsWith('.env.example')),
+      );
+    expect(compared(project)).toEqual(compared(kept));
+    for (const file of compared(kept)) {
+      expect(readFileSync(join(project, file), 'utf-8')).toBe(
+        readFileSync(join(kept, file), 'utf-8'),
+      );
+    }
+    const pkg = (root: string) =>
+      JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as {
+        scripts: Record<string, string>;
+        boilerplate: { features: Record<string, boolean> };
+      };
+    expect(pkg(project).scripts).toEqual(pkg(kept).scripts);
+    expect(pkg(project).boilerplate.features).toEqual({ partner: true });
+    expect(readFileSync(join(project, LOCAL_ENV), 'utf-8')).toMatch(
+      /^PARTNER_SECRET_KEYS=k1:[0-9a-f]{64}$/m,
+    );
+  }, 300_000);
 });

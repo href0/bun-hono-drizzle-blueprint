@@ -10,6 +10,7 @@
     "help": "bun scripts/help.ts",
     "setup": "bun scripts/setup.ts",
     "lint:setup": "bun scripts/setup.ts registry-check --dry-run",
+    "feature:enable": "bun scripts/feature-enable.ts",
     "start": "bun src/index.ts",
     "env": "bun scripts/with-env.ts",
     "start:dev": "bun --env-file=.env.dev --watch src/index.ts < /dev/null 2>&1 | (trap '' INT; exec cat)",
