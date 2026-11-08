@@ -1,0 +1,118 @@
+# Plan — `feature:enable` dan sinkronisasi template
+
+| Atribut | Nilai |
+|---|---|
+| Status | IN PROGRESS — Langkah 1 selesai (di-commit); berikutnya Langkah 2 |
+| Tanggal | 2026-11-08 |
+| Tujuan | Satu command `bun run feature:enable <feature>` yang mengembalikan fitur yang dipangkas `bun run setup` (pertama `partner`; `tenancy` / `webhook` / `integration` menyusul lewat plan masing-masing hanya dengan menambah entri registry). Sinkronisasi template (`template:upgrade`) **bukan** bagian plan ini: plan sendiri, backlog `decisions.md` §3 |
+
+## Lanjut dari sini
+
+**Posisi repo**: branch `feat/feature-enable` dari `main` (`9f77f5c`), belum ada commit. Working tree berisi plan ini, baris backlog `template:upgrade`, dan Langkah 1 (registry `FEATURES`).
+**Sudah diputuskan — jangan tanya lagi**: D78, D79, D81, D82 (sesuai usulan di tabel Keputusan), D83 (`template:upgrade` plan terpisah) dan D84 (registry muat fitur berikutnya tanpa refactor, `boilerplate.features`); urutan plan `feature:enable` → multi-tenancy → lite preset; satu command untuk semua fitur yang bisa dipangkas setup; sumber file dari `upstream` pada rilis tempat proyek mulai (`decisions.md` §3); acceptance menambah kombinasi `setup --no-partner` lalu `feature:enable partner`.
+**Berikutnya**: Langkah 2 (perencana `planFeatureEnable`) setelah user mereview Langkah 1.
+
+## Konteks (fakta yang sudah dicek)
+
+- Pemangkasan partner: `scripts/lib/partner-prune.ts` — `PARTNER_ONLY` (22 path), `PARTNER_SCRIPTS`, marker `partner:start/end` (4 gaya: `//`, `#`, `<!-- -->`, penanda baris `<!-- partner -->`, pengganti `<!-- no-partner: … -->`), `planPartner()` dihitung di memori; `scripts/setup.ts` memakainya dan mencatat `package.json` → `boilerplate` `{version, commit, partner}`.
+- Setelah setup, **marker dihapus** dari proyek (`planPartner` pada proyek yang sudah diinisialisasi mengembalikan plan kosong, `partner-prune.ts:216`). Jadi region yang hilang tidak bisa dipasang kembali di tempatnya dari file proyek sendiri — harus dari `upstream`.
+- Hari ini mengaktifkan kembali dikerjakan manual: `docs/standards/project-setup.md` §4.3 (4 langkah). `git-workflow.md` §1.2 menjelaskan `upstream` dan bahwa `git merge upstream/main` sengaja konflik.
+- Acceptance: `COMBOS` 1–3 di `scripts/lib/acceptance.ts:31`; `SETUP_OPTION_COVERAGE` (R91) memaksa kombinasi untuk opsi setup baru. `feature:enable` bukan opsi setup, tetapi backlog meminta kombinasi 4.
+- Aturan terkait: R82 (marker seimbang, `lint:setup`), R90 (rujukan plan / ID `D…` tanpa baris), R91.
+
+## Rancangan (usulan)
+
+**Sumber**: `git show <ref>:<path>` dari remote `upstream`, dengan `<ref>` = `boilerplate.commit`, fallback tag `v<boilerplate.version>`. Memakai commit yang di-pin (bukan `main` upstream) sehingga file yang dikembalikan cocok dengan basis proyek; menaikkan pin adalah tugas sinkronisasi template.
+
+**Mengembalikan region di file bersama — merge tiga arah**: untuk tiap file ber-marker, `base` = file upstream dipangkas tanpa fitur, `theirs` = file upstream dengan fitur (marker dibuang), `ours` = file proyek; `git merge-file -p ours base theirs`. Perubahan proyek di sekitar region tetap utuh; bila bentrok, **tidak ada yang ditulis** (pola setup: rencana dulu, tulis kemudian) dan command mencetak daftar file + baris yang bentrok.
+
+**File khusus fitur (`PARTNER_ONLY`) dan script `package.json`**: disalin dari `upstream`; menolak menimpa path yang sudah ada dan berbeda.
+
+**Registry fitur**: `partner-prune.ts` diubah menjadi `FEATURES` (nama, nama marker, `only` paths, scripts, penanda). Perilaku `setup` tidak berubah; `tenancy` / `webhook` / `integration` nanti hanya menambah entri. Menambah entri tanpa marker / path yang cocok gagal di `lint:setup` seperti sekarang.
+
+**Fitur berikutnya (D84)**: `webhook` / `integration` hanya menambah entri registry (path, region, script, kunci env, scaffold kind). `tenancy` menambah entri dengan hook `afterEnable` yang menulis migrasi backfill; hook dijalankan setelah file dan region, dan ikut batal bila rencana bentrok.
+
+**Setelah menulis**: `package.json` → `boilerplate.features.partner = true`; cetak langkah berikutnya (`bun run db:generate`, `bun run openapi:update` oleh developer, `validate:full`). Perintah database tidak dijalankan command.
+
+**Mode**: `--dry-run` (rencana saja), tolak bila working tree kotor, tolak bila fitur sudah aktif, tolak tanpa terminal hanya bila argumen kurang (semua jawaban lewat flag — `quality-gates.md` §2).
+
+## Keputusan
+
+ID memakai nomor berikutnya (`D78`…); barisnya masuk `decisions.md` §1 di akhir plan.
+
+| ID | Keputusan | Opsi | Usulan | Alasan |
+|---|---|---|---|---|
+| D78 | **DISETUJUI** — Cara mengembalikan region di file bersama | (a) tiga arah `git merge-file` · (b) salin file upstream utuh · (c) tetap manual | (a) | (b) menimpa kode proyek; (c) adalah keadaan sekarang. (a) menjaga perubahan proyek dan jujur soal bentrok |
+| D79 | **DISETUJUI** — Acuan versi sumber | (a) `boilerplate.commit` / tag yang di-pin · (b) tag terbaru upstream | (a) | File yang kembali sesuai dengan basis proyek; (b) membawa perubahan platform lain secara diam-diam — itu tugas `template:upgrade` |
+| D80 | ~~Nama command sinkronisasi template~~ — pindah ke plan `template:upgrade` (usulan di sana: `template:upgrade`, pola `<area>:<action>`) | — | — | Keluar dari cakupan plan ini (D83) |
+| D81 | **DISETUJUI** — Bentrok merge | (a) tulis penanda konflik di file · (b) tulis nol file, cetak daftar | (b) | Konsisten dengan setup (tidak setengah jadi); developer menyelesaikan bentrok dengan melihat daftar |
+| D82 | **DISETUJUI** — Command menyiapkan env (`PARTNER_*` di `.env.dev`)? | (a) ya, memakai fungsi env setup · (b) hanya cetak petunjuk | (a) | Setup sudah mengisi kunci itu; tanpa kunci aplikasi menolak start. Hanya menambah kunci yang belum ada, tidak pernah membaca / mencetak nilai |
+| D84 | **DISETUJUI user 2026-11-08** — Registry harus muat `webhook`, `integration`, `tenancy` tanpa refactor inti | (a) registry berisi `only`, `scripts`, `envKeys`, `scaffoldKinds`, marker per fitur, hook opsional `afterEnable`; `package.json` → `boilerplate.features: {partner: true, …}` (kunci lama `partner` tetap dibaca) · (b) khusus partner dulu, generalisasi nanti | (a) | `tenancy` bukan pemangkasan (kolom + policy + migrasi backfill) sehingga butuh hook; satu boolean tidak cukup untuk banyak fitur. Region fitur berbeda boleh berdampingan / bersarang, fitur yang sama tidak; merge tiga arah dihitung per fitur dengan keadaan fitur lain sesuai proyek |
+| D83 | Cakupan plan — **DISETUJUI user 2026-11-08** | (a) satu plan · (b) `template:upgrade` plan sendiri | (b) | `template:upgrade` memindahkan banyak file platform (pin naik, perubahan proyek luas) dan akan menahan fitur yang sudah siap |
+
+## Langkah
+
+| # | Langkah | 🔍 | Status | Commit |
+|---|---|---|---|---|
+| 1 | Registry `FEATURES` (D84): ubah `partner-prune.ts` tanpa perubahan perilaku, format `boilerplate.features` |  | ✅ | lihat Log |
+| 2 | Perencana `planFeatureEnable` (baca `upstream`, merge tiga arah, dry-run) | | ⬜ | |
+| 3 | Command `bun run feature:enable <feature>` (tulis, guard, env, `package.json`, help) | 🔍 | ⬜ | |
+| 4 | Acceptance kombinasi 4, docs (`project-setup.md` §4.3, `git-workflow.md`, ARCHITECTURE §12 bila ada aturan baru), CHANGELOG | | ⬜ | |
+| 5 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ | |
+
+Legenda: ⬜ belum · 🔄 dikerjakan · 👀 menunggu review · ✅ selesai · ⏸ ditunda
+
+### Langkah 1 — Registry `FEATURES`
+
+**Langkah**: generalisasi `scripts/lib/partner-prune.ts` (nama berkas ikut, termasuk test) menjadi registry fitur berparameter nama marker; `scripts/setup.ts` dan `lint:setup` memakai registry itu. Tanpa perubahan perilaku, tanpa perubahan marker di berkas.
+
+**Selesai bila**:
+- [ ] Test lama `setup` / prune tetap hijau tanpa diubah asersinya; keluaran `setup --dry-run` identik sebelum dan sesudah (dibandingkan)
+- [ ] Chaos: hapus satu marker `partner:end` → `lint:setup` gagal; kembalikan
+- [ ] Test kontrak registry dengan fitur palsu `demo` (fixture): marker di file yang sama dengan `partner`, `envKeys`, `scaffoldKinds`, hook `afterEnable` — hijau tanpa mengubah kode inti; chaos: kode inti yang menyebut `partner` secara harfiah di luar entri registry → `lint:setup` gagal
+- [ ] `package.json` lama (`boilerplate.partner`) tetap terbaca; setup baru menulis `boilerplate.features`
+- [ ] Gate (`quality-gates.md` §4) hijau; `project-setup.md` §4.2 / §6 menyebut registry
+
+### Langkah 2 — Perencana `planFeatureEnable`
+
+**Langkah**: fungsi murni yang menerima pembaca berkas upstream (injeksi, bukan `git` langsung) dan menghitung: path yang disalin, hasil merge tiap file bersama, bentrok, script `package.json`. Pembaca nyata memakai `git show` dari `upstream`; test memakai pembaca palsu dan satu test dengan repo git sementara.
+
+**Selesai bila**:
+- [ ] Test: merge bersih (kode proyek di sekitar region tetap), bentrok → nol edit + daftar, path khusus fitur sudah ada & berbeda → ditolak, `upstream` / commit tidak ada → pesan yang menyebut cara memperbaiki
+- [ ] Hasil rencana fitur `partner` pada `--no-partner` hasil setup sama dengan boilerplate pada `--keep partner` (setara byte, selain `package.json` `boilerplate` dan migrasi) — dibuktikan di test dengan fixture
+- [ ] Gate hijau
+
+### Langkah 3 — Command `feature:enable` 🔍
+
+**Langkah**: `scripts/feature-enable.ts`, entri di `package.json` + `scripts/lib/commands.ts` (`bun run help`, `--help`), guard (tree bersih, fitur belum aktif, `--dry-run`), penulisan, `boilerplate.partner = true`, env sesuai D82, daftar langkah berikutnya.
+
+**Selesai bila**:
+- [ ] Test integrasi script pada proyek hasil `setup --no-partner` di direktori sementara: sebelum → tidak ada gateway; sesudah → semua path dan region ada
+- [ ] Tanpa terminal tidak pernah bertanya (flag saja); `--help` tidak menjalankan apa pun
+- [ ] Checkpoint 🔍: langkah 1–3 dibaca ulang terhadap kode, laporan, STOP
+
+### Langkah 4 — Acceptance dan dokumen
+
+**Langkah**: `COMBOS` kombinasi 4 (`setup --no-partner` → `feature:enable partner` → gate lulus dan gateway menjawab lewat HTTP), `project-setup.md` §4.3 diganti dengan command, `git-workflow.md` §1.2 merujuknya, `manual-acceptance.md`, CHANGELOG `[Unreleased]`, backlog `decisions.md` §3 (baris `feature:enable` dihapus; baris `template:upgrade` tetap).
+
+**Selesai bila**:
+- [ ] `bun run env dev acceptance --combo 4` lulus (±6 menit, di background)
+- [ ] `docs:build` (tautan) dan `validate:full` hijau
+
+### Langkah 5 — Review penutupan 🔍
+
+Semua langkah dibaca ulang dengan daftar periksa `README.md` §*Review checkpoints* (7 poin; terutama poin 5: `setup` default, `--keep-examples`, `--no-partner`). Hasil: daftar temuan, STOP. Setelah itu keputusan D78–D83 ke `decisions.md` §1, item tertunda ke §3, file plan dihapus di commit terakhir.
+
+## Risiko
+
+- Merge tiga arah bergantung pada `upstream` yang masih punya commit pin (repo di-force-push / remote hilang): pesan galat harus menyebut tag `v<version>` sebagai cadangan, dan salinan tanpa git tidak punya sumber sama sekali — ditolak dengan petunjuk.
+- Proyek yang sudah mengubah banyak sekitar region (mis. `src/app.ts`) akan bentrok; itu sebabnya D81 menulis nol file.
+- Migrasi `partner_credentials` dibuat developer (`db:generate`); command tidak menyentuh database.
+
+## Log
+
+| Tanggal | Langkah | Catatan |
+|---|---|---|
+| 2026-11-08 | 1 | `partner-prune.ts` → `feature-prune.ts` (+ test): `FEATURES.partner`, `planFeature`, `pruneRegions(…, feature, keep)`, `withoutFeatureScripts`, `recordedFeatures` (membaca `boilerplate.features` dan boolean lama `partner`); `setup.ts` memakainya dan menulis `features: { partner }`. Marker berparameter nama fitur; region fitur berbeda boleh berdampingan / bersarang. Dokumen: ARCHITECTURE R82, `structure.md`, `project-setup.md` §1/§4/§6, skill `init-project`, D39 dan satu baris backlog. **Baris D78–D84 sudah ditambahkan ke `decisions.md` §1** (R90 mewajibkan baris untuk ID yang dikutip kode; D80 menjadi baris "perintah sinkronisasi punya plan sendiri"). Verifikasi: `setup --dry-run` dan `--dry-run --no-partner` identik byte demi byte dengan sebelum perubahan; `validate:full` hijau (1429 test, coverage 99,72 % / 98,39 %); `build`, `docs:build` hijau; chaos: hapus satu `// partner:end` di `src/app.ts` → `lint:setup` gagal ("markers are out of sync"), dipulihkan → hijau. **Penyimpangan**: (1) `scaffoldKinds` tidak dimasukkan ke registry — kind scaffold sudah terikat ke region marker dan script `scaffold:partner`, jadi tidak ada pembacanya; mudah ditambah bila Langkah 3 butuh. (2) Chaos "kode inti menyebut `partner` harfiah di luar entri registry → `lint:setup` gagal" **belum** dibuat: `lint:setup` hanya memindai `src/`, `test/`, `.env.example`, bukan `scripts/`; perlu aturan / test baru — usul di laporan. **Belum diverifikasi**: `test:int`, `verify:scaffold`, acceptance (belum ada setup nyata di clone baru). |
+| 2026-11-08 | 1 | Tindak lanjut atas dua penyimpangan, mengikuti rekomendasi: (1) `scaffoldKinds` ditunda sampai Langkah 3 butuh. (2) Test penjaga dibuat di `feature-prune.test.ts` ("the pruning code is generic"): kode inti tidak boleh menyebut nama fitur di luar entri `FEATURES`; pembaca format lama kini memakai `FEATURES.partner.name`. Chaos: satu `const leak = 'partner'` ditambahkan → test gagal, dipulihkan → hijau. Enforcer R82 yang sama (`[test:feature-prune]`), kalimatnya ditambah. Verifikasi tambahan: `test:int` (66 test) dan `verify:scaffold` hijau. |
+| 2026-11-08 | — | Plan disusun di branch `feat/feature-enable`; belum ada kode. Keputusan D78–D84 disetujui user (D80 dipindah ke plan `template:upgrade`). |

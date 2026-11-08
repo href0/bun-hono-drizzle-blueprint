@@ -40,7 +40,7 @@ The full setup:
 
 3. **Keeps or removes the partner gateway** (§4): kept, only its markers are dropped; `--no-partner` removes it (then the migrations and the contract baseline are regenerated as in step 2).
 
-4. **Records the origin** in `package.json` → `boilerplate`: the boilerplate version, the commit it was cloned at (when the clone has git history) and `partner: true | false`. It marks the project as initialized and is what a future `partner:enable` needs (§4.3). On that first setup only, `CHANGELOG.md` starts over (`scripts/lib/project-changelog.ts`): the boilerplate's entries describe its releases, not yours, so the file keeps one line naming the release you started from and an empty `[Unreleased]`; the boilerplate's history stays readable from its tags (`git show vX.Y.Z:CHANGELOG.md`, [git-workflow.md](git-workflow.md) §1.2).
+4. **Records the origin** in `package.json` → `boilerplate`: the boilerplate version, the commit it was cloned at (when the clone has git history) and `features`, e.g. `{ "partner": true }` (D84; a project from before it has `partner: true | false` instead, still read). It marks the project as initialized and is what a future `partner:enable` needs (§4.3). On that first setup only, `CHANGELOG.md` starts over (`scripts/lib/project-changelog.ts`): the boilerplate's entries describe its releases, not yours, so the file keeps one line naming the release you started from and an empty `[Unreleased]`; the boilerplate's history stays readable from its tags (`git show vX.Y.Z:CHANGELOG.md`, [git-workflow.md](git-workflow.md) §1.2).
 
 5. **Prepares the env file** as in "Env only"; an existing one gets the new `APP_NAME` only — check `DATABASE_URL` / `POSTGRES_DB` in it yourself.
 
@@ -120,7 +120,7 @@ The partner gateway lets other systems call the API server-to-server with signed
 
 | What | Where |
 |---|---|
-| Code and tests only the gateway needs | `PARTNER_ONLY` in `scripts/lib/partner-prune.ts`: the `partner-credentials` and `partner-gateway` modules, `partnerAuth()` / `requirePartner()`, the partner config, schema, signing util, their tests, `scripts/partner-sign.ts`, the partner guide, the `partner.md` scaffold template |
+| Code and tests only the gateway needs | `only` of the `partner` entry in `FEATURES` (`scripts/lib/feature-prune.ts`, D84): the `partner-credentials` and `partner-gateway` modules, `partnerAuth()` / `requirePartner()`, the partner config, schema, signing util, their tests, `scripts/partner-sign.ts`, the partner guide, the `partner.md` scaffold template |
 | Partner lines of shared files | every marked region (§4.2): `src/app.ts`, error codes, OpenAPI, ESLint channels, scaffold kind `partner`, CI, portal, standards, … |
 | Scripts | `partner:sign`, `scaffold:partner` |
 | Settings | `PARTNER_*` in `.env.example` (and no generated keyring) |
@@ -137,13 +137,13 @@ Partner lines in shared files are marked; setup drops the marker lines (gateway 
 | `.env.example`, YAML | `# partner:start` … `# partner:end` | — |
 | Markdown | `<!-- partner:start -->` … `<!-- partner:end -->` | a line ending with the line marker `<!-- partner -->` is kept only with the gateway (works in code fences and table rows); a whole line `<!-- no-partner: <text> -->` becomes `<text>` without it (e.g. a rule row that must keep its ID) |
 
-MDX has no HTML comments: write `.mdx` without partner-only sentences. Code around a region must stay valid without it (split a condition, an import list, an array); setup formats the changed TypeScript with Prettier. `bun run lint:setup` checks in the boilerplate that every marker is balanced, every `PARTNER_ONLY` path exists, and that the pruned `src/`, `test/` and `.env.example` would not mention a partner any more — a new partner line outside a region fails it (R82).
+MDX has no HTML comments: write `.mdx` without partner-only sentences. Code around a region must stay valid without it (split a condition, an import list, an array); setup formats the changed TypeScript with Prettier. `bun run lint:setup` checks in the boilerplate that every marker is balanced, every `only` path of the feature exists, and that the pruned `src/`, `test/` and `.env.example` would not mention a partner any more — a new partner line outside a region fails it (R82).
 
 ### 4.3 Switching the gateway on later
 
 Not a command yet (backlog: `bun run partner:enable`). By hand, from the boilerplate at the commit in `package.json` → `boilerplate.commit` (the remote `upstream`, [git-workflow.md](git-workflow.md) §1.2); a copy set up without git records no commit — then use the release tag `v<boilerplate.version>`:
 
-1. Copy back the `PARTNER_ONLY` paths.
+1. Copy back the `only` paths of the `partner` entry.
 2. Bring back each marked region of the shared files (`git grep -n "partner:start\|<!-- partner -->" <commit>` in the boilerplate lists them) — merge by hand where your code changed around them.
 3. Restore the `package.json` scripts `partner:sign` / `scaffold:partner` and the `PARTNER_*` settings; generate a keyring (`.env.example` explains how).
 4. `bun run db:generate` (a migration that adds `partner_credentials`), `bun run openapi:update`, then `bun run validate:full`.
@@ -160,5 +160,5 @@ Not a command yet (backlog: `bun run partner:enable`). By hand, from the boilerp
 
 - A new file or setting that carries the project name → a rule in `IDENTITY_RULES`.
 - A new example → an entry in `EXAMPLE_MODULES`: its paths and every registration line, exactly as written.
-- A new partner line in a shared file → a marked region (§4.2); a new partner-only file → `PARTNER_ONLY`.
+- A new partner line in a shared file → a marked region (§4.2); a new partner-only file → `only` of the `partner` entry in `FEATURES`. A new feature that setup can prune is a new entry there (name, `only`, `scripts`, `envKeys`) with markers named after it (`// <name>:start`); regions of different features may sit side by side or inside each other (D84).
 - `bun run lint:setup` (part of `validate`) fails when a rule or an example line no longer matches its file, before anything is written; `bun run acceptance` proves a real setup in a fresh clone, through the wizard, with `--keep-examples` and with `--no-partner` ([configuration.md](configuration.md), item 6; R61).

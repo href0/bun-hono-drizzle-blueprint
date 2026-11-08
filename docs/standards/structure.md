@@ -165,7 +165,7 @@ scripts/
 ├── lib/scripted-prompter.ts    # The Prompter of the tests: answers in order, records the questions and what was drawn (+ lib/scripted-prompter.test.ts)
 ├── lib/setup-wizard.ts         # Arguments of bun run setup and its wizard (D38): name, --title, description, examples, --no-partner (+ lib/setup-wizard.test.ts)
 ├── lib/project-changelog.ts    # The CHANGELOG.md a new project starts with: the boilerplate release it came from, an empty [Unreleased] (+ lib/project-changelog.test.ts)
-├── lib/partner-prune.ts        # The partner switch of setup (D39): marked regions, PARTNER_ONLY, the no-partner simulation of lint:setup (+ lib/partner-prune.test.ts)
+├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
 ├── lib/scaffold-wizard.ts       # The scaffold wizard (D36): questions per shape → the same flags, @clack/prompts (+ lib/scaffold-wizard.test.ts)
 └── purge-refresh-tokens.ts      # `bun run auth:purge-tokens [--days N]`
 ```

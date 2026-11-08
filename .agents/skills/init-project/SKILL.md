@@ -47,7 +47,7 @@ Then ask about the **partner gateway** (`src/modules/partner-credentials`, `src/
 
 Ask for confirmation before continuing.
 
-If the dry run reports `partner gateway markers are out of sync`, STOP: a partner line is outside a marked region or a `PARTNER_ONLY` path is missing — a boilerplate maintenance task, report it.
+If the dry run reports `partner gateway markers are out of sync`, STOP: a partner line is outside a marked region or an `only` path of the `partner` entry in `FEATURES` is missing — a boilerplate maintenance task, report it.
 
 If the dry run reports `example modules out of sync`, STOP: `EXAMPLE_MODULES` in `scripts/setup.ts` no longer matches the codebase (same handling as below), or run with `--keep-examples`.
 
