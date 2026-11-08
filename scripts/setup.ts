@@ -20,7 +20,7 @@
  * no database yet, so its history starts clean. `--keep-examples` keeps them. Same drift guard.
  *
  * The partner gateway is kept (only its markers go) or removed with `--no-partner`: marked regions
- * and PARTNER_ONLY files (scripts/lib/partner-prune.ts, D39).
+ * and the files of a feature (scripts/lib/feature-prune.ts, D39, D84).
  */
 import {
   copyFileSync,
@@ -36,7 +36,7 @@ import { resolve } from 'node:path';
 import { SNAPSHOT_PATH } from './lib/api-contract/document';
 import { exitOnHelp } from './lib/cli-args';
 import { gitHooksAdvice, readGitState } from './lib/git-hooks';
-import { PARTNER_SCRIPTS, planPartner } from './lib/partner-prune';
+import { FEATURES, planFeature } from './lib/feature-prune';
 import { projectChangelog } from './lib/project-changelog';
 import { CancelledError, terminalPrompter } from './lib/prompter';
 import {
@@ -537,13 +537,15 @@ function removeExamples(rootDir: string, dryRun: boolean): boolean {
   return true;
 }
 
+const { partner } = FEATURES;
+
 const printPartnerProblems = (problems: readonly string[]): never => {
   console.error('[Setup] Error: the partner gateway markers are out of sync with the codebase:');
   problems.forEach((problem) => {
     console.error(`  - ${problem}`);
   });
   console.error(
-    '[Setup] Mark the partner lines (// partner:start … // partner:end; scripts/lib/partner-prune.ts) or fix PARTNER_ONLY. No files were changed.',
+    '[Setup] Mark the partner lines (// partner:start … // partner:end; scripts/lib/feature-prune.ts) or fix the partner entry of FEATURES. No files were changed.',
   );
   process.exit(1);
 };
@@ -553,7 +555,7 @@ const printPartnerProblems = (problems: readonly string[]): never => {
  * when the gateway was removed, so the migrations and the contract need a new baseline.
  */
 function applyPartner(rootDir: string, keepPartner: boolean, dryRun: boolean): boolean {
-  const plan = planPartner(rootDir, keepPartner);
+  const plan = planFeature(rootDir, partner, keepPartner);
   if (plan.problems.length > 0) printPartnerProblems(plan.problems);
   if (plan.regions === 0 && plan.remove.length === 0) return false;
   if (keepPartner) {
@@ -562,7 +564,7 @@ function applyPartner(rootDir: string, keepPartner: boolean, dryRun: boolean): b
     );
   } else {
     say(
-      `[Setup] ${dryRun ? 'Would remove' : 'Remove'} the partner gateway (--no-partner): ${plan.remove.length} files / folders, ${plan.regions} marked regions, scripts ${PARTNER_SCRIPTS.join(', ')}`,
+      `[Setup] ${dryRun ? 'Would remove' : 'Remove'} the partner gateway (--no-partner): ${plan.remove.length} files / folders, ${plan.regions} marked regions, scripts ${partner.scripts.join(', ')}`,
     );
   }
   if (dryRun) return !keepPartner;
@@ -589,7 +591,7 @@ function applyPartner(rootDir: string, keepPartner: boolean, dryRun: boolean): b
 
 /**
  * Notes in package.json which boilerplate version and commit the project started from, and whether
- * it kept the partner gateway — what a future `partner:enable` needs to fetch the same code.
+ * it kept each feature (`features`, D84) — what `feature:enable` needs to fetch the same code.
  * Returns that version on the first setup, `undefined` when the origin was already recorded.
  */
 function recordBoilerplateOrigin(
@@ -607,7 +609,7 @@ function recordBoilerplateOrigin(
     `[Setup] ${dryRun ? 'Would record' : 'Record'} the boilerplate origin in package.json (version, commit, partner)`,
   );
   if (dryRun) return version;
-  packageJson.boilerplate = { version, commit, partner: keepPartner };
+  packageJson.boilerplate = { version, commit, features: { partner: keepPartner } };
   writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, 'utf-8');
   return version;
 }
@@ -829,7 +831,7 @@ function initialize(rootDir: string, request: SetupRequest | undefined, dryRun: 
     identity = toIdentity(request);
     say(`[Setup] name=${identity.name} db=${identity.snakeName}_db title="${identity.title}"`);
     // Checked before anything is written: the partner markers fail like a drifted identity rule.
-    const partnerPlan = planPartner(rootDir, request.partner);
+    const partnerPlan = planFeature(rootDir, partner, request.partner);
     if (partnerPlan.problems.length > 0) printPartnerProblems(partnerPlan.problems);
     // Rename first so a freshly created env file inherits the new identity from .env.example.
     applyIdentity(rootDir, identity, dryRun);
