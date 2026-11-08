@@ -28,7 +28,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fillGeneratedSecrets } from './env-secrets';
 import { type Feature, FEATURES, recordedFeatures } from './feature-prune';
 import { titleOf } from './scaffold';
 
@@ -372,4 +373,130 @@ export const planFeatureEnable = (
   plan.edits.set('package.json', `${JSON.stringify(project, null, 2)}\n`);
 
   return plan.problems.length > 0 ? blocked() : plan;
+};
+
+export const FEATURE_ENABLE_USAGE = `Usage: bun run feature:enable <feature> [--dry-run]
+  Brings back a feature that bun run setup removed from this project (${registry.map((one) => one.name).join(', ')}).
+  It replays setup at the boilerplate release the project started from (package.json →
+  boilerplate; the remote upstream must have it: git fetch upstream --tags) without and with the
+  feature, and merges the difference into your files. It stops before writing anything on a
+  conflict with your own changes, a feature file you changed, or uncommitted changes.
+  --dry-run   print what it would change; write nothing
+  Afterwards: bun run db:generate, bun run openapi:update, bun run validate:full.`;
+
+/** The feature of the registry with this name. */
+export const featureByName = (name: string): Feature | undefined =>
+  registry.find((one) => one.name === name);
+
+/** The local development env file: the secrets the feature needs go there (D82). */
+const DEV_ENV_FILE = '.env.dev';
+
+export interface EnableDeps {
+  /** The two setup replays (default: from the remote `upstream` at the pinned release). */
+  replays: (rootDir: string, feature: Feature) => Replays;
+  log: (line: string) => void;
+}
+
+const replaysFromUpstream = (rootDir: string, feature: Feature): Replays =>
+  replayBoth(rootDir, feature, gitUpstream(rootDir, resolveUpstreamRef(rootDir)));
+
+/**
+ * `bun run feature:enable`: checks, plans, and — unless `dryRun` or a problem stops it — writes the
+ * plan, fills the feature's secrets in the local env file, runs its hook and prints what is left
+ * to do. Returns the exit code.
+ */
+export const runFeatureEnable = (
+  rootDir: string,
+  feature: Feature,
+  dryRun: boolean,
+  deps: Partial<EnableDeps> = {},
+): number => {
+  const log =
+    deps.log ??
+    ((line: string): void => {
+      console.log(line);
+    });
+  const say = (line: string): void => {
+    log(`[feature:enable] ${line}`);
+  };
+  const fail = (problems: readonly string[]): number => {
+    say(`Cannot enable the ${feature.label}:`);
+    for (const problem of problems) log(`  - ${problem}`);
+    say('Nothing was written.');
+    return 1;
+  };
+
+  const recorded = recordedFeatures(readFileSync(resolve(rootDir, 'package.json'), 'utf-8'));
+  if (recorded === undefined)
+    return fail(['package.json has no "boilerplate": run bun run setup first']);
+  if (recorded[feature.name]) {
+    return fail([`it is already enabled (package.json → boilerplate.features)`]);
+  }
+  if (!dryRun) {
+    const status = run(rootDir, 'git', ['status', '--porcelain']);
+    if (!status.ok) return fail(['this is not a git repository']);
+    if (status.out.length > 0) {
+      return fail([
+        'the working tree has uncommitted changes: commit or stash them first, so that git diff shows only what feature:enable wrote',
+      ]);
+    }
+  }
+
+  say(`Replaying setup at the boilerplate release, without and with the ${feature.label}…`);
+  let replays: Replays;
+  try {
+    replays = (deps.replays ?? replaysFromUpstream)(rootDir, feature);
+  } catch (error) {
+    if (!(error instanceof UpstreamError)) throw error;
+    return fail([error.message]);
+  }
+  let plan: EnablePlan;
+  try {
+    plan = planFeatureEnable(rootDir, feature, replays);
+  } finally {
+    replays.cleanup();
+  }
+  if (plan.problems.length > 0) return fail(plan.problems);
+
+  say(
+    `${dryRun ? 'Would add' : 'Add'} ${String(plan.copies.size)} file(s) only the ${feature.label} needs`,
+  );
+  say(
+    `${dryRun ? 'Would update' : 'Update'} ${String(plan.edits.size)} file(s): ${[...plan.edits.keys()].join(', ')}`,
+  );
+
+  if (!dryRun) {
+    for (const [file, content] of plan.edits)
+      writeFileSync(resolve(rootDir, file), content, 'utf-8');
+    for (const [file, data] of plan.copies) {
+      mkdirSync(dirname(resolve(rootDir, file)), { recursive: true });
+      writeFileSync(resolve(rootDir, file), data);
+    }
+  }
+
+  const envPath = resolve(rootDir, DEV_ENV_FILE);
+  if (existsSync(envPath)) {
+    const template =
+      plan.edits.get('.env.example') ?? readFileSync(resolve(rootDir, '.env.example'), 'utf-8');
+    const generated = fillGeneratedSecrets(envPath, template, dryRun, feature.envKeys);
+    if (generated.length > 0) {
+      say(`${dryRun ? 'Would generate' : 'Generated'} ${generated.join(', ')} in ${DEV_ENV_FILE}`);
+    }
+  } else {
+    say(
+      `No ${DEV_ENV_FILE} yet: bun run setup creates it with the settings the ${feature.label} needs`,
+    );
+  }
+
+  if (dryRun) {
+    say('Nothing was written (--dry-run).');
+    return 0;
+  }
+  feature.afterEnable?.({ rootDir });
+  say(`The ${feature.label} is back. Next:`);
+  log('  1. Review the changes: git status, git diff');
+  log('  2. bun run db:generate      (a migration for the tables it brings back)');
+  log('  3. bun run openapi:update   (the API contract with its routes)');
+  log('  4. bun run validate:full');
+  return 0;
 };

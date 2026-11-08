@@ -5,6 +5,7 @@
  * the documentation of the same scripts.
  */
 import { ACCEPTANCE_USAGE } from './acceptance';
+import { FEATURE_ENABLE_USAGE } from './feature-enable';
 import { USAGE as SCAFFOLD_USAGE } from './scaffold';
 import { SETUP_USAGE } from './setup-wizard';
 
@@ -74,6 +75,11 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
         script: 'lint:setup',
         summary:
           'Dry run of setup: every identity rule and example registration still matches its file',
+      },
+      {
+        script: 'feature:enable',
+        summary:
+          'Bring back a feature setup removed (partner): replays setup at the release the project started from and merges it into your files (--dry-run first)',
       },
       { script: 'prepare', summary: 'Run by bun install: activates the Husky git hooks' },
     ],
@@ -255,6 +261,7 @@ export const SCRIPT_USAGE: Scripts = {
   Without a command: every command of this project, grouped. With one: what it does, what it runs,
   and its usage. Every scripts/*.ts command also answers --help.`,
   'setup.ts': SETUP_USAGE,
+  'feature-enable.ts': FEATURE_ENABLE_USAGE,
   'with-env.ts': `Usage: bun run env <dev|test|stg|demo|prod> <command> [<argument>…]
   Runs <command> — any package.json script — with the variables of .env.<environment> only, and
   first prints the target database (no credentials). The API starts with bun run start:<environment>.

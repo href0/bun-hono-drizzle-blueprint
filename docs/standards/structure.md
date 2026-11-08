@@ -139,6 +139,7 @@ test/
 scripts/
 ├── help.ts                      # `bun run help [<command>]`: every command, grouped (the registry of lib/commands.ts); prints only
 ├── setup.ts                     # `bun run setup [<name>]` (init-project skill, IDENTITY_RULES, EXAMPLE_MODULES, the partner switch; no name in a terminal → the wizard)
+├── feature-enable.ts            # `bun run feature:enable <feature> [--dry-run]`: brings back a feature setup removed (lib/feature-enable.ts)
 ├── check-coverage.ts            # Coverage gate (THRESHOLDS = the single source of thresholds)
 ├── scaffold.ts                  # `bun run scaffold <kind> <name>`: generates from the scaffold-module templates (a missing argument in a terminal → the wizard)
 ├── verify-scaffold.ts           # `bun run verify:scaffold`: runs the scaffold CLI for every template, then every gate
@@ -166,7 +167,8 @@ scripts/
 ├── lib/setup-wizard.ts         # Arguments of bun run setup and its wizard (D38): name, --title, description, examples, --no-partner (+ lib/setup-wizard.test.ts)
 ├── lib/project-changelog.ts    # The CHANGELOG.md a new project starts with: the boilerplate release it came from, an empty [Unreleased] (+ lib/project-changelog.test.ts)
 ├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
-├── lib/feature-enable.ts       # The plan of feature:enable (D78–D82): two replays of setup at the pinned release (without / with the feature) as base and theirs, a three-way merge with the project's files, the `boilerplate.setup` record (+ lib/feature-enable.test.ts)
+├── lib/feature-enable.ts       # feature:enable (D78–D82): two replays of setup at the pinned release (without / with the feature) as base and theirs, a three-way merge with the project's files, the `boilerplate.setup` record; the command's guards and writes (+ lib/feature-enable.test.ts, end to end on a clone)
+├── lib/env-secrets.ts          # The secrets the app refuses to start without, generated into the local env file when missing — setup and feature:enable (D82; + lib/env-secrets.test.ts)
 ├── lib/scaffold-wizard.ts       # The scaffold wizard (D36): questions per shape → the same flags, @clack/prompts (+ lib/scaffold-wizard.test.ts)
 └── purge-refresh-tokens.ts      # `bun run auth:purge-tokens [--days N]`
 ```

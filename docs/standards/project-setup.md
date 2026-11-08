@@ -40,7 +40,7 @@ The full setup:
 
 3. **Keeps or removes the partner gateway** (§4): kept, only its markers are dropped; `--no-partner` removes it (then the migrations and the contract baseline are regenerated as in step 2).
 
-4. **Records the origin** in `package.json` → `boilerplate`: the boilerplate version, the commit it was cloned at (when the clone has git history) `features`, e.g. `{ "partner": true }`, and `setup` (`name`, `title`, `keepExamples`: what `feature:enable` replays, D78, D84; a project from before them has `partner: true | false` and no `setup`, still read). It marks the project as initialized and is what a future `partner:enable` needs (§4.3). On that first setup only, `CHANGELOG.md` starts over (`scripts/lib/project-changelog.ts`): the boilerplate's entries describe its releases, not yours, so the file keeps one line naming the release you started from and an empty `[Unreleased]`; the boilerplate's history stays readable from its tags (`git show vX.Y.Z:CHANGELOG.md`, [git-workflow.md](git-workflow.md) §1.2).
+4. **Records the origin** in `package.json` → `boilerplate`: the boilerplate version, the commit it was cloned at (when the clone has git history), `features`, e.g. `{ "partner": true }`, and `setup` (`name`, `title`, `keepExamples`: what `feature:enable` replays, D78, D84; a project from before them has `partner: true | false` and no `setup`, still read). It marks the project as initialized and is what `bun run feature:enable` needs (§4.3). On that first setup only, `CHANGELOG.md` starts over (`scripts/lib/project-changelog.ts`): the boilerplate's entries describe its releases, not yours, so the file keeps one line naming the release you started from and an empty `[Unreleased]`; the boilerplate's history stays readable from its tags (`git show vX.Y.Z:CHANGELOG.md`, [git-workflow.md](git-workflow.md) §1.2).
 
 5. **Prepares the env file** as in "Env only"; an existing one gets the new `APP_NAME` only — check `DATABASE_URL` / `POSTGRES_DB` in it yourself.
 
@@ -141,12 +141,21 @@ MDX has no HTML comments: write `.mdx` without partner-only sentences. Code arou
 
 ### 4.3 Switching the gateway on later
 
-Not a command yet (backlog: `bun run partner:enable`). By hand, from the boilerplate at the commit in `package.json` → `boilerplate.commit` (the remote `upstream`, [git-workflow.md](git-workflow.md) §1.2); a copy set up without git records no commit — then use the release tag `v<boilerplate.version>`:
+`bun run feature:enable partner` (D78–D82), on a clean working tree, with the boilerplate as the remote `upstream` ([git-workflow.md](git-workflow.md) §1.2: `git fetch upstream --tags`):
 
-1. Copy back the `only` paths of the `partner` entry.
-2. Bring back each marked region of the shared files (`git grep -n "partner:start\|<!-- partner -->" <commit>` in the boilerplate lists them) — merge by hand where your code changed around them.
-3. Restore the `package.json` scripts `partner:sign` / `scaffold:partner` and the `PARTNER_*` settings; generate a keyring (`.env.example` explains how).
-4. `bun run db:generate` (a migration that adds `partner_credentials`), `bun run openapi:update`, then `bun run validate:full`.
+```bash
+bun run feature:enable partner --dry-run   # what it would add and change; writes nothing
+bun run feature:enable partner
+bun run db:generate                        # a migration that adds partner_credentials
+bun run openapi:update                     # the contract with the partner routes
+bun run validate:full
+```
+
+How it works: it exports the boilerplate at the release the project started from (`package.json` → `boilerplate.commit`, else the tag `v<boilerplate.version>`) twice and replays `bun run setup` on it with the project's answers (`boilerplate.setup`) — once without the gateway, once with it. The difference between the two is what the gateway adds: files only it needs are copied, shared files are merged three ways with yours, so your own changes stay; its scripts go into `package.json`, `boilerplate.features.partner` becomes `true`, and a keyring is generated into the local env file when it has none (never printed). Generated files (`drizzle/`, `docs/api/`) are left to `db:generate` and `openapi:update`.
+
+It stops before writing anything when the working tree has uncommitted changes, when a change of yours sits right next to a line the gateway brings back (a merge conflict: the file and lines are listed — move or commit around them and run it again), when you changed or deleted a file the gateway needs, or when the release is not in the repository. A copy set up without git history has no source to restore from.
+
+A project created before this command exists (it arrives with the boilerplate release that has it) does it by hand, from the boilerplate at `boilerplate.commit` or `v<boilerplate.version>`: copy back the `only` paths of the `partner` entry in `FEATURES`, bring back each marked region of the shared files (`git grep -n "partner:start\|<!-- partner -->" <commit>`), restore the scripts `partner:sign` / `scaffold:partner` and the `PARTNER_*` settings, then the three commands above.
 
 ## 5. After setup
 
