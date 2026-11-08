@@ -166,6 +166,7 @@ scripts/
 ├── lib/setup-wizard.ts         # Arguments of bun run setup and its wizard (D38): name, --title, description, examples, --no-partner (+ lib/setup-wizard.test.ts)
 ├── lib/project-changelog.ts    # The CHANGELOG.md a new project starts with: the boilerplate release it came from, an empty [Unreleased] (+ lib/project-changelog.test.ts)
 ├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
+├── lib/feature-enable.ts       # The plan of feature:enable (D78–D82): two replays of setup at the pinned release (without / with the feature) as base and theirs, a three-way merge with the project's files, the `boilerplate.setup` record (+ lib/feature-enable.test.ts)
 ├── lib/scaffold-wizard.ts       # The scaffold wizard (D36): questions per shape → the same flags, @clack/prompts (+ lib/scaffold-wizard.test.ts)
 └── purge-refresh-tokens.ts      # `bun run auth:purge-tokens [--days N]`
 ```

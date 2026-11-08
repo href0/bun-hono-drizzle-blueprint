@@ -1,0 +1,375 @@
+/**
+ * The plan of `bun run feature:enable <feature>` (D78–D82): what it takes to bring a feature that
+ * `bun run setup` pruned back into a project, computed from the boilerplate at the release the
+ * project started from (`package.json` → `boilerplate`). Nothing is written here: the command
+ * writes `edits` and `copies` only when `problems` is empty (D81).
+ *
+ * The base is not guessed. Setup does more than prune the feature (it removes the examples whose
+ * lines sit next to the feature's regions, renames the identity, reflows imports with Prettier), so
+ * the boilerplate at the pin is exported twice and `setup` is replayed on it with the flags the
+ * project used (`boilerplate.setup`): without the feature = the base, with it = theirs. Then:
+ *
+ * - a file only the replay with the feature has is copied (never over a project file that differs);
+ * - a file both have, with different content, is merged three ways (ours = the project's file), so
+ *   the project's own changes around a region survive; a conflict is a problem naming the lines;
+ * - `package.json` gets the scripts the feature adds and `boilerplate.features.<name> = true`;
+ * - generated and project-owned files (`drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`) are
+ *   left to `db:generate` and `openapi:update`.
+ */
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
+import { type Feature, FEATURES, recordedFeatures } from './feature-prune';
+import { titleOf } from './scaffold';
+
+/** The boilerplate at one release, able to write itself into a folder. */
+export interface UpstreamSource {
+  export(dir: string): void;
+}
+
+export type MergeFile = (
+  ours: string,
+  base: string,
+  theirs: string,
+) => { content: string; conflicts: number };
+
+export class UpstreamError extends Error {}
+
+/** What a replay of setup needs, from `package.json` → `boilerplate.setup`. */
+export interface SetupRecord {
+  name: string;
+  title: string;
+  keepExamples: boolean;
+}
+
+export interface EnablePlan {
+  /** Project files that change (merged shared files, `package.json`), by relative path. */
+  edits: Map<string, string>;
+  /** Files only the feature needs that the project does not have yet. */
+  copies: Map<string, Buffer>;
+  /** Files the feature adds or changes (copied, merged or taken whole). */
+  merged: number;
+  /** Everything that stops the command before it writes (then `edits` and `copies` are empty). */
+  problems: string[];
+}
+
+const run = (cwd: string, command: string, args: readonly string[], input?: Buffer) => {
+  const result = spawnSync(command, [...args], { cwd, input, maxBuffer: 512 * 1024 * 1024 });
+  return { ok: result.status === 0, out: result.stdout, err: result.stderr };
+};
+
+/**
+ * The commit (or, for a copy that recorded none, the release tag) the project started from, D79.
+ * Throws UpstreamError with what to do when this repository does not have it.
+ */
+export const resolveUpstreamRef = (rootDir: string): string => {
+  const { boilerplate } = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf-8')) as {
+    boilerplate?: { version?: string; commit?: string };
+  };
+  if (boilerplate === undefined) {
+    throw new UpstreamError(
+      'package.json has no "boilerplate": this is not a project set up from the boilerplate',
+    );
+  }
+  const candidates = [boilerplate.commit, boilerplate.version && `v${boilerplate.version}`].filter(
+    (ref): ref is string => typeof ref === 'string' && ref !== '',
+  );
+  for (const ref of candidates) {
+    if (run(rootDir, 'git', ['cat-file', '-e', `${ref}^{commit}`]).ok) return ref;
+  }
+  throw new UpstreamError(
+    `the boilerplate release this project started from (${candidates.join(' / ') || 'not recorded'}) is not in this repository: run "git fetch upstream --tags" (docs/standards/git-workflow.md §1.2); a copy set up without git history has no source to restore from`,
+  );
+};
+
+/** The boilerplate at `ref`, exported with `git archive`. */
+export const gitUpstream = (rootDir: string, ref: string): UpstreamSource => ({
+  export: (dir) => {
+    const archive = run(rootDir, 'git', ['archive', '--format=tar', ref]);
+    if (!archive.ok) {
+      throw new UpstreamError(`git archive ${ref} failed: ${archive.err.toString()}`);
+    }
+    mkdirSync(dir, { recursive: true });
+    const unpacked = run(dir, 'tar', ['-x', '-f', '-'], archive.out);
+    if (!unpacked.ok) throw new UpstreamError(`tar failed: ${unpacked.err.toString()}`);
+  },
+});
+
+/** `git merge-file`: the exit code is the number of conflicts (capped), above 127 an error. */
+export const gitMergeFile: MergeFile = (ours, base, theirs) => {
+  const dir = mkdtempSync(join(tmpdir(), 'feature-merge-'));
+  try {
+    writeFileSync(join(dir, 'ours'), ours);
+    writeFileSync(join(dir, 'base'), base);
+    writeFileSync(join(dir, 'theirs'), theirs);
+    const merged = spawnSync(
+      'git',
+      [
+        'merge-file',
+        '-p',
+        '-L',
+        'project',
+        '-L',
+        'without',
+        '-L',
+        'with',
+        'ours',
+        'base',
+        'theirs',
+      ],
+      { cwd: dir, maxBuffer: 256 * 1024 * 1024 },
+    );
+    if (merged.status === null || merged.status > 127) {
+      throw new UpstreamError(`git merge-file failed: ${merged.stderr.toString('utf-8').trim()}`);
+    }
+    return { content: merged.stdout.toString('utf-8'), conflicts: merged.status };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/**
+ * The answers setup was given. A project from before D84 recorded none: its package name, the
+ * title derived from it and whether the example `orders` module is still there stand in.
+ */
+export const setupRecordOf = (rootDir: string): SetupRecord => {
+  const pkg = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf-8')) as {
+    name?: string;
+    boilerplate?: { setup?: Partial<SetupRecord> };
+  };
+  const recorded = pkg.boilerplate?.setup;
+  const name = recorded?.name ?? pkg.name ?? '';
+  return {
+    name,
+    title: recorded?.title ?? titleOf(name),
+    keepExamples: recorded?.keepExamples ?? existsSync(resolve(rootDir, 'src/modules/orders')),
+  };
+};
+
+const registry = Object.values(FEATURES) as readonly Feature[];
+
+/** Built, not written whole: knip would read a spawn argument that looks like a path as an import. */
+const SETUP_SCRIPT = join('scripts', 'setup.ts');
+
+/**
+ * The arguments of the setup replay: the project's name, title and examples, `--no-<feature>` for
+ * every feature the project pruned, and for `target` only when the replay is the one without it.
+ */
+export const replayArgs = (
+  record: SetupRecord,
+  recorded: Readonly<Record<string, boolean>>,
+  target: Feature,
+  withTarget: boolean,
+  known: readonly Feature[] = registry,
+): string[] => [
+  record.name,
+  `--title=${record.title}`,
+  ...(record.keepExamples ? ['--keep-examples'] : []),
+  ...known
+    .filter((one) =>
+      one.name === target.name ? !withTarget : one.name in recorded && !recorded[one.name],
+    )
+    .map((one) => `--no-${one.name}`),
+];
+
+/**
+ * Exports the boilerplate into `dir` and runs its own `setup` there with `args` (the project's
+ * `node_modules` is linked, nothing is installed). Throws UpstreamError when setup fails.
+ */
+export const replaySetup = (
+  upstream: UpstreamSource,
+  dir: string,
+  args: readonly string[],
+  modulesFrom: string,
+): void => {
+  upstream.export(dir);
+  if (existsSync(modulesFrom) && !existsSync(join(dir, 'node_modules'))) {
+    symlinkSync(modulesFrom, join(dir, 'node_modules'), 'dir');
+  }
+  const setup = spawnSync('bun', [SETUP_SCRIPT, ...args], {
+    cwd: dir,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf-8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (setup.status !== 0) {
+    const tail = `${setup.stdout}${setup.stderr}`.trim().split('\n').slice(-15).join('\n');
+    throw new UpstreamError(
+      `setup replayed on the boilerplate release failed (bun ${SETUP_SCRIPT} ${args.join(' ')}):\n${tail}`,
+    );
+  }
+};
+
+export interface Replays {
+  /** Setup's result without the feature (the base) and with it (theirs). */
+  without: string;
+  with: string;
+  cleanup: () => void;
+}
+
+/** The two replays `planFeatureEnable` compares, in folders removed by `cleanup`. */
+export const replayBoth = (
+  rootDir: string,
+  feature: Feature,
+  upstream: UpstreamSource,
+  known: readonly Feature[] = registry,
+): Replays => {
+  const root = mkdtempSync(join(tmpdir(), 'feature-replay-'));
+  const cleanup = (): void => {
+    rmSync(root, { recursive: true, force: true });
+  };
+  try {
+    const record = setupRecordOf(rootDir);
+    const recorded =
+      recordedFeatures(readFileSync(resolve(rootDir, 'package.json'), 'utf-8')) ?? {};
+    const modules = resolve(rootDir, 'node_modules');
+    const without = join(root, 'without');
+    const withFeature = join(root, 'with');
+    replaySetup(upstream, without, replayArgs(record, recorded, feature, false, known), modules);
+    replaySetup(upstream, withFeature, replayArgs(record, recorded, feature, true, known), modules);
+    return { without, with: withFeature, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+};
+
+/** Left to `db:generate` / `openapi:update` or owned by the project: never merged or copied. */
+const SKIPPED = [
+  'node_modules',
+  '.git',
+  'dist',
+  'coverage',
+  'drizzle',
+  'docs/api',
+  'CHANGELOG.md',
+  'bun.lock',
+  'package.json',
+];
+
+const isSkipped = (file: string): boolean => {
+  const name = file.split('/').at(-1) ?? '';
+  // The local env files hold secrets; only the template is ever merged.
+  if (name.startsWith('.env') && name !== '.env.example') return true;
+  return SKIPPED.some((path) => file === path || file.startsWith(`${path}/`));
+};
+
+const listing = (root: string, dir = root): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    const file = relative(root, path).replaceAll('\\', '/');
+    if (isSkipped(file)) return [];
+    return entry.isDirectory() ? listing(root, path) : [file];
+  });
+
+const scriptsOf = (dir: string): Record<string, string> =>
+  (
+    JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')) as {
+      scripts?: Record<string, string>;
+    }
+  ).scripts ?? {};
+
+/** What it takes to bring `feature` back, from the two setup replays (see the file header). */
+export const planFeatureEnable = (
+  rootDir: string,
+  feature: Feature,
+  replays: Pick<Replays, 'without' | 'with'>,
+  merge: MergeFile = gitMergeFile,
+): EnablePlan => {
+  const plan: EnablePlan = { edits: new Map(), copies: new Map(), merged: 0, problems: [] };
+  const blocked = (): EnablePlan => ({
+    edits: new Map(),
+    copies: new Map(),
+    merged: plan.merged,
+    problems: plan.problems,
+  });
+
+  const projectPackage = readFileSync(resolve(rootDir, 'package.json'), 'utf-8');
+  const recorded = recordedFeatures(projectPackage);
+  if (recorded === undefined) {
+    plan.problems.push('package.json has no "boilerplate": run bun run setup first');
+    return blocked();
+  }
+  if (recorded[feature.name]) {
+    plan.problems.push(
+      `the ${feature.label} is already enabled (package.json → boilerplate.features)`,
+    );
+    return blocked();
+  }
+
+  for (const file of listing(replays.with)) {
+    const theirs = readFileSync(join(replays.with, file));
+    const basePath = join(replays.without, file);
+    const target = resolve(rootDir, file);
+    if (!existsSync(basePath)) {
+      // A file only the feature needs.
+      plan.merged += 1;
+      if (!existsSync(target)) plan.copies.set(file, theirs);
+      else if (!readFileSync(target).equals(theirs)) {
+        plan.problems.push(
+          `${file}: exists in the project and differs from the boilerplate (not overwritten)`,
+        );
+      }
+      continue;
+    }
+    const base = readFileSync(basePath);
+    if (base.equals(theirs)) continue;
+    plan.merged += 1;
+    if (!existsSync(target)) {
+      plan.problems.push(
+        `${file}: the project deleted this file but the ${feature.label} changes it`,
+      );
+      continue;
+    }
+    const ours = readFileSync(target, 'utf-8');
+    if (ours === theirs.toString('utf-8')) continue;
+    if (ours === base.toString('utf-8')) {
+      plan.edits.set(file, theirs.toString('utf-8'));
+      continue;
+    }
+    const merged = merge(ours, base.toString('utf-8'), theirs.toString('utf-8'));
+    if (merged.conflicts > 0) {
+      const lines = merged.content
+        .split('\n')
+        .flatMap((line, index) => (line.startsWith('<<<<<<<') ? [index + 1] : []));
+      plan.problems.push(
+        `${file}: ${merged.conflicts} conflict(s) with the project's own changes (merged result line ${lines.join(', ')})`,
+      );
+    } else if (merged.content !== ours) plan.edits.set(file, merged.content);
+  }
+
+  // The scripts the feature adds, and the record.
+  const project = JSON.parse(projectPackage) as {
+    scripts?: Record<string, string>;
+    boilerplate: { features?: Record<string, boolean> } & Record<string, unknown>;
+  };
+  const without = scriptsOf(replays.without);
+  const scripts = { ...project.scripts };
+  for (const [name, command] of Object.entries(scriptsOf(replays.with))) {
+    if (without[name] === command) continue;
+    if (name in scripts && scripts[name] !== command) {
+      plan.problems.push(
+        `package.json script "${name}": the project has another command (not overwritten)`,
+      );
+    } else scripts[name] = command;
+  }
+  // The pre-D84 boolean of the same name goes: `features` is the record now.
+  const boilerplate = Object.fromEntries(
+    Object.entries(project.boilerplate).filter(([key]) => key !== feature.name),
+  );
+  project.scripts = scripts;
+  project.boilerplate = { ...boilerplate, features: { ...recorded, [feature.name]: true } };
+  plan.edits.set('package.json', `${JSON.stringify(project, null, 2)}\n`);
+
+  return plan.problems.length > 0 ? blocked() : plan;
+};
