@@ -15,6 +15,10 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **RBAC service split**: `rbac.service.ts` keeps the effective permissions, their cache and `forget`; every change of access moves to `RbacAccessService` (`rbac-access.service.ts`) — no behaviour change. A project that imported `rbacService.assignRole` and the like imports them from `rbacAccessService` now.
 - **API contract documents** (D77): a module with several routers gets an index file and one file per router — `docs/api/rbac.md` becomes an index with `docs/api/rbac/{me,permissions,roles,user-access}.md`; file titles name every tag they cover. Run `bun run openapi:update` after porting the generator.
 
+### Fixed
+
+- **A shutdown no longer resets running requests** (D85): on `SIGTERM` / `SIGINT` they get up to `SHUTDOWN_TIMEOUT_SECONDS` (new, default 5) to finish before the database and Redis close; a second signal ends the waiting. Closing the database now takes at most 3 seconds, so the default stays below Docker's 10. A project with a longer limit raises the grace period of its platform too ([deployment.md](docs/deployment.md) §3).
+
 ### Security
 
 - **Query values stay out of the log** (R59, D86): a failed query was logged with its parameters (an email, a password hash). The logger now writes errors with the SQL text, the SQLSTATE, the constraint and the stack, never the values; `err.postgres` holds the PostgreSQL fields. Code that logs only the text of an error uses `safeErrorMessage()` ([logging.md](docs/standards/logging.md) §1.1). Alerts that matched the parameters or `detail` in `err` need changing.

@@ -44,6 +44,7 @@ src/
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code)
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
+│   ├── lifecycle/               # graceful-shutdown.ts: running requests finish within a limit, then the resources close (D85)
 │   ├── logger/                  # Pino logger with redaction; error-serializer.ts: errors without query values, safeErrorMessage()
 │   ├── middlewares/             # requestContext, clientIp, cors, bodySizeLimit, rateLimit, csrfProtection, authenticate, webhookAuth, permissionContext / requirePermission / requireSelfOrPermission / allowAnyUser, validate, globalErrorHandler, …
 │   ├── openapi/                 # describeEndpoint, envelope schemas, OpenAPI document + Scalar UI (<base>/docs), contract guard (NODE_ENV=test)
@@ -114,7 +115,7 @@ test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
 ├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), integration.ts (asActor, rejectionOf, unique for test:int)
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
-├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, redis, auth, rbac, … (*.int.ts)
+├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, shutdown, redis, auth, rbac, … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), …
 ├── hermetic-env.test.ts         # Guards the hermetic preload

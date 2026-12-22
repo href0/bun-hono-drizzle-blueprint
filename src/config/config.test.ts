@@ -18,6 +18,7 @@ describe('Configuration groups (Unit)', () => {
       API_BASE_PATH: '/api',
       API_DOCS_ENABLED: true,
       LOG_LEVEL: 'info',
+      SHUTDOWN_TIMEOUT_SECONDS: 5,
       DEFAULT_LOCALE: 'id',
     });
     expect(buildAppConfig({ PORT: '8080', LOG_LEVEL: 'debug' })).toMatchObject({
@@ -25,6 +26,10 @@ describe('Configuration groups (Unit)', () => {
       LOG_LEVEL: 'debug',
     });
     expect(() => buildAppConfig({ PORT: '0' })).toThrow('PORT');
+    expect(buildAppConfig({ SHUTDOWN_TIMEOUT_SECONDS: '0' }).SHUTDOWN_TIMEOUT_SECONDS).toBe(0);
+    expect(() => buildAppConfig({ SHUTDOWN_TIMEOUT_SECONDS: '-1' })).toThrow(
+      'SHUTDOWN_TIMEOUT_SECONDS',
+    );
     for (const bad of ['api', '/api/', '/', '/api v1']) {
       expect(() => buildAppConfig({ API_BASE_PATH: bad })).toThrow('API_BASE_PATH');
     }

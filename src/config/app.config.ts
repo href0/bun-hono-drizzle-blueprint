@@ -17,6 +17,8 @@ const appSchema = z.object({
     .regex(/^(\/[A-Za-z0-9._-]+)+$/, 'must look like "/api" (leading slash, no trailing slash)')
     .default('/api'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  /** How long a shutdown waits for running requests (D85). 0 = cut them at once. */
+  SHUTDOWN_TIMEOUT_SECONDS: z.coerce.number().int().nonnegative().default(5),
   DEFAULT_LOCALE: z.enum(SUPPORTED_LOCALES).default('id'),
   /** OpenAPI JSON + reference UI under `<API_BASE_PATH>/docs`. Unset = on, except in production. */
   API_DOCS_ENABLED: z.enum(['true', 'false']).optional(),

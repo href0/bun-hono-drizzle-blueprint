@@ -39,7 +39,16 @@ Semua konfigurasi lewat environment variable. Daftar lengkap dan defaultnya ada 
    `docker run --rm -it --env-file <file-env-production> <app>-tools:<versi> bun run seed:admin --email <email>`
    Password ditanyakan di terminal, tidak pernah lewat argumen ([quality-gates.md](standards/quality-gates.md), tabel perintah).
 4. **Jalankan** image runner (port `3000`, atau `PORT`). Saat start, aplikasi memeriksa PostgreSQL dan berhenti bila database tidak terjangkau. Redis direkomendasikan, bukan wajib: tanpa Redis aplikasi tetap jalan dalam mode *degraded*, tetapi cache, rate limit, dan kunci login tidak aktif ([cache.md](standards/cache.md) §6) — di production, jalankan Redis.
-5. **Alihkan trafik** setelah readiness merespons 200 (§4), lalu hentikan versi lama dengan `SIGTERM`. Aplikasi menyelesaikan request yang sedang berjalan, lalu menutup koneksi database dan Redis.
+5. **Alihkan trafik** setelah readiness merespons 200 (§4), lalu hentikan versi lama dengan `SIGTERM`. Aplikasi menolak koneksi baru, memberi request yang sedang berjalan waktu untuk selesai, lalu menutup koneksi database dan Redis.
+
+**Waktu tunggu saat berhenti.** `SHUTDOWN_TIMEOUT_SECONDS` (bawaan 5) adalah batas untuk request; menutup database paling lama 3 detik lagi. Jumlahnya harus lebih kecil dari waktu yang diberikan platform sebelum proses dimatikan paksa (`SIGKILL`); kalau tidak, sisa waktunya tidak pernah terpakai.
+
+| Platform | Waktu bawaan | Cara mengubah |
+|---|---|---|
+| Docker | 10 detik | `docker stop --time <detik>`, atau `stop_grace_period` di compose |
+| Kubernetes | 30 detik | `terminationGracePeriodSeconds` |
+
+Jadi bila request boleh berjalan 30 detik: `SHUTDOWN_TIMEOUT_SECONDS=30` dan waktu platform minimal 35 detik. Request yang melewati batas diputus.
 
 ## 4. Health check
 

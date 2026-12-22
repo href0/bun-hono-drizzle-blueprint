@@ -22,9 +22,14 @@ Source of truth: `src/index.ts`. `bootstrap()`:
 1. **PostgreSQL is fail-fast**: `SELECT 1`; on failure a `fatal` log and `process.exit(1)`.
 2. **Redis is fail-open**: connect + `PING`; on failure a `warn` and the server starts degraded while the client keeps reconnecting ([cache.md](cache.md) §4).
 3. `Bun.serve({ port: PORT, fetch: createApp().fetch })`; the startup log carries the health and docs URLs.
-4. **Graceful shutdown** on `SIGINT` / `SIGTERM`: `server.stop(true)`, then `sqlClient.end({ timeout: 5 })` and `closeRedisClient()` (falls back to `disconnect()` when `QUIT` is refused), then exit.
+4. **Graceful shutdown** on `SIGINT` / `SIGTERM` (`src/core/lifecycle/graceful-shutdown.ts`, D85):
+   1. New connections are refused; running requests get up to `SHUTDOWN_TIMEOUT_SECONDS` (default 5) to finish. Idle kept-alive connections do not delay it. A request that still arrives over one is answered, with `Connection: close`, so that a load balancer stops reusing the connection.
+   2. Only then `sqlClient.end({ timeout: 3 })` and `closeRedisClient()` (falls back to `disconnect()` when `QUIT` is refused), then exit.
+   3. Requests over the limit are cut by the exit. A second signal ends the waiting at once. Never wait for `server.stop(true)` instead: on Bun 1.3.0, after `stop(false)`, it cuts nothing and returns only when the requests are done.
 
-`src/index.ts` is the one coverage exclusion (process bootstrap). It is proven by running it instead: the CI job `docker` starts the production image until it is healthy (R79), and `bun run acceptance` starts the server of a generated project, calls it and stops it (R81).
+   The whole shutdown takes at most the limit + 3 s and must stay below what the platform waits before `SIGKILL` ([deployment.md](../deployment.md) §3).
+
+`src/index.ts` is the one coverage exclusion (process bootstrap). It is proven by running it instead: the CI job `docker` starts the production image until it is healthy (R79), and `bun run acceptance` starts the server of a generated project, calls it and stops it (R81); `test/integration/shutdown.int.ts` sends it a real `SIGTERM` while a request runs.
 
 ---
 
