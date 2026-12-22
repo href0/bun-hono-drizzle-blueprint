@@ -8,6 +8,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 - **`bun run feature:enable <feature>`** (D78–D82, D84): brings back a feature `bun run setup` pruned — first `partner` — from the boilerplate release the project started from. It replays setup without and with the feature and merges the difference three ways into the project's files; modules added with `bun run scaffold` do not conflict with it, and documentation the project rewrote is left alone and listed; it writes nothing on a conflict in the code, on uncommitted changes or with `--dry-run` ([project-setup.md](docs/standards/project-setup.md) §4.3). `package.json` → `boilerplate` now records `features` and the answers of `setup`; the older `partner` boolean is still read.
 - **Acceptance combination 4**: `setup --no-partner`, a module of its own, then `feature:enable partner` — the same files as a project that kept the gateway, its gates pass and it answers signed calls over HTTP.
+- **`bun run db:check`** (R92, D89), part of `validate` and CI: fails when a schema file has a change without a migration, showing the missing SQL. A project that ports it runs `bun run db:generate` first if it fails.
 
 ### Changed
 

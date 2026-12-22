@@ -20,11 +20,11 @@ Read this file when: running checks before finishing a change (definition of don
 [3] git push                                  (whole project)
       └─ pre-push (Husky)
             └─ validate:full      → typecheck → lint → ls-lint → format:check → depcruise → knip
-                                     → lint:setup → openapi:check → lint:branch → test + coverage gate
+                                     → lint:setup → db:check → openapi:check → lint:branch → test + coverage gate
 
 [4] CI (GitHub Actions, .github/workflows/ci.yml) — every push to main and every pull request
       ├─ job verify       → branch name + commitlint (PR) → typecheck → lint → ls-lint → format:check
-      │                     → depcruise → knip → lint:setup → openapi:check → unit + e2e tests + coverage gate → build
+      │                     → depcruise → knip → lint:setup → db:check → openapi:check → unit + e2e tests + coverage gate → build
       │                     → verify:scaffold
       ├─ job integration  → bun run test:int (PostgreSQL 16 + Redis 7 service containers)
       ├─ job docker       → build runner + tools images → migrate with tools → runner healthy (R79)
@@ -94,6 +94,7 @@ Hermetic tests, `mock.module()` ban and the integration suite: [testing.md](test
 | `bun run validate` | Every static gate (typecheck → lint → ls-lint → format:check → depcruise → knip → lint:setup → lint:branch), no tests | Quick check without tests |
 | **`bun run validate:full`** | **Every gate in order** (`validate` + `test:cov`; also the pre-push hook) | **Required before a pull request** |
 | `bun run db:generate` / `bun run db:migrate` / `bun run db:studio` | drizzle-kit: generate a migration from the schema, apply migrations to `DATABASE_URL` and then sync the permission registry, open Drizzle Studio | After changing the schema (`db:generate`); applying migrations to your own database (`db:migrate`) |
+| `bun run db:check` | Compares the schema files with the migrations in `drizzle/`, offline and without writing: fails with the missing SQL when a schema change has no migration, and when drizzle-kit cannot tell (a rename it would ask about, a schema file that does not load) (R92) | Part of `validate` (pre-push, CI) |
 | `bun run db:sync-permissions` | Syncs the permission registry (`src/permissions.ts`) into `DATABASE_URL` and creates missing system roles: adds, relabels, retires, restores API permissions; never touches menu permissions; idempotent (`scripts/sync-permissions.ts`) | After adding or changing a `<module>.permissions.ts` without a new migration — `db:migrate` already runs it; the server refuses to start while a key is missing |
 | `bun run setup` (in a terminal: the wizard) · `bun run setup <name> [--title "…"] [--description "…"] [--keep-examples] [--dry-run]` | Initializes a fresh clone as a named project (identity and title, examples removed, migrations and the API contract baseline regenerated). Without a name and in a terminal it asks — name, title, description, keep the examples? — shows the plan, confirms, and prints the equivalent command; without a terminal and without a name it only prepares the local env file ([project-setup.md](project-setup.md); skill `init-project`) | Once per new project |
 | `bun run feature:enable <feature> [--dry-run]` | Brings back a feature setup removed (`partner`): replays setup at the boilerplate release the project started from, without and with the feature, and merges the difference into the project's files; stops before writing on a conflict, a changed feature file or uncommitted changes; fills the feature's secrets in the local env file ([project-setup.md](project-setup.md) §4.3, D78–D82) | When a project needs a feature it started without; then `db:generate`, `openapi:update`, `validate:full` |
@@ -117,7 +118,7 @@ A change is finished when every item that applies holds — for developers and a
 6. **API contract changed** (route, DTO, status, security, message, error code): `bun run openapi:check` lists exactly the intended changes; `bun run openapi:update` after the review, `docs/api/` committed with the change ([openapi.md](openapi.md) §6). A new error a route can send is listed in its `describeEndpoint({ errors })` — the contract guard fails the tests otherwise.
 7. **New environment variable**: a Zod field in `src/config/` and `.env.example` ([configuration.md](configuration.md)).
 8. **A value carrying the project name**: in `IDENTITY_RULES`; `bun run setup demo --dry-run` passes ([configuration.md](configuration.md)).
-9. **Schema change**: migration generated (`bun run db:generate`); applying it is the developer's call ([database.md](database.md) §4).
+9. **Schema change**: migration generated (`bun run db:generate`; `db:check` fails without it); applying it is the developer's call ([database.md](database.md) §4).
 10. **Commit**: one Conventional Commit with one valid scope ([git-workflow.md](git-workflow.md) §2); an agent leaves the change in the working tree with a suggested message and commits only when asked.
 
 Report a finished change with what was actually run — never a gate that was skipped as if it had passed:

@@ -64,6 +64,9 @@ jobs:
       - name: Setup registries (IDENTITY_RULES, EXAMPLE_MODULES)
         run: bun run lint:setup
 
+      - name: Every schema change has its migration
+        run: bun run db:check
+
       # Check only, never write the snapshot here: accepting a contract change is the developer's call.
       - name: API contract matches docs/api/openapi.json
         run: bun run openapi:check

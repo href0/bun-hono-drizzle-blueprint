@@ -371,6 +371,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R89 | Every route states who may call it (D49): each `/v1` operation is in exactly one category — a permission guard (`requirePermission` / `requireSelfOrPermission`), `allowAnyUser()`, `PUBLIC_ROUTES` or an inbound channel with its own guard; a permission guard refuses a token without the permission (403) before validating anything; every permission a route checks is in the registry (`src/permissions.ts`) and every registry permission guards a route | [test:route-permissions.e2e] |
 | R90 | Every decision ID cited in code, tests, scripts, agent rules or documents (`D…`, a project's `PD…`) has its row in `docs/decisions.md`; code, tests and scripts never cite a plan (`plan <topic> step N`) — a plan's decisions get `D…` IDs from its first step and its file is deleted when it is finished | [test:docs-sync] |
 | R91 | Every `bun run setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`): one that changes what the project contains is chosen by at least one acceptance combination (`COMBOS`) and left out by another, so its effect and its default both run; one that changes no code states why it needs no combination | [test:acceptance] |
+| R92 | Every change of a schema file has its migration in `drizzle/`: `db:check` runs drizzle-kit on a copy of the migrations and passes only when it states that nothing changed ([docs/standards/database.md](docs/standards/database.md) §4) | [script:db:check] [test:schema-drift] [ci:verify] |
 
 ---
 

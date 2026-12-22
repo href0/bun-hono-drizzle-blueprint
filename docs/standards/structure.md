@@ -148,6 +148,7 @@ scripts/
 ├── acceptance.ts                # `bun run acceptance`: per setup combination a fresh clone through setup, every scaffold variant (the wizard answered by the runner), a database, a server, HTTP, Docker (manual-acceptance.md)
 ├── seed-admin.ts                # `bun run seed:admin --email <email>`
 ├── sync-permissions.ts          # `bun run db:sync-permissions`: the permission registry into the database (also the second half of `db:migrate`)
+├── db-check.ts                  # `bun run db:check`: every schema change has its migration (R92)
 ├── partner-sign.ts              # `bun run partner:sign`: signs a partner request for manual testing <!-- partner -->
 ├── openapi.ts                   # `bun run openapi:check` / `openapi:update`: the API contract snapshot (docs/api/openapi.json)
 ├── lib/acceptance.ts            # The acceptance stages A–D as data, the wizard driver, the run of a combination (+ lib/acceptance.test.ts)
@@ -168,6 +169,7 @@ scripts/
 ├── lib/project-changelog.ts    # The CHANGELOG.md a new project starts with: the boilerplate release it came from, an empty [Unreleased] (+ lib/project-changelog.test.ts)
 ├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
 ├── lib/feature-enable.ts       # feature:enable (D78–D82): two replays of setup at the pinned release (without / with the feature) as base and theirs, a three-way merge with the project's files, the `boilerplate.setup` record; the command's guards and writes (+ lib/feature-enable.test.ts, end to end on a clone)
+├── lib/schema-drift.ts         # db:check: drizzle-kit generate on a copy of drizzle/, passing only on its "No schema changes" (D89; + lib/schema-drift.test.ts, the real drizzle-kit)
 ├── lib/env-secrets.ts          # The secrets the app refuses to start without, generated into the local env file when missing — setup and feature:enable (D82; + lib/env-secrets.test.ts)
 ├── lib/scaffold-wizard.ts       # The scaffold wizard (D36): questions per shape → the same flags, @clack/prompts (+ lib/scaffold-wizard.test.ts)
 └── purge-refresh-tokens.ts      # `bun run auth:purge-tokens [--days N]`
