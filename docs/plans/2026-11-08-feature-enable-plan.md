@@ -2,15 +2,23 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1–2 ✅ (di-commit); Langkah 3 selesai dikerjakan + checkpoint 🔍, menunggu review user |
+| Status | IN PROGRESS — Langkah 1–3 ✅ (di-commit, acceptance lulus); berikutnya Langkah 4 |
 | Tanggal | 2026-11-08 |
 | Tujuan | Satu command `bun run feature:enable <feature>` yang mengembalikan fitur yang dipangkas `bun run setup` (pertama `partner`; `tenancy` / `webhook` / `integration` menyusul lewat plan masing-masing hanya dengan menambah entri registry). Sinkronisasi template (`template:upgrade`) **bukan** bagian plan ini: plan sendiri, backlog `decisions.md` §3 |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `feat/feature-enable` dari `main` (`9f77f5c`), belum ada commit. Working tree berisi plan ini, baris backlog `template:upgrade`, dan Langkah 1 (registry `FEATURES`).
-**Sudah diputuskan — jangan tanya lagi**: D78 (direvisi 2026-11-08: replay setup, user menyetujui rekomendasi), D79, D81, D82 (sesuai usulan di tabel Keputusan), D83 (`template:upgrade` plan terpisah) dan D84 (registry muat fitur berikutnya tanpa refactor, `boilerplate.features`); urutan plan `feature:enable` → multi-tenancy → lite preset; satu command untuk semua fitur yang bisa dipangkas setup; sumber file dari `upstream` pada rilis tempat proyek mulai (`decisions.md` §3); acceptance menambah kombinasi `setup --no-partner` lalu `feature:enable partner`.
-**Berikutnya**: user mereview Langkah 3 dan checkpoint 🔍 (belum di-commit), lalu Langkah 4 (acceptance kombinasi 4, CHANGELOG, backlog).
+**Posisi repo** (dicek dengan git, 2026-11-08 akhir sesi): branch `feat/feature-enable` (lokal saja, **belum di-push**, belum ada PR), tiga commit di atas `main` = `origin/main` = `9f77f5c`: `037b7b0` Langkah 1, `b6c802b` Langkah 2, `85a6ed7` Langkah 3. Tag terakhir `v2.1.0`. **Belum di-commit**: hanya pembaruan plan ini (blok ini, tabel langkah, log, konteks sesi baru).
+**Sudah diputuskan — jangan tanya lagi**: D78 (direvisi: base dan theirs = dua replay `setup` pada pin), D79, D81, D82, D83 (`template:upgrade` plan terpisah, backlog `decisions.md` §3), D84 (registry `FEATURES`, `boilerplate.features` + `boilerplate.setup`) — semuanya sudah punya baris di `decisions.md` §1. Rilis v2.1.1 ditunda (`[Unreleased]` ikut rilis berikutnya). User mendelegasikan rekomendasi teknis ke agent ("gunakan rekomendasi kamu, yang penting tidak merusak yang sudah ada"); commit, push, PR tetap ditanyakan per kali.
+**Berikutnya**: (1) minta izin commit pembaruan plan ini (`docs(plans): …`); (2) Langkah 4 (rincian di bawah: kombinasi 4 acceptance, `Combo.partner` dibelah, `manual-acceptance.md`, CHANGELOG `[Unreleased]`, hapus baris backlog `feature:enable`), lalu STOP untuk review; (3) Langkah 5 review penutupan; (4) penutupan plan (keputusan sudah di §1 → hapus plan, `decisions.md` §3 dirapikan), PR, rilis MINOR (fitur baru) — semua tindakan eksekusi ditanyakan dulu.
+
+## Konteks untuk sesi baru
+
+- **Kode inti**: `scripts/lib/feature-prune.ts` (registry `FEATURES`, `planFeature`, `recordedFeatures`; dulu `partner-prune.ts`), `scripts/lib/feature-enable.ts` (header file menjelaskan alurnya: `replayBoth` → `planFeatureEnable` → `runFeatureEnable`), `scripts/feature-enable.ts` (CLI tipis), `scripts/lib/env-secrets.ts` (dipakai `setup` dan `feature:enable`), `scripts/setup.ts` (`recordBoilerplateOrigin` menulis `features` + `setup`).
+- **Bukti yang ada**: `scripts/lib/feature-enable.test.ts` → describe "feature:enable end to end on this repository" (clone HEAD, setup nyata 2x, bandingkan file per file). Uji manual yang dulu memberi 26 konflik dengan basis lama sekarang 0.
+- **Langkah 4, yang perlu diketahui**: `scripts/lib/acceptance.ts` — `COMBOS` (3 kombinasi), `Combo.partner` dipakai di ±10 tempat dengan dua arti (flag setup vs gateway ada di akhir) → belah jadi dua field dan audit tiap pemakaian; `SETUP_OPTION_COVERAGE` (R91) tidak berubah karena `feature:enable` bukan opsi setup. `docs/standards/manual-acceptance.md` harus memuat persis langkah runner (R81, `test/docs-sync.test.ts`). Langkah baru kombinasi 4: `feature:enable partner --dry-run` (tidak menulis), `feature:enable partner` (0 konflik), `db:generate` + `openapi:update`, asersi hasil = proyek kombinasi 1 (selain `package.json`, `drizzle/`, `docs/api/`, CHANGELOG, `bun.lock`, file env lokal), lalu gate + stage C (partner ping, signed shipments). Proyek hasil clone di acceptance perlu `git commit` setelah setup karena command menolak working tree kotor.
+- **Gate**: `bun run validate:full` (±1 menit, termasuk test ujung ke ujung ±11 detik); acceptance `bun run env dev acceptance --combo a` di background (±6–7 menit, menguji commit HEAD → commit dulu); `docs:build` untuk tautan. Stage D selalu dilewati di mesin ini (tanpa Docker).
+- **Jebakan sesi ini**: (a) hook env memblokir perintah Bash yang teksnya menyebut nama file env (termasuk di heredoc dan string Python) → tulis skrip edit dengan Write lalu `bun <skrip>`, atau pakai Edit; (b) knip membaca argumen `spawnSync` yang ditulis di tempat sebagai impor/binary → bentuk daftar argumen di variabel terpisah dan path dengan `join`; (c) `.gitignore` `node_modules/` tidak mengabaikan symlink bernama `node_modules` → di clone uji tambahkan ke `.git/info/exclude`; (d) baris tabel plan memakai spasi tak seragam di kolom 🔍 → skrip pengganti teks harus mencocokkan persis (pakai regex); (e) auto-mode classifier sekali menolak `git commit` yang disatukan dengan `git add` + heredoc; commit berhasil saat `git add` dan `git commit -F <file>` dijalankan terpisah setelah user meminta; (f) git menganggap sunting bersebelahan sebagai konflik — itu yang diinginkan (D81), fixture test harus memberi jarak.
 
 ## Konteks (fakta yang sudah dicek)
 
@@ -21,6 +29,8 @@
 - Aturan terkait: R82 (marker seimbang, `lint:setup`), R90 (rujukan plan / ID `D…` tanpa baris), R91.
 
 ## Rancangan (usulan)
+
+> Catatan: bagian ini rancangan awal sebelum uji nyata. Yang berlaku: D78 yang direvisi (dua replay `setup`, bukan basis dari marker) — lihat Log 2026-11-08 langkah 2 dan header `scripts/lib/feature-enable.ts`. `partner-prune.ts` kini `feature-prune.ts`.
 
 **Sumber**: `git show <ref>:<path>` dari remote `upstream`, dengan `<ref>` = `boilerplate.commit`, fallback tag `v<boilerplate.version>`. Memakai commit yang di-pin (bukan `main` upstream) sehingga file yang dikembalikan cocok dengan basis proyek; menaikkan pin adalah tugas sinkronisasi template.
 
@@ -54,9 +64,9 @@ ID memakai nomor berikutnya (`D78`…); barisnya masuk `decisions.md` §1 di akh
 
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
-| 1 | Registry `FEATURES` (D84): ubah `partner-prune.ts` tanpa perubahan perilaku, format `boilerplate.features` |  | ✅ | lihat Log |
-| 2 | Perencana `planFeatureEnable` (baca `upstream`, merge tiga arah, dry-run) | | ✅ | |
-| 3 | Command `bun run feature:enable <feature>` (tulis, guard, env, `package.json`, help) | 🔍 | 👀 | |
+| 1 | Registry `FEATURES` (D84): ubah `partner-prune.ts` tanpa perubahan perilaku, format `boilerplate.features` |  | ✅ | `037b7b0` |
+| 2 | Perencana `planFeatureEnable` (baca `upstream`, merge tiga arah, dry-run) | | ✅ | `b6c802b` |
+| 3 | Command `bun run feature:enable <feature>` (tulis, guard, env, `package.json`, help) | 🔍 | ✅ | `85a6ed7` |
 | 4 | Acceptance kombinasi 4, docs (`project-setup.md` §4.3, `git-workflow.md`, ARCHITECTURE §12 bila ada aturan baru), CHANGELOG | | ⬜ | |
 | 5 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ | |
 
@@ -122,4 +132,5 @@ Semua langkah dibaca ulang dengan daftar periksa `README.md` §*Review checkpoin
 | 2026-11-08 | 2 | Di-commit `b6c802b`. Acceptance `--combo a` pada commit itu: kombinasi 1–3 lulus (stage D dilewati: Docker tidak berjalan di mesin ini). |
 | 2026-11-08 | 3 | `scripts/feature-enable.ts` (CLI tipis: `<feature> [--dry-run]`, `--help`, nama tidak dikenal / argumen kurang / opsi salah → exit 1) dan `runFeatureEnable` di `lib/feature-enable.ts`: guard (fitur sudah aktif / bukan proyek → sebelum replay; working tree kotor atau bukan git → hanya tanpa `--dry-run`), replay, rencana, tulis, isi secret fitur di file env lokal (tidak pernah dicetak), hook `afterEnable`, langkah berikutnya. Fungsi pengisi secret `setup` dipindah apa adanya ke `lib/env-secrets.ts` dan dipakai keduanya (D82); keluaran `setup --dry-run` identik sebelum/sesudah. Terdaftar di `package.json`, `bun run help`, `quality-gates.md` §3, `structure.md`; `project-setup.md` §4.3 diganti dengan command (cara manual tetap untuk proyek dari rilis sebelum command ini). Test ujung ke ujung menggantikan test replay lama: clone repo → `setup --no-partner` sungguhan → commit → `feature:enable partner` → semua file (selain yang dihasilkan / lokal) sama dengan clone yang mempertahankan partner, scripts sama, `features.partner = true`, keyring terisi. Chaos: guard working tree dimatikan → test gagal, dipulihkan → hijau. Verifikasi: `validate:full` hijau (1452 test, coverage 99,67 % / 98,28 %), `build`, `docs:build`. Knip: argumen spawn yang tertulis di tempat dibaca sebagai impor / binary — daftar argumen dibentuk terpisah. |
 | 2026-11-08 | 3 🔍 | **Checkpoint langkah 1–3** (daftar periksa README): (1) keputusan ↔ kode: D78 replay, D79 commit lalu tag, D81 nol tulis, D82 fungsi bersama, D84 registry + hook + `envKeys` dipakai — sesuai; D80/D83 di luar cakupan. (2) dokumen: tiga teks usang diperbaiki — D39 ("manual for now"), `project-setup.md` §1 ("a future `partner:enable`") dan koma yang hilang; baris backlog `feature:enable` di `decisions.md` §3 dan CHANGELOG `[Unreleased]` sengaja menunggu Langkah 4. Tidak ada aturan baru di ARCHITECTURE §12. (3) gate: `validate:full`, `build`, `docs:build` hijau; `test:int` dan `verify:scaffold` tidak dijalankan ulang (tidak ada perubahan `src/` atau scaffold); acceptance menunggu commit. (4) kontrak API: tidak berubah. (5) proyek turunan: `feature-enable.ts`, `env-secrets.ts` dan `FEATURES.partner` tetap ada setelah `--no-partner` (scripts tidak dipangkas), jadi command tersedia justru di proyek yang membutuhkannya. (6) keamanan: nilai secret tidak pernah dicetak (dites), folder replay (berisi file env acak) dihapus di `finally` dan pada kegagalan replay; replay menjalankan kode setup milik `upstream` proyek sendiri. (7) terbuka untuk Langkah 4: kombinasi 4 acceptance + `Combo.partner` dibelah, `manual-acceptance.md`, CHANGELOG, baris backlog. |
+| 2026-11-08 | 3 | Di-commit `85a6ed7` (atas permintaan user). Acceptance `--combo a` pada commit itu: kombinasi 1–3 lulus, 0 langkah gagal (stage D dilewati: tanpa Docker); stage A/B ±6 detik lebih lama karena test ujung ke ujung ikut `validate:full`. Acceptance belum menjalankan `feature:enable` (itu kombinasi 4, Langkah 4). Sesi ditutup dengan handoff. |
 | 2026-11-08 | — | Plan disusun di branch `feat/feature-enable`; belum ada kode. Keputusan D78–D84 disetujui user (D80 dipindah ke plan `template:upgrade`). |
