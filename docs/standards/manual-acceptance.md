@@ -26,7 +26,7 @@ Options: `--ref <commit|tag>` (what is tested; default `HEAD`), `--no-db` (skip 
 | 1 | `bun run setup` — the wizard, answered by the runner | a new project: examples removed, migrations regenerated |
 | 2 | `setup acceptance-demo --title "Acceptance Demo API" --keep-examples` | the generators next to the examples; an example route still answers |
 | 3 | `bun run setup` — the wizard, answered No to partners (= `--no-partner`) | a project without the partner gateway: its gates pass, `scaffold partner` is refused |
-| 4 | as 3, then `bun run feature:enable partner` | the restored gateway: the same files as combination 1, its gates pass, it answers signed calls over HTTP |
+| 4 | as 3, then `bun run feature:enable partner` | the gateway restored into a project with a module of its own: the same files as one that kept it, its gates pass, it answers signed calls over HTTP |
 
 Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`, R91): an option that changes what the project contains (`--keep-examples`, `--no-partner`) is chosen by at least one combination and left out by another; one that changes no code (`--title`, `--description`, `--dry-run`) says why it needs none. A new option — a feature setup can prune, a preset — fails `bun run test` until it is classified, so its plan adds the combination with it.
 
@@ -85,7 +85,7 @@ The runner's steps, in order, per combination (`scripts/lib/acceptance.ts`; `tes
 2. **bun install**
 3. **bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)** — the wizard answered by the runner (name, title, Enter on the description, No to the examples, Yes to partners — or No and Yes to removing the gateway (3, 4) — Yes to apply), or `--title … --keep-examples`; the README carries the title, the examples (incl. `user-posts`) are removed (1, 3, 4) or kept (2), the partner gateway is kept (1, 2) or removed (3, 4), and `bun run help` lists `partner:sign` only with it.
 4. **First commit of the project, through its own Git hooks** — as a developer does, so the gates run on a project whose `HEAD` is its own.
-5. **bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it** — `--dry-run` changes no file; then the gateway's module and `partner:sign` are there, `db:generate` and `openapi:update` run as its next steps ask, and every file equals a second clone whose setup kept the gateway, apart from what the command leaves alone (`package.json`, `drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`, local env files). Skipped by combinations 1–3.
+5. **bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it** — the project first gets a module of its own (`parcels`, committed), as a project in use has; `--dry-run` changes no file; then the gateway's module and `partner:sign` are there, `db:generate` and `openapi:update` run as its next steps ask, and every file equals a second clone with the same module whose setup kept the gateway, apart from what the command leaves alone (`package.json`, `drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`, local env files). Skipped by combinations 1–3.
 6. **Gates of the new project: validate:full + build**
 
 **B — generators**
