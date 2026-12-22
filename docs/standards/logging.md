@@ -16,12 +16,29 @@ Logging uses [Pino](https://github.com/pinojs/pino). Source of truth: `src/core/
 | `base` | `{ app: APP_NAME, env: NODE_ENV }` on every line |
 | `mixin` | `requestContextMixin` → `requestId` and `actor` from the `RequestContext` (§2) |
 | `redact` | `password`, `passwordHash`, `token`, `accessToken`, `refreshToken`, `apiKey`, `secret` (each also as `*.<name>`), `authorization`, `cookie`, `req.headers.authorization`, `req.headers.cookie`, `nik`, `creditCard` → `[REDACTED]` |
+| `serializers` | `err` and `error` → `serializeError`: errors without query values (§1.1) |
+| `hooks` | `logMethod`: a call without a message gets the safe message of its error (§1.1) |
 | `timestamp` | Development: the host machine's wall clock with its offset, e.g. `[2026-10-05 11:30:22.877 +07:00]` — follows the developer's zone wherever they are (`hostTimeZone`, read before the process switches to UTC). Elsewhere: ISO 8601 UTC, `"time":"2026-10-05T04:30:23.989Z"` — readable raw on a server and parsed natively by log pipelines, which display it in each viewer's zone |
 | `transport` | `pino-pretty` (single line) only when `NODE_ENV=development`; JSON lines elsewhere |
 
 Adding a sensitive field: extend `redact.paths` in `buildLoggerOptions()` (top level and `*.<field>`) and add a case to `logger.test.ts`.
 
 Vendor response bodies are not covered by these paths (vendors name fields freely, at any depth): `HttpClientService` logs them as `vendorBody` through `summarizeVendorBody()` — case-insensitive key matching (`access_token`, `X-Api-Key`, `client_secret`, …) at any depth, at most 2048 characters — and never logs request headers, bodies or query strings. See [integrations.md](integrations.md) §2.
+
+### 1.1 Errors never carry query values (D86)
+
+A failed query holds its parameters in the error text (`params: …`, also in the stack), and PostgreSQL quotes values in `detail`, `where` and some messages. `redact` works on keys and cannot reach a text, so the logger cleans every error under `err` / `error` first (`src/core/logger/error-serializer.ts`), causes and nested errors included:
+
+| Logged | Never logged |
+|---|---|
+| The SQL text with `$1`, the stack frames | The parameters |
+| `postgres`: SQLSTATE (`code`), `severity`, schema, table, column, data type and constraint names | `detail`, `where`, `hint` and the other fields |
+| The PostgreSQL message of classes that name only objects or states (`23` constraint, `40` deadlock, `42` syntax, …) | The message of any other class (`22P02 invalid input syntax … "<value>"`) and text raised by a database function: `message withheld` with the SQLSTATE |
+
+- Pass the error itself: `logger.error({ err: error }, 'Sync failed')`.
+- Only the text is wanted: `safeErrorMessage(error)` from `src/core/logger`, never `error.message`, wherever the error may come from the database [review-only: a linter cannot tell where an error comes from].
+- The SQL text is logged as written: a value put into it with `sql.raw()` is not removed ([raw-queries.md](raw-queries.md)).
+- Do not copy the message of a caught database error into a new error; pass it as `cause`.
 
 ---
 

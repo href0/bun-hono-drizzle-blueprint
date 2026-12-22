@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { getRequestContext, runWithRequestContext } from '../core/context/request-context';
+import { logger } from '../core/logger';
 import {
   afterCommit,
   defaultTxHost,
@@ -163,5 +165,22 @@ describe('afterCommit (D63, R88)', () => {
     expect(failure).toEqual(new Error('refused'));
     await runInFakeTransaction(fake, () => Promise.resolve());
     expect(log).toEqual(['ran']);
+  });
+});
+
+describe('afterCommit failures in the log', () => {
+  it('logs a failed query without its values and does not throw', async () => {
+    const error = spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      await afterCommit(() =>
+        Promise.reject(new DrizzleQueryError('select $1', ['ada@example.com'], undefined)),
+      );
+
+      expect(error.mock.calls as unknown[][]).toEqual([
+        [{ err: 'Failed query: select $1' }, 'Work after a committed transaction failed'],
+      ]);
+    } finally {
+      error.mockRestore();
+    }
   });
 });
