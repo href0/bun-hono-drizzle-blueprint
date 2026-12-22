@@ -282,12 +282,38 @@ describe('planFeatureEnable (two setup replays: the base is what setup left)', (
     );
   });
 
-  it('a shared file the project deleted is a problem', () => {
+  it('a shared code file the project deleted is a problem', () => {
     const { project, ...replays } = fixture();
-    rmSync(join(project, 'docs/guide.md'));
+    rmSync(join(project, 'src/app.ts'));
     expect(planFeatureEnable(project, partner, replays).problems).toEqual([
-      'docs/guide.md: the project deleted this file but the partner gateway changes it',
+      'src/app.ts: the project deleted this file but the partner gateway changes it',
     ]);
+  });
+
+  it('documentation the project deleted or rewrote is listed, and the code still comes back', () => {
+    const { project, ...replays } = fixture();
+    const guide = partner.only.find((path) => path.endsWith('.md')) ?? '';
+    rmSync(join(project, 'docs/guide.md'));
+    put(project, { [guide]: '# Our own guide' });
+    const deleted = planFeatureEnable(project, partner, replays);
+    expect(deleted.problems).toEqual([]);
+    expect([...deleted.manual].sort()).toEqual(
+      [
+        'docs/guide.md: the project deleted this file but the partner gateway changes it',
+        `${guide}: exists in the project and differs from the boilerplate (not overwritten)`,
+      ].sort(),
+    );
+    expect(deleted.edits.has('src/app.ts')).toBe(true);
+    expect(deleted.edits.has('docs/guide.md')).toBe(false);
+    expect(deleted.copies.has(guide)).toBe(false);
+
+    put(project, { 'docs/guide.md': '# Mine now' });
+    const rewritten = planFeatureEnable(project, partner, replays);
+    expect(rewritten.problems).toEqual([]);
+    expect(rewritten.manual).toContainEqual(
+      expect.stringContaining('docs/guide.md: 1 conflict(s)'),
+    );
+    expect(rewritten.edits.has('docs/guide.md')).toBe(false);
   });
 });
 
@@ -449,6 +475,30 @@ describe('the boilerplate from git (D79)', () => {
     expect(conflict.conflicts).toBe(1);
     expect(conflict.content).toContain('<<<<<<< project');
   });
+
+  it('keeps both additions above a scaffold marker, and nothing else that conflicts', () => {
+    const list = (...added: string[]): string =>
+      ['head', 'users', ...added, '  // scaffold:v1-routes — keep it', 'tail', ''].join('\n');
+    expect(gitMergeFile(list('orders', 'zones'), list(), list('gateway'))).toEqual({
+      content: list('gateway', 'orders', 'zones'),
+      conflicts: 0,
+    });
+    // The project changed the line above the marker: not only an addition.
+    const changed = list('orders').replace('users', 'people');
+    expect(gitMergeFile(changed, list(), list('gateway')).conflicts).toBe(1);
+    // An ordinary list, without the marker.
+    const plain = (text: string): string => text.replace('// scaffold:v1-routes', '// routes');
+    expect(
+      gitMergeFile(plain(list('orders')), plain(list()), plain(list('gateway'))).conflicts,
+    ).toBe(1);
+    // One conflict of each kind: the file still conflicts, with both of them.
+    const mixed = gitMergeFile(
+      `mine\n1\n2\n3\n${list('orders')}`,
+      `base\n1\n2\n3\n${list()}`,
+      `theirs\n1\n2\n3\n${list('gateway')}`,
+    );
+    expect(mixed.conflicts).toBe(2);
+  });
 });
 
 const git = (cwd: string, ...args: string[]): string => {
@@ -572,12 +622,27 @@ describe('runFeatureEnable (the command)', () => {
     }
     git(project, 'checkout', '--', 'package.json');
 
-    put(project, { 'docs/guide.md': '# Mine now' });
-    git(project, 'commit', '-q', '-am', 'my guide');
+    put(project, { 'src/app.ts': 'export default mine;' });
+    git(project, 'commit', '-q', '-am', 'my app');
     const conflictLines: string[] = [];
     expect(runFeatureEnable(project, partner, false, deps(conflictLines))).toBe(1);
-    expect(conflictLines.join('\n')).toContain('docs/guide.md: 1 conflict(s)');
+    expect(conflictLines.join('\n')).toContain('src/app.ts: 1 conflict(s)');
     expect(git(project, 'status', '--porcelain')).toBe('');
+  });
+
+  it('names the documentation it left alone, in both modes', () => {
+    const { project, deps } = committed();
+    put(project, { 'docs/guide.md': '# Mine now' });
+    git(project, 'commit', '-q', '-am', 'my guide');
+    for (const dryRun of [true, false]) {
+      const lines: string[] = [];
+      expect(runFeatureEnable(project, partner, dryRun, deps(lines))).toBe(0);
+      expect(lines.join('\n')).toContain(
+        `${dryRun ? 'Would leave' : 'Left'} your documentation as it is`,
+      );
+      expect(lines.join('\n')).toContain('  - docs/guide.md: 1 conflict(s)');
+    }
+    expect(readFileSync(join(project, 'docs/guide.md'), 'utf-8')).toBe('# Mine now');
   });
 
   it('a missing boilerplate release is reported, any other failure is not swallowed', () => {
@@ -615,7 +680,7 @@ describe('feature:enable end to end on this repository', () => {
     'a project set up without the partner gateway gets exactly what setup would have kept',
     () => {
       const repo = join(import.meta.dir, '../..');
-      /** A clone of this repository's HEAD after a real `bun run setup`, committed. */
+      /** A clone of this repository's HEAD after a real `bun run setup` and one module, committed. */
       const setUp = (flags: readonly string[]): string => {
         const dir = scratch();
         git(dir, 'clone', '-q', repo, '.');
@@ -624,12 +689,16 @@ describe('feature:enable end to end on this repository', () => {
         // Built apart from the call: knip reads the arguments of a spawn written in place as imports
         // and binaries.
         const args = [join('scripts', 'setup.ts'), 'e2e-app', '--title=E2E App', ...flags];
-        const setup = spawnSync('bun', args, {
-          cwd: dir,
-          stdio: ['ignore', 'pipe', 'pipe'],
-          encoding: 'utf-8',
-        });
-        expect(setup.status).toBe(0);
+        // A module of its own: its lines go where the gateway's go in the shared files.
+        const scaffold = [join('scripts', 'scaffold.ts'), 'module', 'parcels'];
+        for (const command of [args, scaffold]) {
+          const done = spawnSync('bun', command, {
+            cwd: dir,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            encoding: 'utf-8',
+          });
+          expect(done.status).toBe(0);
+        }
         git(dir, 'add', '-A');
         git(dir, 'commit', '-q', '-m', 'setup');
         return dir;

@@ -154,11 +154,15 @@ export interface AcceptanceContext {
   /** A hash of every file git sees in the project (tracked and untracked, ignored excluded). */
   fingerprint: () => Promise<string>;
   /**
-   * Sets up a second clone of the commit under test with `setupArgs` and returns the files whose
+   * Sets up a second clone of the commit under test with `setupArgs`, runs `then` there (the same
+   * commands the project ran after its setup) and returns the files whose
    * content differs from the project's (or that only one of them has), apart from the files
    * `feature:enable` leaves alone.
    */
-  differencesFromSetup: (setupArgs: readonly string[]) => Promise<string[]>;
+  differencesFromSetup: (
+    setupArgs: readonly string[],
+    then: readonly string[][],
+  ) => Promise<string[]>;
   dockerUnavailable: () => Promise<string | undefined>;
   /** Builds an image from the project and registers its removal. */
   dockerBuild: (target?: string) => Promise<void>;
@@ -394,6 +398,11 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
     skipWhen: ({ combo }) =>
       Promise.resolve(combo.partner && !combo.setupKeepsPartner ? undefined : 'combination 4 only'),
     run: async (ctx) => {
+      // A project in use has modules of its own, in the same lists the gateway adds its lines to.
+      const ownModule = ['bun', 'run', 'scaffold', 'module', 'parcels'];
+      await ctx.run(ownModule);
+      await ctx.run(['git', 'add', '-A']);
+      await ctx.run(['git', 'commit', '-m', 'feat(parcels): add the parcels module']);
       const enable = ['bun', 'run', 'feature:enable', 'partner'];
       const before = await ctx.fingerprint();
       expectOutput(await ctx.run([...enable, '--dry-run']), 'Nothing was written', '--dry-run');
@@ -403,10 +412,10 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
       // What its next steps ask the developer to run.
       await ctx.run(['bun', 'run', 'db:generate']);
       await ctx.run(['bun', 'run', 'openapi:update']);
-      const differences = await ctx.differencesFromSetup([
-        PROJECT_NAME,
-        `--title=${PROJECT_TITLE}`,
-      ]);
+      const differences = await ctx.differencesFromSetup(
+        [PROJECT_NAME, `--title=${PROJECT_TITLE}`],
+        [ownModule],
+      );
       check(
         differences.length === 0,
         'the same files as a project whose setup kept the gateway',

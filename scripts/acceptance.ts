@@ -557,12 +557,13 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
       return hasher.digest('hex');
     },
 
-    differencesFromSetup: async (setupArgs) => {
+    differencesFromSetup: async (setupArgs, then) => {
       const reference = join(comboDir, 'reference');
       await cloneInto(reference);
       // Same commit, same dependencies: nothing to install.
       symlinkSync(join(project, 'node_modules'), join(reference, 'node_modules'), 'dir');
       await runCommand(['bun', 'run', 'setup', ...setupArgs], {}, reference);
+      for (const command of then) await runCommand(command, {}, reference);
       const contentOf = (root: string, file: string): Buffer | undefined => {
         const path = join(root, file);
         return existsSync(path) ? readFileSync(path) : undefined;

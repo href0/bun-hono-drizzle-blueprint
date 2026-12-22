@@ -532,11 +532,11 @@ describe('the steps against a well-behaved machine', () => {
     const ENABLE_STEP = /^bun run feature:enable partner/;
 
     it('tries --dry-run, enables, generates, compares; then the gateway answers', async () => {
-      const setups: (readonly string[])[] = [];
+      const setups: unknown[] = [];
       const requests: string[] = [];
       const machine = fakeMachine(ENABLE_PARTNER, {
-        differencesFromSetup: (args) => {
-          setups.push(args);
+        differencesFromSetup: (args, then) => {
+          setups.push(args, then);
           return Promise.resolve([]);
         },
       });
@@ -552,9 +552,12 @@ describe('the steps against a well-behaved machine', () => {
         confirm: true,
       });
       const start = machine.commands.indexOf('git add -A');
-      expect(machine.commands.slice(start, start + 8)).toEqual([
+      expect(machine.commands.slice(start, start + 11)).toEqual([
         'git add -A',
         'git commit -m chore(setup): set up the project',
+        'bun run scaffold module parcels',
+        'git add -A',
+        'git commit -m feat(parcels): add the parcels module',
         'bun run feature:enable partner --dry-run',
         'bun run feature:enable partner',
         'bun run help',
@@ -562,8 +565,11 @@ describe('the steps against a well-behaved machine', () => {
         'bun run openapi:update',
         'bun run validate:full',
       ]);
-      // The reference is set up with the same answers, but keeps the gateway.
-      expect(setups).toEqual([['acceptance-demo', `--title=${PROJECT_TITLE}`]]);
+      // The reference gets the same answers and the same module, but keeps the gateway.
+      expect(setups).toEqual([
+        ['acceptance-demo', `--title=${PROJECT_TITLE}`],
+        [['bun', 'run', 'scaffold', 'module', 'parcels']],
+      ]);
       expect(requests).toContain('GET /api/health');
       // partner:start
       expect(requests).toContain('GET /api/v1/partner/ping');

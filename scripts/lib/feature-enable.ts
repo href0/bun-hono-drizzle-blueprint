@@ -11,7 +11,10 @@
  *
  * - a file only the replay with the feature has is copied (never over a project file that differs);
  * - a file both have, with different content, is merged three ways (ours = the project's file), so
- *   the project's own changes around a region survive; a conflict is a problem naming the lines;
+ *   the project's own changes around a region survive; a conflict is a problem naming the lines,
+ *   except where both sides only added lines above a permanent `// scaffold:` marker (both stay);
+ * - documentation the project rewrote or deleted never blocks the code: it is left as it is and
+ *   listed (`manual`) for the developer to update;
  * - `package.json` gets the scripts the feature adds and `boilerplate.features.<name> = true`;
  * - generated and project-owned files (`drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`) are
  *   left to `db:generate` and `openapi:update`.
@@ -60,6 +63,8 @@ export interface EnablePlan {
   copies: Map<string, Buffer>;
   /** Files the feature adds or changes (copied, merged or taken whole). */
   merged: number;
+  /** Documentation left as the project has it, although the feature changes it: updated by hand. */
+  manual: string[];
   /** Everything that stops the command before it writes (then `edits` and `copies` are empty). */
   problems: string[];
 }
@@ -106,34 +111,46 @@ export const gitUpstream = (rootDir: string, ref: string): UpstreamSource => ({
   },
 });
 
-/** `git merge-file`: the exit code is the number of conflicts (capped), above 127 an error. */
+/**
+ * A conflict (diff3 style) with an empty base, directly above a `// scaffold:` marker: a list
+ * `bun run scaffold` and the feature both add lines to. Their order there means nothing.
+ */
+const SCAFFOLD_CONFLICT =
+  /^<<<<<<< project\n((?:(?!<<<<<<<|\|{7}).*\n)*)\|{7} without\n=======\n((?:(?!>>>>>>>).*\n)*)>>>>>>> with\n(?=[ \t]*\/\/ scaffold:)/gm;
+
+/**
+ * `git merge-file`: the exit code is the number of conflicts (capped), above 127 an error. When
+ * every conflict is one `scaffold` explains, both additions are kept: the feature's lines first,
+ * where a project that kept it has them, then the project's.
+ */
 export const gitMergeFile: MergeFile = (ours, base, theirs) => {
   const dir = mkdtempSync(join(tmpdir(), 'feature-merge-'));
   try {
     writeFileSync(join(dir, 'ours'), ours);
     writeFileSync(join(dir, 'base'), base);
     writeFileSync(join(dir, 'theirs'), theirs);
-    const merged = spawnSync(
-      'git',
-      [
-        'merge-file',
-        '-p',
-        '-L',
-        'project',
-        '-L',
-        'without',
-        '-L',
-        'with',
-        'ours',
-        'base',
-        'theirs',
-      ],
-      { cwd: dir, maxBuffer: 256 * 1024 * 1024 },
+    const labels = ['project', 'without', 'with'].flatMap((label) => ['-L', label]);
+    const mergeWith = (...options: string[]): { content: string; conflicts: number } => {
+      const args = ['merge-file', '-p', ...options, ...labels, 'ours', 'base', 'theirs'];
+      const merged = spawnSync('git', args, { cwd: dir, maxBuffer: 256 * 1024 * 1024 });
+      if (merged.status === null || merged.status > 127) {
+        throw new UpstreamError(`git merge-file failed: ${merged.stderr.toString('utf-8').trim()}`);
+      }
+      return { content: merged.stdout.toString('utf-8'), conflicts: merged.status };
+    };
+    const merged = mergeWith();
+    if (merged.conflicts === 0) return merged;
+    // Again with the base shown, which tells an addition on both sides from a changed line.
+    const shown = mergeWith('--diff3');
+    let explained = 0;
+    const content = shown.content.replace(
+      SCAFFOLD_CONFLICT,
+      (_conflict, added: string, featured: string) => {
+        explained += 1;
+        return featured + added;
+      },
     );
-    if (merged.status === null || merged.status > 127) {
-      throw new UpstreamError(`git merge-file failed: ${merged.stderr.toString('utf-8').trim()}`);
-    }
-    return { content: merged.stdout.toString('utf-8'), conflicts: merged.status };
+    return explained === shown.conflicts ? { content, conflicts: 0 } : merged;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -274,6 +291,10 @@ const listing = (root: string, dir = root): string[] =>
     return entry.isDirectory() ? listing(root, path) : [file];
   });
 
+/** Read by people, not by the application: a rewritten README must not hold back the code. */
+const isDocumentation = (file: string): boolean =>
+  file.endsWith('.md') || file.startsWith('docs-site/');
+
 const scriptsOf = (dir: string): Record<string, string> =>
   (
     JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')) as {
@@ -288,11 +309,22 @@ export const planFeatureEnable = (
   replays: Pick<Replays, 'without' | 'with'>,
   merge: MergeFile = gitMergeFile,
 ): EnablePlan => {
-  const plan: EnablePlan = { edits: new Map(), copies: new Map(), merged: 0, problems: [] };
+  const plan: EnablePlan = {
+    edits: new Map(),
+    copies: new Map(),
+    merged: 0,
+    manual: [],
+    problems: [],
+  };
+  /** Stops the command, or for documentation only lists the file. */
+  const stop = (file: string, reason: string): void => {
+    (isDocumentation(file) ? plan.manual : plan.problems).push(`${file}: ${reason}`);
+  };
   const blocked = (): EnablePlan => ({
     edits: new Map(),
     copies: new Map(),
     merged: plan.merged,
+    manual: plan.manual,
     problems: plan.problems,
   });
 
@@ -318,9 +350,7 @@ export const planFeatureEnable = (
       plan.merged += 1;
       if (!existsSync(target)) plan.copies.set(file, theirs);
       else if (!readFileSync(target).equals(theirs)) {
-        plan.problems.push(
-          `${file}: exists in the project and differs from the boilerplate (not overwritten)`,
-        );
+        stop(file, 'exists in the project and differs from the boilerplate (not overwritten)');
       }
       continue;
     }
@@ -328,9 +358,7 @@ export const planFeatureEnable = (
     if (base.equals(theirs)) continue;
     plan.merged += 1;
     if (!existsSync(target)) {
-      plan.problems.push(
-        `${file}: the project deleted this file but the ${feature.label} changes it`,
-      );
+      stop(file, `the project deleted this file but the ${feature.label} changes it`);
       continue;
     }
     const ours = readFileSync(target, 'utf-8');
@@ -344,8 +372,9 @@ export const planFeatureEnable = (
       const lines = merged.content
         .split('\n')
         .flatMap((line, index) => (line.startsWith('<<<<<<<') ? [index + 1] : []));
-      plan.problems.push(
-        `${file}: ${merged.conflicts} conflict(s) with the project's own changes (merged result line ${lines.join(', ')})`,
+      stop(
+        file,
+        `${merged.conflicts} conflict(s) with the project's own changes (merged result line ${lines.join(', ')})`,
       );
     } else if (merged.content !== ours) plan.edits.set(file, merged.content);
   }
@@ -382,6 +411,7 @@ export const FEATURE_ENABLE_USAGE = `Usage: bun run feature:enable <feature> [--
   boilerplate; the remote upstream must have it: git fetch upstream --tags) without and with the
   feature, and merges the difference into your files. It stops before writing anything on a
   conflict with your own changes, a feature file you changed, or uncommitted changes.
+  Documentation (*.md, docs-site/) you rewrote or deleted is left as it is and listed instead.
   --dry-run   print what it would change; write nothing
   Afterwards: bun run db:generate, bun run openapi:update, bun run validate:full.`;
 
@@ -465,6 +495,13 @@ export const runFeatureEnable = (
   say(
     `${dryRun ? 'Would update' : 'Update'} ${String(plan.edits.size)} file(s): ${[...plan.edits.keys()].join(', ')}`,
   );
+
+  if (plan.manual.length > 0) {
+    say(
+      `${dryRun ? 'Would leave' : 'Left'} your documentation as it is; what it says about the ${feature.label} is yours to update (the original: git show <boilerplate.commit>:<file>):`,
+    );
+    for (const file of plan.manual) log(`  - ${file}`);
+  }
 
   if (!dryRun) {
     for (const [file, content] of plan.edits)
