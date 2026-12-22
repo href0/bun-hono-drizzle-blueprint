@@ -1,6 +1,7 @@
 import type { Server } from 'bun';
 import { createApp } from './app';
 import { appConfig, redisConfig } from './config';
+import { createGracefulShutdown } from './core/lifecycle/graceful-shutdown';
 import { logger, safeErrorMessage } from './core/logger';
 import { sqlClient } from './database/connection';
 import {
@@ -9,6 +10,12 @@ import {
 } from './database/rbac/permission-sync';
 import { PERMISSION_REGISTRY } from './permissions';
 import { closeRedisClient, redisClient } from './core/cache/redis.client';
+
+/**
+ * For queries of requests that were cut. With the default SHUTDOWN_TIMEOUT_SECONDS (5) a shutdown
+ * takes at most 8 s, below the 10 s Docker waits before it kills the container.
+ */
+const DATABASE_CLOSE_TIMEOUT_SECONDS = 3;
 
 export async function bootstrap(): Promise<Server<unknown>> {
   // `app` and `env` are on every line already (logger base).
@@ -52,9 +59,19 @@ export async function bootstrap(): Promise<Server<unknown>> {
   // 3. Start Hono HTTP Server
   const app = createApp();
 
+  const shutdown = createGracefulShutdown({
+    timeoutMs: appConfig.SHUTDOWN_TIMEOUT_SECONDS * 1000,
+    closeResources: () =>
+      Promise.all([
+        sqlClient.end({ timeout: DATABASE_CLOSE_TIMEOUT_SECONDS }),
+        closeRedisClient(redisClient),
+      ]),
+    exit: (code) => process.exit(code),
+  });
+
   const server = Bun.serve({
     port: appConfig.PORT,
-    fetch: app.fetch,
+    fetch: shutdown.wrap(app.fetch),
   });
 
   logger.info(
@@ -69,26 +86,12 @@ export async function bootstrap(): Promise<Server<unknown>> {
     `${appConfig.APP_NAME} server started successfully on port ${appConfig.PORT}`,
   );
 
-  // 4. Graceful Shutdown Hooks
-  const gracefulShutdown = async (signal: string): Promise<void> => {
-    logger.info({ signal }, 'Termination signal received. Shutting down server gracefully...');
-    await server.stop(true);
-
-    try {
-      await Promise.all([sqlClient.end({ timeout: 5 }), closeRedisClient(redisClient)]);
-      logger.info('Database pool and Redis connections closed cleanly');
-    } catch (shutdownErr: unknown) {
-      logger.error({ err: shutdownErr }, 'Error during resource teardown');
-    }
-
-    process.exit(0);
-  };
-
+  // 4. Graceful Shutdown Hooks (D85)
   process.on('SIGINT', () => {
-    void gracefulShutdown('SIGINT');
+    void shutdown.onSignal(server, 'SIGINT');
   });
   process.on('SIGTERM', () => {
-    void gracefulShutdown('SIGTERM');
+    void shutdown.onSignal(server, 'SIGTERM');
   });
 
   return server;
