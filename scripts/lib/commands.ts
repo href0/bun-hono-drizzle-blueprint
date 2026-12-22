@@ -180,6 +180,11 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
         summary: 'Write a migration into drizzle/ from the schema change (offline; commit it)',
       },
       {
+        script: 'db:check',
+        summary:
+          'Fail when the schema has a change without a migration (offline, part of validate)',
+      },
+      {
         script: 'db:migrate',
         summary: 'Apply the migrations to DATABASE_URL, then sync the permission registry',
         developer: true,
@@ -296,6 +301,10 @@ export const SCRIPT_USAGE: Scripts = {
   password is asked masked, twice. Without a terminal --email is required and the password is the
   first line of stdin:
     printf '%s\\n' "$ADMIN_PASSWORD" | bun run seed:admin --email admin@example.com`,
+  'db-check.ts': `Usage: bun run db:check
+  Compares the schema files with the migrations in drizzle/ (offline, writes nothing) and fails with
+  the missing SQL when a change has no migration. Then: bun run db:generate. A renamed column or
+  table fails too, until db:generate is run in a terminal and its question answered.`,
   'sync-permissions.ts': `Usage: bun run db:sync-permissions
   Brings the permissions table of DATABASE_URL in step with the code (src/permissions.ts): adds new
   keys, updates labels and groups, retires API permissions the code no longer declares (never
