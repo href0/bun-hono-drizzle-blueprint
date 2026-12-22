@@ -24,6 +24,11 @@ export interface Combo {
   id: number;
   keepExamples: boolean;
   /** Setup keeps the partner gateway; false = `--no-partner` (answered No in the wizard). */
+  setupKeepsPartner: boolean;
+  /**
+   * The project has the gateway when stage A ends: setup kept it, or `feature:enable partner`
+   * brought it back.
+   */
   partner: boolean;
   label: string;
 }
@@ -32,20 +37,30 @@ export const COMBOS: readonly Combo[] = [
   {
     id: 1,
     keepExamples: false,
+    setupKeepsPartner: true,
     partner: true,
     label: 'new project: setup removes the examples (default)',
   },
   {
     id: 2,
     keepExamples: true,
+    setupKeepsPartner: true,
     partner: true,
     label: 'setup --keep-examples: generators next to the examples',
   },
   {
     id: 3,
     keepExamples: false,
+    setupKeepsPartner: false,
     partner: false,
     label: 'setup --no-partner: a project without the partner gateway',
+  },
+  {
+    id: 4,
+    keepExamples: false,
+    setupKeepsPartner: false,
+    partner: true,
+    label: 'setup --no-partner, then feature:enable partner',
   },
 ];
 
@@ -65,7 +80,7 @@ export const SETUP_OPTION_COVERAGE: Readonly<
   Record<string, ((combo: Combo) => boolean) | NoCombination>
 > = {
   '--keep-examples': (combo) => combo.keepExamples,
-  '--no-partner': (combo) => !combo.partner,
+  '--no-partner': (combo) => !combo.setupKeepsPartner,
   '--title': { noCombination: 'only the README and portal heading (combination 2 passes one)' },
   '--description': { noCombination: 'only one line in package.json' },
   '--dry-run': { noCombination: 'changes nothing' },
@@ -138,6 +153,12 @@ export interface AcceptanceContext {
   readFile: (path: string) => string;
   /** A hash of every file git sees in the project (tracked and untracked, ignored excluded). */
   fingerprint: () => Promise<string>;
+  /**
+   * Sets up a second clone of the commit under test with `setupArgs` and returns the files whose
+   * content differs from the project's (or that only one of them has), apart from the files
+   * `feature:enable` leaves alone.
+   */
+  differencesFromSetup: (setupArgs: readonly string[]) => Promise<string[]>;
   dockerUnavailable: () => Promise<string | undefined>;
   /** Builds an image from the project and registers its removal. */
   dockerBuild: (target?: string) => Promise<void>;
@@ -260,6 +281,22 @@ export const PROJECT_NAME = 'acceptance-demo';
 /** Not the derived `Acceptance Demo`: proves that the title answer or --title is written. */
 export const PROJECT_TITLE = 'Acceptance Demo API';
 
+/** The partner gateway is (not) there: its module, and its command in `bun run help` (D40). */
+const expectGateway = async (ctx: AcceptanceContext, present: boolean): Promise<void> => {
+  const exists = ctx.exists('src/modules/partner-gateway');
+  check(
+    exists === present,
+    `partner gateway ${present ? 'in the project' : 'removed'}`,
+    exists ? 'exists' : 'is gone',
+  );
+  const listed = (await ctx.run(['bun', 'run', 'help'])).output.includes('partner:sign');
+  check(
+    listed === present,
+    `bun run help ${present ? 'lists' : 'does not list'} partner:sign`,
+    listed ? 'listed' : 'not listed',
+  );
+};
+
 const GATE_MINUTES = 1;
 const gate = async (ctx: AcceptanceContext): Promise<void> => {
   await ctx.run(['bun', 'run', 'validate:full']);
@@ -287,7 +324,7 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
   },
   {
     stage: 'A',
-    title: 'bun run setup: the wizard (combinations 1, 3) or flags (combination 2)',
+    title: 'bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)',
     minutes: 0.1,
     run: async (ctx) => {
       const result = ctx.combo.keepExamples
@@ -306,8 +343,11 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
               { question: 'Title (README heading', text: PROJECT_TITLE },
               { question: 'Description', enter: true },
               { question: 'Keep the example modules', confirm: false },
-              { question: 'Accept calls from partner systems', confirm: ctx.combo.partner },
-              ...(ctx.combo.partner
+              {
+                question: 'Accept calls from partner systems',
+                confirm: ctx.combo.setupKeepsPartner,
+              },
+              ...(ctx.combo.setupKeepsPartner
                 ? []
                 : [{ question: 'Remove the partner gateway', confirm: true }]),
               { question: 'Apply these changes?', confirm: true },
@@ -325,18 +365,7 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
         "CHANGELOG.md is the project's own (no boilerplate release entries)",
         changelog.match(/^## \[.*$/m)?.[0] ?? 'no version heading',
       );
-      check(
-        ctx.exists('src/modules/partner-gateway') === ctx.combo.partner,
-        `partner gateway ${ctx.combo.partner ? 'kept' : 'removed'}`,
-        ctx.exists('src/modules/partner-gateway') ? 'exists' : 'is gone',
-      );
-      // bun run help lists only the scripts the project has (D40): no partner command without it.
-      const help = (await ctx.run(['bun', 'run', 'help'])).output;
-      check(
-        help.includes('partner:sign') === ctx.combo.partner,
-        `bun run help ${ctx.combo.partner ? 'lists' : 'does not list'} partner:sign`,
-        help.includes('partner:sign') ? 'listed' : 'not listed',
-      );
+      await expectGateway(ctx, ctx.combo.setupKeepsPartner);
       for (const example of ['src/modules/orders', 'src/modules/user-posts']) {
         check(
           ctx.exists(example) === ctx.combo.keepExamples,
@@ -344,6 +373,45 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
           ctx.exists(example) ? 'exists' : 'is gone',
         );
       }
+    },
+  },
+  {
+    stage: 'A',
+    title: 'First commit of the project, through its own Git hooks',
+    minutes: 0.3,
+    // The gates below then see a project as its developers do: HEAD is the project, not the
+    // boilerplate (a test that reads HEAD behaves differently there).
+    run: async (ctx) => {
+      await ctx.run(['git', 'add', '-A']);
+      await ctx.run(['git', 'commit', '-m', 'chore(setup): set up the project']);
+    },
+  },
+  {
+    stage: 'A',
+    title:
+      'bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it',
+    minutes: 0.5,
+    skipWhen: ({ combo }) =>
+      Promise.resolve(combo.partner && !combo.setupKeepsPartner ? undefined : 'combination 4 only'),
+    run: async (ctx) => {
+      const enable = ['bun', 'run', 'feature:enable', 'partner'];
+      const before = await ctx.fingerprint();
+      expectOutput(await ctx.run([...enable, '--dry-run']), 'Nothing was written', '--dry-run');
+      check((await ctx.fingerprint()) === before, '--dry-run writes nothing', 'files changed');
+      await ctx.run(enable);
+      await expectGateway(ctx, true);
+      // What its next steps ask the developer to run.
+      await ctx.run(['bun', 'run', 'db:generate']);
+      await ctx.run(['bun', 'run', 'openapi:update']);
+      const differences = await ctx.differencesFromSetup([
+        PROJECT_NAME,
+        `--title=${PROJECT_TITLE}`,
+      ]);
+      check(
+        differences.length === 0,
+        'the same files as a project whose setup kept the gateway',
+        `different: ${differences.join(', ')}`,
+      );
     },
   },
   {
@@ -962,7 +1030,7 @@ const minutesOf = (steps: readonly AcceptanceStep[]): number =>
   steps.reduce((sum, step) => sum + step.minutes, 0);
 
 const STAGES: Record<Stage, string> = {
-  A: 'new project: clone, bun install, setup, gates',
+  A: 'new project: clone, bun install, setup, first commit, feature:enable (combination 4), gates',
   B: 'generators: 8 variants (3 through the wizard, answered by the runner), refusals, contract, gates',
   C: 'database + server: migrate, seed, every new endpoint over HTTP (skipped without PostgreSQL / Redis, or --no-db)',
   D: 'Docker images (skipped when Docker is not running)',

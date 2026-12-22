@@ -26,6 +26,8 @@ A derived project keeps the boilerplate as the remote `upstream` (skill `init-pr
 2. Port each change you want on a branch of your own: `git cherry-pick <commit>` for platform changes (`src/core`, `src/database` bases, `scripts/`, `docs/standards/`), resolving conflicts in files you changed; never take the example modules or `drizzle/` of the boilerplate — generate your own migration (`bun run db:generate`) when a platform table changed.
 3. Run the gates (`bun run validate:full`, `bun run build`, `bun run test:int`) before merging.
 
+Bringing back a feature `bun run setup` removed is not an update: `bun run feature:enable <feature>` takes it from the release the project started from ([project-setup.md](project-setup.md) §4.3).
+
 ## 2. Commit messages (Conventional Commits)
 
 ```

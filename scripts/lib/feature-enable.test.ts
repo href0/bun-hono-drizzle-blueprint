@@ -22,10 +22,12 @@ import {
   replayArgs,
   resolveUpstreamRef,
   runFeatureEnable,
+  replayBoth,
   setupRecordOf,
   UpstreamError,
+  type UpstreamSource,
 } from './feature-enable';
-import { type Feature, FEATURES, planFeature } from './feature-prune';
+import { type Feature, FEATURES, planFeature, recordedFeatures } from './feature-prune';
 
 const { partner } = FEATURES;
 
@@ -338,6 +340,62 @@ describe('what the replay needs', () => {
   });
 });
 
+describe('the setup replay (with a small setup of its own)', () => {
+  /** A release whose setup records its arguments, or fails when `body` says so. */
+  const release = (body: string, exported: string[] = []): UpstreamSource => ({
+    export: (dir) => {
+      exported.push(dir);
+      put(dir, { 'scripts/setup.ts': body });
+    },
+  });
+  const RECORDS = `await Bun.write('args.json', JSON.stringify(Bun.argv.slice(2)));`;
+  const project = (): string => {
+    const root = scratch();
+    put(root, {
+      'package.json': JSON.stringify({
+        name: 'shop',
+        boilerplate: {
+          features: { partner: false, demo: false },
+          setup: { name: 'shop', title: 'Shop API', keepExamples: false },
+        },
+      }),
+      'node_modules/dep/index.js': '',
+    });
+    return root;
+  };
+
+  it('runs the release’s own setup twice, without and with the feature; cleanup removes both', () => {
+    const replays = replayBoth(project(), partner, release(RECORDS), [partner, demo]);
+    const argsOf = (dir: string): unknown =>
+      JSON.parse(readFileSync(join(dir, 'args.json'), 'utf-8'));
+    expect(argsOf(replays.without)).toEqual([
+      'shop',
+      '--title=Shop API',
+      '--no-partner',
+      '--no-demo',
+    ]);
+    expect(argsOf(replays.with)).toEqual(['shop', '--title=Shop API', '--no-demo']);
+    // Linked from the project, not installed again.
+    expect(existsSync(join(replays.with, 'node_modules/dep/index.js'))).toBe(true);
+    replays.cleanup();
+    expect(existsSync(replays.without)).toBe(false);
+    expect(existsSync(replays.with)).toBe(false);
+  });
+
+  it('a setup that fails is reported with its output, and nothing is left behind', () => {
+    const root = project();
+    const exported: string[] = [];
+    const failing = release(`console.error('no such option'); process.exit(3);`, exported);
+    const replay = () => replayBoth(root, partner, failing);
+    expect(replay).toThrow(UpstreamError);
+    expect(replay).toThrow('no such option');
+    expect(exported).toHaveLength(2);
+    expect(exported.filter((dir) => existsSync(dir))).toEqual([]);
+    // The link was removed, not what it points to.
+    expect(existsSync(join(root, 'node_modules/dep/index.js'))).toBe(true);
+  });
+});
+
 describe('the boilerplate from git (D79)', () => {
   const run = (cwd: string, ...args: string[]): string => {
     const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
@@ -544,58 +602,72 @@ describe('runFeatureEnable (the command)', () => {
   });
 });
 
+/**
+ * Only in the boilerplate: a project's HEAD is already set up, so a clone of it is not something
+ * setup can start from. There `bun run acceptance` proves the same (combination 4).
+ */
+const IS_PROJECT =
+  recordedFeatures(readFileSync(join(import.meta.dir, '../../package.json'), 'utf-8')) !==
+  undefined;
+
 describe('feature:enable end to end on this repository', () => {
-  it('a project set up without the partner gateway gets exactly what setup would have kept', () => {
-    const repo = join(import.meta.dir, '../..');
-    /** A clone of this repository's HEAD after a real `bun run setup`, committed. */
-    const setUp = (flags: readonly string[]): string => {
-      const dir = scratch();
-      git(dir, 'clone', '-q', repo, '.');
-      symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
-      appendFileSync(join(dir, '.git/info/exclude'), 'node_modules\n');
-      // Built apart from the call: knip reads the arguments of a spawn written in place as imports
-      // and binaries.
-      const args = [join('scripts', 'setup.ts'), 'e2e-app', '--title=E2E App', ...flags];
-      const setup = spawnSync('bun', args, {
-        cwd: dir,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        encoding: 'utf-8',
-      });
-      expect(setup.status).toBe(0);
-      git(dir, 'add', '-A');
-      git(dir, 'commit', '-q', '-m', 'setup');
-      return dir;
-    };
-    const project = setUp(['--no-partner']);
-    const kept = setUp([]);
-    expect(existsSync(join(project, 'src/modules/partner-gateway'))).toBe(false);
-
-    const lines: string[] = [];
-    expect(runFeatureEnable(project, partner, false, { log: (line) => lines.push(line) })).toBe(0);
-
-    // Everything but the generated and local files equals the project that kept the gateway.
-    const compared = (root: string): string[] =>
-      listing(root).filter(
-        (file) =>
-          !['package.json', 'CHANGELOG.md', 'bun.lock'].includes(file) &&
-          !/^(drizzle|docs\/api)\//.test(file) &&
-          !(file.split('/').at(-1)?.startsWith('.env') && !file.endsWith('.env.example')),
-      );
-    expect(compared(project)).toEqual(compared(kept));
-    for (const file of compared(kept)) {
-      expect(readFileSync(join(project, file), 'utf-8')).toBe(
-        readFileSync(join(kept, file), 'utf-8'),
-      );
-    }
-    const pkg = (root: string) =>
-      JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as {
-        scripts: Record<string, string>;
-        boilerplate: { features: Record<string, boolean> };
+  it.skipIf(IS_PROJECT)(
+    'a project set up without the partner gateway gets exactly what setup would have kept',
+    () => {
+      const repo = join(import.meta.dir, '../..');
+      /** A clone of this repository's HEAD after a real `bun run setup`, committed. */
+      const setUp = (flags: readonly string[]): string => {
+        const dir = scratch();
+        git(dir, 'clone', '-q', repo, '.');
+        symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
+        appendFileSync(join(dir, '.git/info/exclude'), 'node_modules\n');
+        // Built apart from the call: knip reads the arguments of a spawn written in place as imports
+        // and binaries.
+        const args = [join('scripts', 'setup.ts'), 'e2e-app', '--title=E2E App', ...flags];
+        const setup = spawnSync('bun', args, {
+          cwd: dir,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf-8',
+        });
+        expect(setup.status).toBe(0);
+        git(dir, 'add', '-A');
+        git(dir, 'commit', '-q', '-m', 'setup');
+        return dir;
       };
-    expect(pkg(project).scripts).toEqual(pkg(kept).scripts);
-    expect(pkg(project).boilerplate.features).toEqual({ partner: true });
-    expect(readFileSync(join(project, LOCAL_ENV), 'utf-8')).toMatch(
-      /^PARTNER_SECRET_KEYS=k1:[0-9a-f]{64}$/m,
-    );
-  }, 300_000);
+      const project = setUp(['--no-partner']);
+      const kept = setUp([]);
+      expect(existsSync(join(project, 'src/modules/partner-gateway'))).toBe(false);
+
+      const lines: string[] = [];
+      expect(runFeatureEnable(project, partner, false, { log: (line) => lines.push(line) })).toBe(
+        0,
+      );
+
+      // Everything but the generated and local files equals the project that kept the gateway.
+      const compared = (root: string): string[] =>
+        listing(root).filter(
+          (file) =>
+            !['package.json', 'CHANGELOG.md', 'bun.lock'].includes(file) &&
+            !/^(drizzle|docs\/api)\//.test(file) &&
+            !(file.split('/').at(-1)?.startsWith('.env') && !file.endsWith('.env.example')),
+        );
+      expect(compared(project)).toEqual(compared(kept));
+      for (const file of compared(kept)) {
+        expect(readFileSync(join(project, file), 'utf-8')).toBe(
+          readFileSync(join(kept, file), 'utf-8'),
+        );
+      }
+      const pkg = (root: string) =>
+        JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as {
+          scripts: Record<string, string>;
+          boilerplate: { features: Record<string, boolean> };
+        };
+      expect(pkg(project).scripts).toEqual(pkg(kept).scripts);
+      expect(pkg(project).boilerplate.features).toEqual({ partner: true });
+      expect(readFileSync(join(project, LOCAL_ENV), 'utf-8')).toMatch(
+        /^PARTNER_SECRET_KEYS=k1:[0-9a-f]{64}$/m,
+      );
+    },
+    300_000,
+  );
 });

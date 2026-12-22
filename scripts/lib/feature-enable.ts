@@ -258,7 +258,8 @@ const SKIPPED = [
   'package.json',
 ];
 
-const isSkipped = (file: string): boolean => {
+/** Files feature:enable leaves alone: generated ones, and those the project or developer owns. */
+export const isSkipped = (file: string): boolean => {
   const name = file.split('/').at(-1) ?? '';
   // The local env files hold secrets; only the template is ever merged.
   if (name.startsWith('.env') && name !== '.env.example') return true;
