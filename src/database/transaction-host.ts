@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PgTransaction } from 'drizzle-orm/pg-core';
-import { logger } from '../core/logger';
+import { logger, safeErrorMessage } from '../core/logger';
 import { db, type DrizzleDatabase } from './connection';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- PgTransaction generics differ per driver/schema; any transaction must be accepted
@@ -33,10 +33,7 @@ const runCommitted = async (queue: readonly (() => Promise<unknown>)[]): Promise
     try {
       await fn();
     } catch (error) {
-      logger.error(
-        { err: error instanceof Error ? error.message : String(error) },
-        'Work after a committed transaction failed',
-      );
+      logger.error({ err: safeErrorMessage(error) }, 'Work after a committed transaction failed');
     }
   }
 };

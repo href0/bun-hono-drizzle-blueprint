@@ -2,7 +2,7 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — D85–D90 disetujui user 2026-12-22; Langkah 1 ✅; berikutnya Langkah 2 |
+| Status | IN PROGRESS — D85–D90 disetujui user 2026-12-22; Langkah 1 ✅; Langkah 2 ✅; berikutnya Langkah 3 |
 | Tanggal | 2026-12-22 |
 | Tujuan | Lima cacat yang sudah dipastikan diperbaiki dan masing-masing dijaga test atau gate, lalu dirilis bersama `feature:enable` (roadmap: `docs/decisions.md` §3) |
 
@@ -10,7 +10,7 @@
 
 **Posisi repo**: branch `feat/feature-enable` @ `4e9ad1a`, sudah di-push, belum ada PR; di atasnya `6c3fef7` plan ini (belum di-push). Pekerjaan gelombang 0 di branch `fix/wave-0`.
 **Sudah diputuskan — jangan tanya lagi**: isi dan urutan gelombang (roadmap 2026-12-22); D85–D90, semuanya sesuai usulan (a).
-**Berikutnya**: Langkah 2 (D86) di `fix/wave-0`.
+**Berikutnya**: Langkah 3 (D85) di `fix/wave-0`.
 
 ## Konteks untuk sesi baru
 
@@ -47,8 +47,8 @@ Semua usulan **disetujui user 2026-12-22**.
 
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
-| 1 | Gate schema tanpa migrasi (D89) |  | ✅ |  |
-| 2 | Nilai query tidak masuk log (D86) |  | ⬜ |  |
+| 1 | Gate schema tanpa migrasi (D89) |  | ✅ | `07d0fb6` |
+| 2 | Nilai query tidak masuk log (D86) |  | ✅ |  |
 | 3 | Shutdown menunggu request (D85) |  | ⬜ |  |
 | 4 | Semua kesalahan env sekaligus (D88) | 🔍 | ⬜ |  |
 | 5 | Dependency diperbarui dan gate audit (D87) |  | ⬜ |  |
@@ -74,9 +74,9 @@ Setiap langkah: satu aturan atau test baru dibuktikan dengan chaos test; gate `q
 **Langkah**: serializer `err` di `src/core/logger/`, fungsi pesan aman untuk `transaction-host.ts` dan `src/index.ts`; `logging.md`.
 
 **Selesai bila**:
-- [ ] Test: error query dengan nilai contoh (email) → nilainya tidak ada di baris log mana pun, termasuk `cause`, `stack`, dan `detail` dari PostgreSQL ("Key (email)=(…)"; perlu dicek apakah ikut tercatat)
-- [ ] SQLSTATE, constraint, dan `requestId` tetap tercatat
-- [ ] Test integrasi dengan PostgreSQL sungguhan, bukan hanya error buatan
+- [x] Test: error query dengan nilai contoh (email) → nilainya tidak ada di baris log mana pun, termasuk `cause`, `stack`, dan `detail` dari PostgreSQL ("Key (email)=(…)"; perlu dicek apakah ikut tercatat)
+- [x] SQLSTATE, constraint, dan `requestId` tetap tercatat
+- [x] Test integrasi dengan PostgreSQL sungguhan, bukan hanya error buatan
 
 ### Langkah 3 — Shutdown menunggu request
 
@@ -133,6 +133,7 @@ Daftar periksa `README.md`; keputusan ke `decisions.md` §1, roadmap gelombang 0
 
 | Tanggal | Langkah | Catatan |
 |---|---|---|
+| 2026-12-22 | 2 | `src/core/logger/error-serializer.ts`: serializer `err` / `error` dan `safeErrorMessage()` (dipakai `transaction-host.ts` dan `src/index.ts`). **Temuan**: (1) `detail` tidak ikut tercatat bila error dibungkus Drizzle, tetapi ikut bila error PostgreSQL dicatat langsung; (2) pesan PostgreSQL sendiri bisa mengutip nilai (`22P02`), jadi pesan hanya dicatat untuk kelas SQLSTATE yang aman; (3) SQLSTATE dan constraint sebelumnya **tidak** tercatat untuk error yang dibungkus, sekarang ada di `err.postgres`; (4) `logger.error(err)` tanpa pesan membuat Pino menyalin pesan mentah ke `msg` melewati serializer, ditutup dengan hook `logMethod`. Batas: teks SQL dari `sql.raw()` dan pesan yang disalin ke error baru tidak bisa disaring (`logging.md` §1.1). R59 diperluas, tanpa aturan baru. Chaos: serializer, hook, daftar kelas SQLSTATE, dan `safeErrorMessage` di `transaction-host.ts` masing-masing dirusak → test merah. Verifikasi: `validate`, `test:cov` (1480 test), `build`, `docs:build`, `test:int` (68 test), `verify:scaffold` hijau; acceptance `--combo a` pada snapshot isi yang sama (belum di-commit): kombinasi 1–4 lulus, stage D dilewati (tanpa Docker). |
 | 2026-12-22 | 1 | `bun run db:check` (`scripts/db-check.ts`, `scripts/lib/schema-drift.ts`): `drizzle-kit generate` pada salinan `drizzle/` di `node_modules/.cache`, memakai `drizzle.config.ts` proyek. **Temuan**: drizzle-kit keluar dengan kode 0 walau gagal (kolom diganti nama tanpa terminal, file schema melempar error), jadi gate hanya lulus bila keluarannya menyatakan "No schema changes"; selain itu merah. R92, `validate`, CI, `bun run help`, `quality-gates.md`, `database.md` §4, `structure.md`, CHANGELOG. Chaos: kolom tanpa migrasi → `db:check` merah dengan SQL-nya; syarat "No schema changes" dilonggarkan → test merah. Verifikasi: `validate`, `test:cov` (1468 test), `build`, `docs:build`, `verify:scaffold` hijau; acceptance `--combo a` pada snapshot isi yang sama (belum di-commit): kombinasi 1–4 lulus, stage D dilewati (tanpa Docker). |
 | 2026-12-22 | — | D85–D90 disetujui user, semuanya opsi (a). |
 | 2026-12-22 | — | Plan disusun atas izin user. Fakta di atas diuji di folder sementara; tidak ada kode yang diubah. |

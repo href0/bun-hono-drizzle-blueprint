@@ -167,7 +167,7 @@ Redis only through `CacheService` (R54), keys from `CACHE_KEYS` (R56). **Fail-op
 
 ## 7. Observability, Configuration & Platform
 
-- **Logging**: no `console.*`; Pino with `requestId` and `actor` added from the request context, sensitive keys redacted (R59). Detail: [logging.md](docs/standards/logging.md).
+- **Logging**: no `console.*`; Pino with `requestId` and `actor` added from the request context, sensitive keys redacted, query values removed from errors (R59). Detail: [logging.md](docs/standards/logging.md).
 - **Request ID** (D9): an inbound `X-Request-ID` is accepted only in a safe format (prevents log injection), otherwise a UUID v7; it appears in logs, error envelopes, `record_changes` and outbound calls (R60).
 - **Configuration**: `process.env` read in one file (R57); every group validated with Zod at start, naming wrong variables without values; renamed variables refused so a rename never switches a feature off silently (R58). Detail: [configuration.md](docs/standards/configuration.md).
 - **Platform security**: security headers, CORS allowlist (empty = off), client IP through `TRUST_PROXY_HOPS` (never raw `X-Forwarded-For`), body limit, global per-IP rate limit in Redis (valid across instances; D18, D29). Agents never read active env files (R70).
@@ -333,7 +333,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 |---|---|---|
 | R57 | `process.env` in `src/` only in `env-source.ts` | [eslint:no-process-env] |
 | R58 | Every config group validated with Zod at start (failure = variable names, no values); old names in `RENAMED_ENV_VARS` refused | [test:config] [test:parse-env] |
-| R59 | No `console.*`; structured logs with redaction | [eslint:no-console] [test:logger] |
+| R59 | No `console.*`; structured logs with redaction; a logged error never carries the values of a query (D86, `logging.md` §1.1) | [eslint:no-console] [test:logger] [test:error-serializer] [test:transaction-host] |
 | R60 | `X-Request-ID` accepted only in a safe format; a request context per request | [test:request-id.util] [test:request-context] |
 | R61 | Values carrying the project name are in `IDENTITY_RULES`; example registrations in `EXAMPLE_MODULES`; the setup wizard (D38) only fills in the same arguments as the command it prints | [script:lint:setup] [test:setup-wizard] |
 | R62 | Health `UP` / `DEGRADED` / `DOWN`; readiness 503 only when the DB is down | [test:health.e2e] [test:health.service] |

@@ -1,7 +1,7 @@
 import type { Server } from 'bun';
 import { createApp } from './app';
 import { appConfig, redisConfig } from './config';
-import { logger } from './core/logger';
+import { logger, safeErrorMessage } from './core/logger';
 import { sqlClient } from './database/connection';
 import {
   findUnsyncedPermissions,
@@ -20,9 +20,8 @@ export async function bootstrap(): Promise<Server<unknown>> {
     await sqlClient`SELECT 1;`;
     logger.info('PostgreSQL database connection established successfully');
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
     logger.fatal(
-      { err: errorMsg },
+      { err: safeErrorMessage(err) },
       'FATAL: PostgreSQL database connection failed during startup. Server startup aborted.',
     );
     process.exit(1);
@@ -44,9 +43,8 @@ export async function bootstrap(): Promise<Server<unknown>> {
     await redisClient.ping();
     logger.info('Redis connection established successfully');
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
     logger.warn(
-      { err: errorMsg, host: redisConfig.REDIS_HOST, port: redisConfig.REDIS_PORT },
+      { err: safeErrorMessage(err), host: redisConfig.REDIS_HOST, port: redisConfig.REDIS_PORT },
       'WARNING: Redis connection unavailable on startup. Operating in degraded fail-open mode.',
     );
   }

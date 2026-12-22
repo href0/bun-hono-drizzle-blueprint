@@ -15,6 +15,10 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **RBAC service split**: `rbac.service.ts` keeps the effective permissions, their cache and `forget`; every change of access moves to `RbacAccessService` (`rbac-access.service.ts`) — no behaviour change. A project that imported `rbacService.assignRole` and the like imports them from `rbacAccessService` now.
 - **API contract documents** (D77): a module with several routers gets an index file and one file per router — `docs/api/rbac.md` becomes an index with `docs/api/rbac/{me,permissions,roles,user-access}.md`; file titles name every tag they cover. Run `bun run openapi:update` after porting the generator.
 
+### Security
+
+- **Query values stay out of the log** (R59, D86): a failed query was logged with its parameters (an email, a password hash). The logger now writes errors with the SQL text, the SQLSTATE, the constraint and the stack, never the values; `err.postgres` holds the PostgreSQL fields. Code that logs only the text of an error uses `safeErrorMessage()` ([logging.md](docs/standards/logging.md) §1.1). Alerts that matched the parameters or `detail` in `err` need changing.
+
 ## [2.1.0] - 2026-11-08
 
 **MINOR.** Administrators save RBAC checklists — the permissions of a role, the roles and the extra permissions of a user — in one request each, from catalogs that tell the frontend which boxes a save would refuse (D72–D76). The API changes are additive; one behaviour is stricter: revoking now needs the permissions it takes (D74).

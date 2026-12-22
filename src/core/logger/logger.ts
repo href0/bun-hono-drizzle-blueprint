@@ -2,11 +2,29 @@ import pino, { type LoggerOptions } from 'pino';
 import { appConfig, hostTimeZone, type AppConfig } from '../../config';
 import { formatWallClock, nowInstant } from '../../utils/datetime.util';
 import { getRequestContext } from '../context/request-context';
+import { safeErrorMessage, serializeError } from './error-serializer';
 
 /** Adds request correlation to every log line, so callers never pass `requestId` manually. */
 export const requestContextMixin = (): Record<string, string> => {
   const context = getRequestContext();
   return context ? { requestId: context.requestId, actor: context.actor } : {};
+};
+
+/**
+ * A call without a message (`logger.error(err)`, `logger.error({ err })`) makes Pino copy the raw
+ * message of the error into `msg`, past the serializers: give it the safe one (D86).
+ */
+const logWithSafeMessage: NonNullable<LoggerOptions['hooks']>['logMethod'] = function (
+  args,
+  method,
+) {
+  const [first, message] = args as unknown[];
+  const error = typeof first === 'object' && first !== null && 'err' in first ? first.err : first;
+  if (message === undefined && error instanceof Error) {
+    method.apply(this, [first, safeErrorMessage(error)] as unknown as typeof args);
+    return;
+  }
+  method.apply(this, args);
 };
 
 /** `"time"` in the wall clock of `zone` with its offset, e.g. `2026-10-05 11:27:43.123 +07:00`. */
@@ -56,6 +74,9 @@ export const buildLoggerOptions = (
     ],
     censor: '[REDACTED]',
   },
+  // `error` too: without a serializer an Error is written with all its own fields.
+  serializers: { err: serializeError, error: serializeError },
+  hooks: { logMethod: logWithSafeMessage },
   transport:
     config.NODE_ENV === 'development'
       ? {
