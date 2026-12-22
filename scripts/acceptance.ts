@@ -16,7 +16,15 @@
  * the screen; a failing step shows its last lines and the log path. The work folder is removed when
  * everything passed and kept otherwise (`--keep` always keeps it).
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { Subprocess } from 'bun';
 import Redis from 'ioredis';
@@ -49,6 +57,7 @@ import {
 } from './lib/acceptance';
 import { ProgressReporter, summaryTable, type ComboResult } from './lib/acceptance-progress';
 import { exitOnHelp } from './lib/cli-args';
+import { isSkipped } from './lib/feature-enable';
 import { terminalPrompter } from './lib/prompter';
 import {
   databaseBaseOf,
@@ -251,9 +260,13 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
     };
   };
 
-  const spawn = (command: string[], extra: Record<string, string> = {}): Piped =>
+  const spawn = (
+    command: string[],
+    extra: Record<string, string> = {},
+    cwd: string = project,
+  ): Piped =>
     Bun.spawn(command, {
-      cwd: project,
+      cwd,
       env: env(extra),
       stdin: 'pipe',
       stdout: 'pipe',
@@ -282,9 +295,10 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
   const runCommand = async (
     command: string[],
     options: RunOptions = {},
+    cwd: string = project,
   ): Promise<CommandResult> => {
     write(`$ ${command.join(' ')}\n`);
-    const child = spawn(command);
+    const child = spawn(command, {}, cwd);
     if (options.stdin !== undefined) void child.stdin.write(options.stdin);
     void child.stdin.end();
     const timeout = { hit: false };
@@ -424,24 +438,34 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
     }
   };
 
+  /** Clones the commit under test into `folder`. */
+  const cloneInto = async (folder: string): Promise<void> => {
+    const cloned = await quiet(['git', 'clone', '--quiet', ROOT, folder]);
+    write(`$ git clone ${ROOT} ${folder}\n${cloned.output}\n`);
+    check(cloned.exitCode === 0, `git clone into ${folder}`, cloned.output);
+    // A branch name the project's own gates accept (lint:branch), at the commit under test.
+    const checkout = await quiet(
+      ['git', 'checkout', '--quiet', '-B', 'test/acceptance', run.commit],
+      folder,
+    );
+    write(`$ git checkout -B test/acceptance ${run.commit}\n${checkout.output}\n`);
+    check(checkout.exitCode === 0, `checkout ${run.commit}`, checkout.output);
+  };
+
+  /** Every file git sees in `folder` (tracked and untracked, ignored excluded). */
+  const filesOf = async (folder: string): Promise<string[]> => {
+    const listed = await quiet(['git', 'ls-files', '-co', '--exclude-standard', '-z'], folder);
+    check(listed.exitCode === 0, `git ls-files in ${folder}`, listed.output);
+    return listed.output.split('\0').filter(Boolean).sort();
+  };
+
   const ctx: AcceptanceContext = {
     combo,
     state: new Map(),
 
-    cloneRepository: async () => {
-      const cloned = await quiet(['git', 'clone', '--quiet', ROOT, project]);
-      write(`$ git clone ${ROOT} ${project}\n${cloned.output}\n`);
-      check(cloned.exitCode === 0, `git clone into ${project}`, cloned.output);
-      // A branch name the project's own gates accept (lint:branch), at the commit under test.
-      const checkout = await quiet(
-        ['git', 'checkout', '--quiet', '-B', 'test/acceptance', run.commit],
-        project,
-      );
-      write(`$ git checkout -B test/acceptance ${run.commit}\n${checkout.output}\n`);
-      check(checkout.exitCode === 0, `checkout ${run.commit}`, checkout.output);
-    },
+    cloneRepository: () => cloneInto(project),
 
-    run: runCommand,
+    run: (command, options) => runCommand(command, options),
     converse,
     http,
 
@@ -523,15 +547,34 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
     readFile: (path) => readFileSync(join(project, path), 'utf8'),
 
     fingerprint: async () => {
-      const listed = await quiet(['git', 'ls-files', '-co', '--exclude-standard', '-z'], project);
       const hasher = new Bun.CryptoHasher('sha256');
-      for (const path of listed.output.split('\0').filter(Boolean).sort()) {
+      for (const path of await filesOf(project)) {
         const file = join(project, path);
         hasher.update(
           `${path}\0${existsSync(file) ? Bun.hash(readFileSync(file)).toString() : '-'}\0`,
         );
       }
       return hasher.digest('hex');
+    },
+
+    differencesFromSetup: async (setupArgs) => {
+      const reference = join(comboDir, 'reference');
+      await cloneInto(reference);
+      // Same commit, same dependencies: nothing to install.
+      symlinkSync(join(project, 'node_modules'), join(reference, 'node_modules'), 'dir');
+      await runCommand(['bun', 'run', 'setup', ...setupArgs], {}, reference);
+      const contentOf = (root: string, file: string): Buffer | undefined => {
+        const path = join(root, file);
+        return existsSync(path) ? readFileSync(path) : undefined;
+      };
+      const files = new Set([...(await filesOf(project)), ...(await filesOf(reference))]);
+      return [...files].sort().filter((file) => {
+        if (isSkipped(file)) return false;
+        const [ours, theirs] = [contentOf(project, file), contentOf(reference, file)];
+        // Git still lists a file setup deleted and nobody committed: missing on both sides is equal.
+        if (ours === undefined || theirs === undefined) return ours !== theirs;
+        return !ours.equals(theirs);
+      });
     },
 
     dockerUnavailable: () => {
@@ -608,7 +651,7 @@ const chooseCombos = async (
     return args.combos;
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    throw new Error('Without a terminal choose the combinations with --combo (1, 2 or a).');
+    throw new Error('Without a terminal choose the combinations with --combo (1, 2, 3, 4 or a).');
   }
   terminalPrompter.intro('bun run acceptance');
   const probe = terminalPrompter.spinner();

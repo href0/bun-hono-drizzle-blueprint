@@ -26,6 +26,7 @@ Options: `--ref <commit|tag>` (what is tested; default `HEAD`), `--no-db` (skip 
 | 1 | `bun run setup` — the wizard, answered by the runner | a new project: examples removed, migrations regenerated |
 | 2 | `setup acceptance-demo --title "Acceptance Demo API" --keep-examples` | the generators next to the examples; an example route still answers |
 | 3 | `bun run setup` — the wizard, answered No to partners (= `--no-partner`) | a project without the partner gateway: its gates pass, `scaffold partner` is refused |
+| 4 | as 3, then `bun run feature:enable partner` | the restored gateway: the same files as combination 1, its gates pass, it answers signed calls over HTTP |
 
 Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`, R91): an option that changes what the project contains (`--keep-examples`, `--no-partner`) is chosen by at least one combination and left out by another; one that changes no code (`--title`, `--description`, `--dry-run`) says why it needs none. A new option — a feature setup can prune, a preset — fails `bun run test` until it is classified, so its plan adds the combination with it.
 
@@ -42,10 +43,12 @@ Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acce
 
 ```text
 Combination 1 — new project: setup removes the examples (default)
-  [ 1/24] A  Clone the commit under test into the work folder .......... ✓ 2s
-  [ 2/24] A  bun install ............................................... ✓ 5s
-  [ 3/24] A  bun run setup: the wizard (combinations 1, 3) or flags (combination 2) ... ✓ 3s
-  [ 4/24] A  Gates of the new project: validate:full + build ........... ⠹ 31s running
+  [ 1/28] A  Clone the commit under test into the work folder .......... ✓ 2s
+  [ 2/28] A  bun install ............................................... ✓ 5s
+  [ 3/28] A  bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2) ... ✓ 3s
+  [ 4/28] A  First commit of the project, through its own Git hooks ........... ✓ 15s
+  [ 5/28] A  bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it ... -  (combination 4 only)
+  [ 6/28] A  Gates of the new project: validate:full + build ........... ⠹ 31s running
 ```
 
 ```text
@@ -61,13 +64,13 @@ All passed. Work folder removed.
 A failing step instead (its combination stops; the next one still runs; the work folder is kept):
 
 ```text
-  [16/24] B  Gates with every generated module: validate:full + build ... ✗ 46s
+  [18/28] B  Gates with every generated module: validate:full + build ... ✗ 46s
     expected: `bun run validate:full` succeeds
     actual:   exit 1 (the log lines below)
     │ [Setup] Error: example modules out of sync with the codebase:
     │ …
-    full log: …\_acceptance\acceptance-20261024-0857\combo-2\logs\16-B.log
-  [17/24] C  Database: create, db:migrate, seed:admin .................. -  (an earlier step failed)
+    full log: …\_acceptance\acceptance-20261024-0857\combo-2\logs\18-B.log
+  [19/28] C  Database: create, db:migrate, seed:admin .................. -  (an earlier step failed)
 ```
 
 The estimates in the menu and `--plan` are rough: a run takes a few minutes per combination, depending on the machine.
@@ -80,39 +83,41 @@ The runner's steps, in order, per combination (`scripts/lib/acceptance.ts`; `tes
 
 1. **Clone the commit under test into the work folder** — on the branch `test/acceptance`, a name the project's own gates accept.
 2. **bun install**
-3. **bun run setup: the wizard (combinations 1, 3) or flags (combination 2)** — the wizard answered by the runner (name, title, Enter on the description, No to the examples, Yes to partners — or No and Yes to removing the gateway (3) — Yes to apply), or `--title … --keep-examples`; the README carries the title, the examples (incl. `user-posts`) are removed (1, 3) or kept (2), the partner gateway is kept (1, 2) or removed (3), and `bun run help` lists `partner:sign` only with it.
-4. **Gates of the new project: validate:full + build**
+3. **bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)** — the wizard answered by the runner (name, title, Enter on the description, No to the examples, Yes to partners — or No and Yes to removing the gateway (3, 4) — Yes to apply), or `--title … --keep-examples`; the README carries the title, the examples (incl. `user-posts`) are removed (1, 3, 4) or kept (2), the partner gateway is kept (1, 2) or removed (3, 4), and `bun run help` lists `partner:sign` only with it.
+4. **First commit of the project, through its own Git hooks** — as a developer does, so the gates run on a project whose `HEAD` is its own.
+5. **bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it** — `--dry-run` changes no file; then the gateway's module and `partner:sign` are there, `db:generate` and `openapi:update` run as its next steps ask, and every file equals a second clone whose setup kept the gateway, apart from what the command leaves alone (`package.json`, `drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`, local env files). Skipped by combinations 1–3.
+6. **Gates of the new project: validate:full + build**
 
 **B — generators**
 
-5. **Wizard (bun run scaffold): standalone module products** — the menu, typed name, Enter on the suggested singular, Yes.
-6. **Flags: header-detail module invoices --detail=lines**
-7. **Flags: record module audit-entries**
-8. **Wizard (bun run scaffold:module): dependent 1:N product-reviews** — the parent picked from the list.
-9. **Flags: dependent 1:1 product-specs (--one)**
-10. **Flags: partner endpoint shipments (refused without the gateway)** — combination 3: `unknown kind`.
-11. **Wizard (bun run scaffold:webhook): refund-notifications from globex** — then the vendor's secret is set, as its next steps ask.
-12. **Flags (bun run scaffold:integration): outbound adapter acme-mail** — then its variables are set.
-13. **Wizard: answering No, then Ctrl+C, writes nothing**
-14. **Refusals: a taken name, a dependent parent, --dry-run, no terminal** — each fails with its message and changes no file.
-15. **db:generate, then the API contract: check fails, update, check passes**
-16. **Gates with every generated module: validate:full + build**
+7. **Wizard (bun run scaffold): standalone module products** — the menu, typed name, Enter on the suggested singular, Yes.
+8. **Flags: header-detail module invoices --detail=lines**
+9. **Flags: record module audit-entries**
+10. **Wizard (bun run scaffold:module): dependent 1:N product-reviews** — the parent picked from the list.
+11. **Flags: dependent 1:1 product-specs (--one)**
+12. **Flags: partner endpoint shipments (refused without the gateway)** — combination 3: `unknown kind`.
+13. **Wizard (bun run scaffold:webhook): refund-notifications from globex** — then the vendor's secret is set, as its next steps ask.
+14. **Flags (bun run scaffold:integration): outbound adapter acme-mail** — then its variables are set.
+15. **Wizard: answering No, then Ctrl+C, writes nothing**
+16. **Refusals: a taken name, a dependent parent, --dry-run, no terminal** — each fails with its message and changes no file.
+17. **db:generate, then the API contract: check fails, update, check passes**
+18. **Gates with every generated module: validate:full + build**
 
 **C — database and server** (skipped without PostgreSQL / Redis, or with `--no-db`)
 
-17. **Database: create, db:migrate, seed:admin**
-18. **Server: health, login, refresh, users, partner ping (with the gateway)** — refresh with the cookie; `/users` with and without a token; combination 2 also an example route; with the gateway a partner credential, a signed and an unsigned ping.
-19. **HTTP: RBAC — a role checklist with a permission, given to a new user, who then gets in** — the admin creates a role, finds `users.read` with its endpoints and, in the checklist (`GET /permissions/options`), grantable; saves the role's checklist with it (`PUT /roles/:id/permissions`, `added` lists it) and creates a user; that user gets 403 on `/users`, then — the admin finding the role grantable in the role checklist (`GET /roles/options`) and saving the user's role checklist with the roles they hold plus the new one (`PUT /users/:id/roles`, nothing `removed`) — 200 with the same token, and `GET /me/permissions` lists `users.read`.
-20. **HTTP: products, invoices with lines, audit entries** — success, a validation error (400), no token (401).
-21. **HTTP: a review and a spec under the product**
-22. **HTTP: signed partner shipments (with the gateway), signed globex webhook** — with the gateway 201, the same reference 409, unsigned 401; the signed event 2xx, again `duplicate: true`, a forged signature 401.
-23. **test:int: the integration suite of the new project** — on its own disposable database, as the project's CI job `integration` runs it: no core test may depend on an example module or on the partner gateway.
-24. **Stop the server, drop the database and the Redis keys**
+19. **Database: create, db:migrate, seed:admin**
+20. **Server: health, login, refresh, users, partner ping (with the gateway)** — refresh with the cookie; `/users` with and without a token; combination 2 also an example route; with the gateway a partner credential, a signed and an unsigned ping.
+21. **HTTP: RBAC — a role checklist with a permission, given to a new user, who then gets in** — the admin creates a role, finds `users.read` with its endpoints and, in the checklist (`GET /permissions/options`), grantable; saves the role's checklist with it (`PUT /roles/:id/permissions`, `added` lists it) and creates a user; that user gets 403 on `/users`, then — the admin finding the role grantable in the role checklist (`GET /roles/options`) and saving the user's role checklist with the roles they hold plus the new one (`PUT /users/:id/roles`, nothing `removed`) — 200 with the same token, and `GET /me/permissions` lists `users.read`.
+22. **HTTP: products, invoices with lines, audit entries** — success, a validation error (400), no token (401).
+23. **HTTP: a review and a spec under the product**
+24. **HTTP: signed partner shipments (with the gateway), signed globex webhook** — with the gateway 201, the same reference 409, unsigned 401; the signed event 2xx, again `duplicate: true`, a forged signature 401.
+25. **test:int: the integration suite of the new project** — on its own disposable database, as the project's CI job `integration` runs it: no core test may depend on an example module or on the partner gateway.
+26. **Stop the server, drop the database and the Redis keys**
 
 **D — images** (skipped when Docker is not running; the running container is proven by the CI job `docker`, R79)
 
-25. **Docker: the production image**
-26. **Docker: the tools image**
+27. **Docker: the production image**
+28. **Docker: the tools image**
 
 ## 4. When a step fails
 

@@ -30,7 +30,12 @@ import { projectChangelog } from './project-changelog';
 import { ENTER, scriptedPrompter } from './scripted-prompter';
 import { SETUP_USAGE } from './setup-wizard';
 
-const [NEW_PROJECT, KEEP_EXAMPLES, NO_PARTNER] = COMBOS as [Combo, Combo, Combo];
+const [NEW_PROJECT, KEEP_EXAMPLES, NO_PARTNER, ENABLE_PARTNER] = COMBOS as [
+  Combo,
+  Combo,
+  Combo,
+  Combo,
+];
 
 /** Every setup option is classified, and each one that shapes the project is run both ways. */
 describe('setup options and combinations (R91)', () => {
@@ -81,7 +86,7 @@ describe('arguments', () => {
     expect(() => parseAcceptanceArgs(['--fast'])).toThrow('unknown argument --fast');
     expect(() => parseAcceptanceArgs(['--ref'])).toThrow('--ref needs a value');
     expect(() => parseAcceptanceArgs(['--combo', '--keep'])).toThrow('--combo needs a value');
-    expect(() => parseCombos('4')).toThrow('choose 1, 2, 3 or a');
+    expect(() => parseCombos('5')).toThrow('choose 1, 2, 3, 4 or a');
     expect(() => parseCombos(' ')).toThrow('unknown combination');
   });
 
@@ -103,7 +108,7 @@ describe('menu and plan', () => {
     expect(session.shown.at(1)).toBe(
       'note: This machine: C  PostgreSQL localhost:5432 (DATABASE_URL)\nD  skipped: Docker is not running',
     );
-    expect(session.offered).toEqual([['1', '2', '3']]);
+    expect(session.offered).toEqual([['1', '2', '3', '4']]);
     // Enter keeps the first ticks: every combination, as a release needs.
     expect(await askCombos(scriptedPrompter(ENTER).prompter, ACCEPTANCE_STEPS, {})).toEqual([
       ...COMBOS,
@@ -223,6 +228,7 @@ const COMMAND_OUTPUT = [
   '[dry run] Scaffolding',
   'Usage: bun run scaffold',
   'unknown kind "partner"',
+  '[feature:enable] Nothing was written (--dry-run).',
 ].join('\n');
 
 const reply = (
@@ -235,6 +241,8 @@ const reply = (
   json: { success: status < 400, status_code: status, data: data as Record<string, unknown> },
   headers: new Headers(headers),
 });
+
+const GATEWAY = 'src/modules/partner-gateway';
 
 interface FakeMachine {
   ctx: AcceptanceContext;
@@ -259,7 +267,7 @@ const fakeMachine = (combo: Combo, overrides: Partial<AcceptanceContext> = {}): 
   const events = new Set<string>();
   const files = new Set<string>([
     ...(combo.keepExamples ? ['src/modules/orders', 'src/modules/user-posts'] : []),
-    ...(combo.partner ? ['src/modules/partner-gateway'] : []),
+    ...(combo.setupKeepsPartner ? [GATEWAY] : []),
   ]);
   let nextId = 0;
   let released = 0;
@@ -368,12 +376,13 @@ const fakeMachine = (combo: Combo, overrides: Partial<AcceptanceContext> = {}): 
     cloneRepository: () => Promise.resolve(),
     run: (command, options = {}) => {
       commands.push(command.join(' '));
-      // Like a real project of this combination: the partner commands only with the gateway.
+      if (command.join(' ') === 'bun run feature:enable partner') files.add(GATEWAY);
+      // Like a real project: the partner commands only with the gateway.
       const help = command.join(' ') === 'bun run help';
       return Promise.resolve({
         exitCode: options.expect === 'failure' ? 1 : 0,
         output: help
-          ? combo.partner
+          ? files.has(GATEWAY)
             ? 'partner:sign  Sign a partner request'
             : 'start:dev'
           : COMMAND_OUTPUT,
@@ -407,6 +416,7 @@ const fakeMachine = (combo: Combo, overrides: Partial<AcceptanceContext> = {}): 
       ({ 'README.md': `# ${PROJECT_TITLE}\n`, 'CHANGELOG.md': projectChangelog('1.0.0') })[path] ??
       '',
     fingerprint: () => Promise.resolve('unchanged'),
+    differencesFromSetup: () => Promise.resolve([]),
     dockerUnavailable: () => Promise.resolve(undefined),
     dockerBuild: (target) => {
       commands.push(`docker build ${target ?? 'runner'}`);
@@ -515,13 +525,89 @@ describe('the steps against a well-behaved machine', () => {
       confirm: true,
     });
     expect(machine.commands).toContain('bun scripts/scaffold.ts partner shipments');
+    expect(machine.commands).not.toContain('bun run feature:enable partner');
+  });
+
+  describe('feature:enable partner after --no-partner', () => {
+    const ENABLE_STEP = /^bun run feature:enable partner/;
+
+    it('tries --dry-run, enables, generates, compares; then the gateway answers', async () => {
+      const setups: (readonly string[])[] = [];
+      const requests: string[] = [];
+      const machine = fakeMachine(ENABLE_PARTNER, {
+        differencesFromSetup: (args) => {
+          setups.push(args);
+          return Promise.resolve([]);
+        },
+      });
+      const http = machine.ctx.http;
+      machine.ctx.http = (method, path, options) => {
+        requests.push(`${method} ${path}`);
+        return http(method, path, options);
+      };
+      const { result } = await runAll(machine);
+      expect(result.failedStep).toBeUndefined();
+      expect(machine.conversations.at(0)).toContainEqual({
+        question: 'Remove the partner gateway',
+        confirm: true,
+      });
+      const start = machine.commands.indexOf('git add -A');
+      expect(machine.commands.slice(start, start + 8)).toEqual([
+        'git add -A',
+        'git commit -m chore(setup): set up the project',
+        'bun run feature:enable partner --dry-run',
+        'bun run feature:enable partner',
+        'bun run help',
+        'bun run db:generate',
+        'bun run openapi:update',
+        'bun run validate:full',
+      ]);
+      // The reference is set up with the same answers, but keeps the gateway.
+      expect(setups).toEqual([['acceptance-demo', `--title=${PROJECT_TITLE}`]]);
+      expect(requests).toContain('GET /api/health');
+      // partner:start
+      expect(requests).toContain('GET /api/v1/partner/ping');
+      expect(requests).toContain('POST /api/v1/partner/shipments');
+      // partner:end
+    });
+
+    it('fails when a file differs from a project that kept the gateway, naming it', async () => {
+      const { result, lines } = await runAll(
+        fakeMachine(ENABLE_PARTNER, {
+          differencesFromSetup: () => Promise.resolve(['src/app.ts']),
+        }),
+      );
+      expect(result.failedStep).toMatch(ENABLE_STEP);
+      expect(lines.join('\n')).toContain('different: src/app.ts');
+    });
+
+    it('fails when --dry-run writes a file', async () => {
+      let calls = 0;
+      const { result, lines } = await runAll(
+        fakeMachine(ENABLE_PARTNER, {
+          fingerprint: () => Promise.resolve(String((calls += 1))),
+        }),
+      );
+      expect(result.failedStep).toMatch(ENABLE_STEP);
+      expect(lines.join('\n')).toContain('--dry-run writes nothing');
+    });
+
+    it('is skipped by the other combinations', async () => {
+      for (const combo of [NEW_PROJECT, KEEP_EXAMPLES, NO_PARTNER]) {
+        const machine = fakeMachine(combo);
+        const { lines } = await runAll(machine);
+        expect(lines.some((line) => /^skipped bun run feature:enable/.test(line))).toBe(true);
+        expect(machine.commands).not.toContain('bun run feature:enable partner');
+        expect(machine.commands).toContain('git commit -m chore(setup): set up the project');
+      }
+    });
   });
 
   it('setup that leaves the examples of a new project fails the step', async () => {
     const machine = fakeMachine(NEW_PROJECT, { exists: (path) => path === 'src/modules/orders' });
     const { result } = await runAll(machine);
     expect(result.failedStep).toBe(
-      'bun run setup: the wizard (combinations 1, 3) or flags (combination 2)',
+      'bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)',
     );
   });
 
@@ -534,7 +620,7 @@ describe('the steps against a well-behaved machine', () => {
     });
     const { result, lines } = await runAll(machine);
     expect(result.failedStep).toBe(
-      'bun run setup: the wizard (combinations 1, 3) or flags (combination 2)',
+      'bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)',
     );
     expect(lines.join('\n')).toContain('## [1.0.0] - 2026-10-30');
   });
