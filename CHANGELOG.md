@@ -33,11 +33,12 @@ All notable changes to this boilerplate are documented in this file. The format 
 On a branch, with every gate green before you start:
 
 1. **Port the commits** of this release outside the example modules ([git-workflow.md](docs/standards/git-workflow.md) §1.2). Its warning about renames applies here: this release edits the example modules `orders` and `projects`. Then `bun install`.
-2. **Read your schemas for these five changes first — no compiler or lint rule finds them:**
+2. **Read your schemas for these six changes first — no compiler or lint rule finds them:**
    - `z.unknown()` and `z.any()` fields are now required: add `.optional()` where the field may be absent.
    - `.default()` after a `.transform()` is now the finished value, not an input to transform. Where both have the same type (`z.string().transform(clean).default(' X ')`) nothing complains: write `.prefault()` to keep the old meaning.
    - `.default()` followed by `.optional()` now fills the default in; before, an absent field stayed absent.
    - `z.iso.datetime()` needs the seconds: `2026-01-01T00:00Z` passed before (`instantField` is not affected).
+   - Three formats accept less: `z.base64url()` refuses `=` padding, `z.ulid()` a first character above `7`, `z.emoji()` plain digits, `#` and `*`.
    - A message on a format (`z.guid('Bad id')`) also answers for a missing value: `z.guid({ error: (issue) => (issue.input === undefined ? 'Required' : 'Bad id') })` keeps both.
 3. **Replace the old forms.** `bun run typecheck` and `bun run lint` name every one that is left:
 
@@ -59,7 +60,7 @@ On a branch, with every gate green before you start:
 
    The mechanical ones at once (Perl comes with Git): `git ls-files -z 'src/**/*.ts' 'test/**/*.ts' | xargs -0 perl -pi -e 's/z\.string\(\)\.uuid\(/z.guid(/g; s/z\.string\(\)\.(email|url)\(/z.$1(/g; s/\.passthrough\(\)/.loose()/g; s/z\.ZodTypeAny/z.ZodType/g; s/z\.ZodIssueCode\.custom/'"'custom'"'/g; s/\.openapi\(\{ ref:/.meta({ id:/g; s/\.openapi\(/.meta(/g; s/z\.nativeEnum\(/z.enum(/g; s/^import .zod-openapi\/extend.;\n//'`, then `bun run format`.
 4. **Bound your request arrays**: `bun test test/openapi.e2e.test.ts` lists those without `.max()`. A maximum narrows the contract (`BREAKING` in step 5): choose one above what your clients send. Dictionaries with checked values (`z.record(z.string(), z.number())`) are not listed and need a bound too ([http-contract.md](docs/standards/http-contract.md) §2).
-5. `bun run openapi:check`: apart from the maximums of step 4, any `BREAKING` line is a schema that changed its meaning — go back to step 2. Then `bun run openapi:update` (`--allow-breaking` for the maximums).
+5. `bun run openapi:check`: apart from the maximums of step 4, a `BREAKING` line is a schema that changed its meaning — go back to step 2. Four are only worded differently: the `pattern` of `.startsWith()` / `.endsWith()` (`^a` → `^a.*`), a `format` the document did not name before (`jwt`, `nanoid`, `cuid2`, `base64`, `cidrv4`, and the three of step 2), `z.iso.time()` (its `pattern` instead of `format: time`) and a nullable union of literals (one `anyOf` inside another). Then `bun run openapi:update` (`--allow-breaking` for the maximums).
 6. `bun run validate:full`, `bun run build`, `bun run env dev test:int`.
 
 ## [2.2.0] - 2026-12-23

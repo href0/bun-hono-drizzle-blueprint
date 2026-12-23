@@ -34,6 +34,52 @@ describe('jsonSchemaOptions', () => {
     expect(jsonOf(z.string().regex(/^a$/))).toEqual({ type: 'string', pattern: '^a$' });
   });
 
+  it('keeps a format next to the patterns the schema adds to it', () => {
+    const FORMATS: readonly (readonly [z.ZodType, string])[] = [
+      [z.email().regex(/^a/), 'email'],
+      [z.string().regex(/^a/).check(z.email()), 'email'],
+      [z.guid().regex(/^a/), 'uuid'],
+      [z.url().regex(/^a/), 'uri'],
+      [z.iso.date().regex(/^a/), 'date'],
+      [z.iso.datetime().regex(/^a/), 'date-time'],
+    ];
+    for (const [schema, format] of FORMATS) {
+      expect(jsonOf(schema)).toEqual({ type: 'string', format, pattern: '^a' });
+    }
+    expect(jsonOf(z.email().regex(/^a/).endsWith('.id').max(9))).toEqual({
+      type: 'string',
+      format: 'email',
+      maxLength: 9,
+      allOf: [{ pattern: '^a' }, { pattern: '.*\\.id$' }],
+    });
+  });
+
+  it('writes a check on the text as its pattern, never as a format', () => {
+    expect(jsonOf(z.string().startsWith('ORD-'))).toEqual({ type: 'string', pattern: '^ORD-.*' });
+    expect(jsonOf(z.string().endsWith('a'))).toEqual({ type: 'string', pattern: '.*a$' });
+    expect(jsonOf(z.string().includes('a'))).toEqual({ type: 'string', pattern: 'a' });
+    expect(jsonOf(z.string().lowercase())).toEqual({ type: 'string', pattern: '^[^A-Z]*$' });
+    expect(jsonOf(z.string().uppercase())).toEqual({ type: 'string', pattern: '^[^a-z]*$' });
+    expect(jsonOf(z.url().startsWith('https'))).toEqual({
+      type: 'string',
+      format: 'uri',
+      pattern: '^https.*',
+    });
+  });
+
+  it('states a time no format keyword fits by its pattern, and leaves .meta() alone', () => {
+    for (const schema of [
+      z.iso.time(),
+      z.iso.datetime({ local: true }),
+      z.iso.datetime({ precision: -1 }),
+    ]) {
+      expect(jsonOf(schema)).toHaveProperty('pattern');
+      expect(jsonOf(schema)).not.toHaveProperty('format');
+    }
+    const documented = { format: 'phone', pattern: '^0' };
+    expect(jsonOf(z.string().meta(documented))).toEqual({ type: 'string', ...documented });
+  });
+
   it('leaves out the safe integer range, not a bound of the schema', () => {
     expect(jsonOf(z.number().int())).toEqual({ type: 'integer' });
     expect(jsonOf(z.number().int().min(1).max(5))).toEqual({
@@ -53,6 +99,19 @@ describe('jsonSchemaOptions', () => {
     expect(jsonOf(z.object({ a: shared.nullable() }))).toMatchObject({
       properties: { a: { anyOf: [{ $ref: '#/$defs/SharedThing' }, { type: 'null' }] } },
     });
+  });
+
+  it('lists null among the values of a nullable enum or literal', () => {
+    expect(jsonOf(z.enum(['a', 'b']).nullable())).toEqual({
+      type: ['string', 'null'],
+      enum: ['a', 'b', null],
+    });
+    expect(jsonOf(z.literal('a').nullable())).toEqual({
+      type: ['string', 'null'],
+      enum: ['a', null],
+    });
+    expect(jsonOf(z.literal(1).nullable())).toEqual({ type: ['number', 'null'], enum: [1, null] });
+    expect(jsonOf(z.literal('a'))).toEqual({ type: 'string', const: 'a' });
   });
 
   it('describes what a client sends or receives, and lets .meta() describe the rest', () => {
