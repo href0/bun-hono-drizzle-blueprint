@@ -336,9 +336,9 @@ import { <camelPlural>WebhookRoutes } from './modules/<name>/<name>.webhook.rout
 // (createApp() mounts webhookAuth() on its prefix)
 export const WEBHOOK_VENDORS: readonly WebhookVendor[] = [<vendorCamel>Webhook];
 
-// Inside createApp(), after app.use(`${webhooksPath}/*`, requireVerifiedWebhook()) — under
-// <base>/webhooks/<vendor>, never elsewhere (test/structure.test.ts, default-deny test)
-app.route(`${webhooksPath}/${<vendorCamel>Webhook.vendor}`, <camelPlural>WebhookRoutes);
+// Inside createApp(), above // scaffold:webhook-routes: `webhooks` is <base>/webhooks, behind the
+// verifiers — never elsewhere (test/structure.test.ts, default-deny test)
+webhooks.route(`/${<vendorCamel>Webhook.vendor}`, <camelPlural>WebhookRoutes);
 ```
 
 ---

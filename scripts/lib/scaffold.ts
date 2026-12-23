@@ -576,7 +576,7 @@ export const planScaffold = (request: ScaffoldRequest, root = '.'): ScaffoldPlan
                 `${head}${listed.trim() === '' ? '' : `${listed.trim()}, `}${vendor.camel}Webhook]`,
             );
             return aboveMarker(next, APP_MARKERS.webhookRoutes, [
-              `  app.route(\`\${webhooksPath}/\${${vendor.camel}Webhook.vendor}\`, ${routes});`,
+              `  webhooks.route(\`/\${${vendor.camel}Webhook.vendor}\`, ${routes});`,
             ]);
           },
         },

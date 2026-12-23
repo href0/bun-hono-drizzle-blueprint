@@ -1,12 +1,17 @@
 # Bootstrap & Application Lifecycle
 
-Read this file when: modifying `src/app.ts` or `src/index.ts`, changing the middleware order, or handling startup and graceful shutdown.
+Read this file when: modifying `src/app.ts`, `src/core/app/` or `src/index.ts`, changing the middleware order, or handling startup and graceful shutdown.
 
 ---
 
 ## 1. Application factory (`src/app.ts`)
 
-Source of truth: `src/app.ts` — read it rather than a copy. `createApp()` builds a fresh Hono app so tests instantiate it (`createApp().request(...)`) without ports or lifecycle leaks; the same factory serves production, so tests exercise the real pipeline.
+Two files, read them rather than a copy (D106):
+
+- `src/app.ts` is the project's: the lists below, the routes of its modules and `createApp()`, which hands them to the platform.
+- `src/core/app/build-app.ts` is the platform's: `buildApp(parts)` puts them in the pipeline of §3. It knows no module and no list of the project. Every part (`AppParts`) is required, so a forgotten one is a type error. A project does not edit it: what a project needs there and cannot state in `AppParts` is a missing part.
+
+`createApp()` builds a fresh Hono app so tests instantiate it (`createApp().request(...)`) without ports or lifecycle leaks; the same factory serves production, so tests exercise the real pipeline.
 
 - Paths derive from `API_BASE_PATH`: `<base>/health`, `<base>/webhooks`, `<base>/v1`.
 - The partner gateway lives under `<base>/v1/partner`. <!-- partner -->
@@ -14,8 +19,8 @@ Source of truth: `src/app.ts` — read it rather than a copy. `createApp()` buil
 - `INBOUND_CHANNELS` (exported) lists the versioned routes whose callers prove themselves in another way than an access token (D103). The rate limits, the guards, `authenticate()` and the OpenAPI document read this one list, never a registration on import: who may enter is visible here.
 - `PUBLIC_ROUTES` (exported) lists the versioned routes that need no access token (D105); `authenticate()` and the OpenAPI document read it. A module that ships public routes exports its part (`AUTH_PUBLIC_ROUTES`), the list here names them all.
 - The credential lookup of `partnerChannel()` is injected here from the `partner-credentials` service (modules never import each other). <!-- partner -->
-- Modules register on the versioned router: `v1.route('/<module>', router)`; `GET /` returns the service identity.
-- `mountApiDocs()` runs after every route so the document sees them all; its `requiresAuthentication` reads the same `PUBLIC_ROUTES` as `authenticate()`.
+- Modules register on the versioned router: `v1.route('/<module>', router)`, webhook receivers on `webhooks.route('/<vendor>', router)`: both routers are relative to their prefix, so a route cannot land outside the guards. `GET /` returns the service identity.
+- `mountApiDocs()` runs after every route so the document sees them all; its `requiresAuthentication` reads the same public routes as `authenticate()`.
 
 ## 2. Server entry (`src/index.ts`)
 
@@ -36,6 +41,8 @@ Source of truth: `src/index.ts`. `bootstrap()`:
 ---
 
 ## 3. Mandatory Middleware Pipeline Order
+
+Source of truth: `buildApp()` in `src/core/app/build-app.ts`.
 
 | Order | Middleware | Purpose |
 |---|---|---|

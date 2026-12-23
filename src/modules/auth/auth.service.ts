@@ -1,5 +1,5 @@
 import { Temporal } from 'temporal-polyfill';
-import { authConfig, type AuthConfig } from '../../config';
+import { authConfig, type AuthConfig } from '../../config/platform';
 import { CacheService, cacheService, CACHE_KEYS } from '../../core/cache';
 import { getClientIp } from '../../core/context/request-context';
 import {

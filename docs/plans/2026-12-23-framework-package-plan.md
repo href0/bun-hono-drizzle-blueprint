@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: checkpoint selesai, perbaikan T1–T6 menunggu review; berikutnya T8, lalu jeda sebelum Langkah 3 (D97) |
+| Status | IN PROGRESS — Langkah 2: checkpoint dan perbaikan T1–T7 selesai, T8 menunggu review; lalu acceptance dan jeda sebelum Langkah 3 (D97) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR. Perbaikan T1–T6 ada di working tree, belum di-commit.
-**Sudah diputuskan — jangan tanya lagi**: D97–D105, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23).
-**Berikutnya**: (1) review perbaikan T1–T6; (2) rancangan T8 disetujui, lalu dikerjakan; (3) acceptance paralel `--jobs` (T6), commit sendiri; (4) Langkah 3–7 menjadi ⏸ sampai ada proyek yang siap memakai paket.
+**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR. Perbaikan T1–T7 = `afd1601`. T8 (`buildApp()`, D106) ada di working tree, belum di-commit.
+**Sudah diputuskan — jangan tanya lagi**: D97–D106, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23).
+**Berikutnya**: (1) review dan commit T8; (2) acceptance paralel `--jobs` (T6), commit sendiri; (3) acceptance ulang kombinasi 1–4, karena `setup` dan `scaffold` berubah; (4) keputusan T9; (5) Langkah 3–7 menjadi ⏸ sampai ada proyek yang siap memakai paket.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 **Konteks untuk sesi baru**:
@@ -33,6 +33,7 @@
 | D103 | Cara fitur opsional tersambung | (a) daftar eksplisit `INBOUND_CHANNELS` di `src/app.ts`, seperti `WEBHOOK_VENDORS`; rate limit, guard, `authenticate()`, dan dokumen API membaca daftar yang sama; kode error dan prefix cache tetap mendaftar sendiri · (b) semuanya mendaftar sendiri saat diimpor | (a) | Siapa yang boleh masuk harus terlihat di satu tempat; dengan (b) sebuah import bisa mengubahnya diam-diam. Konfigurasi fitur punya barrel sendiri (`src/config/partner.ts`), jadi hanya diperiksa bila fiturnya diimpor |
 | D104 | Letak fitur opsional | (a) `src/core/<fitur>/`, seperti `src/core/http` · (b) `src/features/<fitur>/` | (a) | Aturan lapisan yang ada tetap berlaku dan foldernya nanti menjadi subpath `./partner`. (b) menambah satu lapisan beserta aturannya untuk satu fitur. Bagian lain `src/core` tidak boleh mengimpornya (rule `core-without-partner`) |
 | D105 | Cara daftar tetap menjadi masukan proyek | (a) platform mengekspor bagiannya (`AUTH_PUBLIC_ROUTES`, `PLATFORM_APPEND_ONLY_TABLES`), proyek menyusun daftar lengkapnya, pembacanya menerima daftar itu sebagai argumen; `PUBLIC_ROUTES` ada di `src/app.ts` · (b) modul mendaftar sendiri saat diimpor · (c) penanda per rute atau per tabel | (a) | Alasan yang sama dengan D103. Tanpa daftar bawaan, daftar yang lupa dikirim menutup rute, bukan membukanya. (c) dilarang untuk rute (`auth-and-inbound.md` §2) dan mengubah D15 untuk tabel |
+| D106 | Siapa memiliki urutan pipeline aplikasi | (a) `buildApp(parts)` di `src/core/app`, sedangkan `src/app.ts` hanya menyatakan bagian proyek (daftar, router, info) · (b) `createApp()` tetap di proyek dengan daftar sebagai opsi · (c) rute sebagai daftar data | (a) | Dengan (b) urutan middleware tetap disalin ke setiap proyek, padahal di sanalah default-deny dijaga. (c) mengubah format yang disunting `setup` dan `scaffold`. Proyek menyerahkan router, bukan fungsi pemasang: rute tidak bisa jatuh di luar penjaganya, dan proyek tanpa webhook tidak menyisakan parameter yang tidak terpakai. Semua bagian wajib diisi. Harganya: proyek tidak bisa menyisipkan middleware sendiri (T9) |
 
 ## Hasil percobaan
 
@@ -121,7 +122,8 @@ Pertanyaan yang harus terjawab:
 - [x] Dua grup konfigurasi yang salah, satu platform dan satu proyek, muncul dalam satu laporan
 - [x] Kontrak API tidak berubah; `validate:full`, `build`, `test:int`, `verify:scaffold` hijau; acceptance kombinasi 1–4 pada commit terakhir
 - [x] Checkpoint 🔍 dan nilai ulang D97 dilaporkan, lalu STOP
-- [ ] T8 diputuskan dan dikerjakan
+- [x] T8 diputuskan (D106) dan dikerjakan
+- [ ] Acceptance kombinasi 1–4 pada commit T8
 
 **Temuan**:
 
@@ -134,7 +136,8 @@ Pertanyaan yang harus terjawab:
 | T5 | `structure.md` belum menyebut rute publik dan tabel (D105); komentar `setAuthenticatedUser` masih menyebut role | ✅ Diperbaiki |
 | T6 | Acceptance paralel sudah disetujui tetapi tidak tercatat di repo | `--jobs <n>` bawaan 4, `--jobs 1` = cara sekarang; tahap Docker tetap bergantian; Ctrl+C membersihkan semua kombinasi; satu baris hidup per kombinasi; port dipesan di awal; batas `schema-drift.test.ts` 5 menjadi 30 detik; `--clean` tanpa environment menyebut bahwa database tidak diperiksa. Commit sendiri |
 | T7 | Kode yang dikirim guard sebuah channel tidak dicocokkan dengan `errors` yang dinyatakannya | Backlog (`decisions.md` §3) |
-| T8 | `createApp()` masih mencampur urutan middleware milik platform dengan daftar dan rute milik proyek, dan proyek contoh merakit aplikasinya sendiri tanpa melewatinya; modul `auth` dan `rbac` membaca barrel konfigurasi proyek | Dikerjakan sebelum jeda; rancangan diajukan untuk disetujui |
+| T8 | `createApp()` masih mencampur urutan middleware milik platform dengan daftar dan rute milik proyek, dan proyek contoh merakit aplikasinya sendiri tanpa melewatinya; modul `auth` dan `rbac` membaca barrel konfigurasi proyek | ✅ `buildApp()` di `src/core/app` (D106); proyek contoh memakainya, termasuk vendor webhook dan batas permintaan; `platform-config-only` mencakup modul platform |
+| T9 | `AppParts` tidak punya tempat untuk middleware milik proyek dan untuk `/v2` (R19). Selama masih template, proyek bisa menyunting `src/core/app`; setelah menjadi paket tidak bisa | Dirancang bersama Langkah 3, bila ada kebutuhan nyata |
 
 ## Pertanyaan terbuka
 
@@ -163,3 +166,4 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | 2 | Butir 4 di-commit (`9ba3199`). Butir 5: `schemaViolations(schema, { appendOnlyTables, permanentUniqueIndexes })` di `test/helpers/table-conventions.ts`, `PLATFORM_APPEND_ONLY_TABLES` di file sendiri, dua tabel milik proyek di proyek contoh. Penjagaan baru: skema tanpa tabel dan pengecualian tanpa alasan ditolak. 1.620 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau; tabel, migrasi, dan kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` hijau. Chaos test: dua belas kerusakan tertangkap. Penyimpangan: tidak ada |
 | 2026-12-23 | 2 | Butir 5 di-commit (`e04b5ca`). Acceptance kombinasi 1–4 pada commit itu dijalankan user dengan `bun run env dev`: tahap A, B, dan C lulus di keempatnya (2m31s, 2m59s, 4m19s, 3m54s). Tahap D dilewati karena Docker tidak berjalan; dibuktikan job `docker` di CI setelah push |
 | 2026-12-23 | 2 | Checkpoint dilaporkan: temuan T2–T8. Nilai ulang D97: jeda sebelum Langkah 3, setelah T8. Perbaikan T1–T6 dikerjakan (T6 baru dicatat), T7 ke backlog. 1.634 test, `test:int` 72, `build`, `docs:build`, dan gate `validate` hijau; kontrak API tidak berubah; `verify:scaffold` hijau di clone. Chaos test: lima kerusakan tertangkap (tiga di T1, satu di T2, satu di T4). Rancangan T8 dicoba di clone sekali pakai: test, `validate`, `verify:scaffold`, dan proyek `setup --no-partner` hijau, dengan satu baris berubah di `setup`, di `scaffold`, dan di test `scaffold`. Bentuk pertamanya (fungsi pemasang rute) gagal typecheck di proyek hasil `setup` karena parameter yang tidak terpakai, jadi proyek menyerahkan router |
+| 2026-12-23 | 2 | T1–T7 di-commit (`afd1601`). D106 disetujui (a). T8: `buildApp()` di `src/core/app`, `src/app.ts` dari 270 menjadi 124 baris, `auth` dan `rbac` membaca `src/config/platform`, proyek contoh berjalan di pipeline sungguhan. 1.637 test, `test:int` 72, `build`, `docs:build`, dan gate `validate` hijau; kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup` bawaan, `--no-partner`, serta `--keep-examples --no-partner` hijau. Chaos test: delapan kerusakan tertangkap. Temuan baru: T9. Belum: acceptance dan CI |

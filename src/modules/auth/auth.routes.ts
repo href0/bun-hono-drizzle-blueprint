@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { authConfig, httpConfig } from '../../config';
+import { authConfig, httpConfig } from '../../config/platform';
 import { allowAnyUser, csrfProtection, validate } from '../../core/middlewares';
 import { APP_ERROR_CODES } from '../../core/errors';
 import { describeEndpoint } from '../../core/openapi';

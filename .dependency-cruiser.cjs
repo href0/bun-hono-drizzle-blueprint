@@ -72,7 +72,7 @@ module.exports = {
       name: 'config-through-barrel',
       severity: 'error',
       comment:
-        'Import configuration from src/config (the barrel; src/core and src/database: src/config/platform; an optional feature: its own src/config/<feature>.ts): only a barrel checks that every group is valid (D88). A group file imported directly could hand out a stand-in of an invalid config.',
+        'Import configuration from src/config (the barrel; the platform: src/config/platform; an optional feature: its own src/config/<feature>.ts): only a barrel checks that every group is valid (D88). A group file imported directly could hand out a stand-in of an invalid config.',
       from: { path: '^src/', pathNot: '^src/config/' },
       to: {
         path: '^src/config/',
@@ -88,8 +88,16 @@ module.exports = {
       name: 'platform-config-only',
       severity: 'error',
       comment:
-        'The platform (src/core, src/database) reads its own configuration groups from src/config/platform, never the barrel of the project (D102): it must not know what a project configures.',
-      from: { path: '^src/(core|database|utils)/' },
+        'The platform (src/core, src/database and its own modules) reads its configuration groups from src/config/platform, never the barrel of the project (D102, D106): it must not know what a project configures.',
+      from: {
+        path: [
+          '^src/(core|database|utils)/',
+          '^src/modules/(auth|health|rbac|users)/',
+          // partner:start
+          '^src/modules/partner-(credentials|gateway)/',
+          // partner:end
+        ],
+      },
       to: { path: '^src/config/index\\.ts$' },
     },
     // partner:start

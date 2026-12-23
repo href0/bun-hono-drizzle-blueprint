@@ -1,42 +1,14 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
-import { secureHeaders } from 'hono/secure-headers';
 import packageJson from '../package.json';
-import { appConfig, httpConfig } from './config';
-import {
-  asyncHandler,
-  authenticate,
-  bodySizeLimit,
-  corsMiddleware,
-  globalErrorHandler,
-  loggerMiddleware,
-  notFoundHandler,
-  isUnderPath,
-  permissionContext,
-  rateLimit,
-  rejectionLimit,
-  requestContextMiddleware,
-  requireVerifiedWebhook,
-  webhookAuth,
-  type WebhookVendor,
-} from './core/middlewares';
-import { I18N_MESSAGES } from './core/i18n';
-import {
-  buildOpenApiDocument,
-  describeEndpoint,
-  mountApiDocs,
-  permissionEndpointsOf,
-  type ApiDocsInfo,
-  type OpenApiDocument,
-  type SecurityRules,
-} from './core/openapi';
+import { appConfig } from './config';
+import { buildApp } from './core/app';
+import type { WebhookVendor } from './core/middlewares';
 // partner:start
 import { partnerChannel } from './core/partner';
 // partner:end
 import type { InboundChannel } from './core/security/inbound-channel';
-import { isPublicRoute, type PublicRoute } from './core/security/public-routes';
-import { ApiResponse } from './core/response';
-import type { PermissionEndpoints, PermissionLookup } from './core/security/rbac';
+import type { PublicRoute } from './core/security/public-routes';
+import type { PermissionLookup } from './core/security/rbac';
 import { AUTH_PUBLIC_ROUTES, authRoutes } from './modules/auth/auth.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { rbacPermissionsRouter } from './modules/rbac/rbac-permissions.routes';
@@ -95,12 +67,6 @@ export const INBOUND_CHANNELS: readonly InboundChannel[] = [
  */
 export const PUBLIC_ROUTES: readonly PublicRoute[] = [...AUTH_PUBLIC_ROUTES];
 
-const serviceInfoSchema = z.object({
-  name: z.string(),
-  environment: z.enum(['development', 'production', 'test']),
-  version: z.string(),
-});
-
 export interface AppOptions {
   /**
    * Resolves a user's effective permissions for `requirePermission()` (D49); default: the RBAC
@@ -111,101 +77,11 @@ export interface AppOptions {
 
 const rbacLookup: PermissionLookup = (userId) => rbacService.getEffectivePermissions(userId);
 
-/** Pipeline order: docs/standards/bootstrap.md §3. */
+/**
+ * The application: the parts of this project in the pipeline of the platform (`buildApp()`, D106).
+ * A fresh app per call, so tests need no port.
+ */
 export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): Hono => {
-  const app = new Hono();
-  const basePath = appConfig.API_BASE_PATH;
-  const healthPath = `${basePath}/health`;
-  const webhooksPath = `${basePath}/webhooks`;
-  const v1Path = `${basePath}/v1`;
-  /** Prefixes whose callers authenticate themselves (their own quotas, bursts of retries). */
-  const selfAuthenticatedPaths = [
-    webhooksPath,
-    ...INBOUND_CHANNELS.map(({ prefix }) => `${v1Path}${prefix}`),
-  ];
-
-  // 1–2. Request context (request ID, locale, trusted client IP) and request logging
-  app.use('*', requestContextMiddleware());
-  app.use('*', loggerMiddleware());
-
-  // 3–4. Security headers; CORS only when CORS_ORIGINS lists origins (empty = no CORS headers)
-  app.use('*', secureHeaders());
-  if (httpConfig.CORS_ORIGINS.length > 0) {
-    app.use('*', corsMiddleware(httpConfig.CORS_ORIGINS));
-  }
-
-  // 5. Body size limit → 413 in the standard error envelope
-  app.use('*', bodySizeLimit(httpConfig.HTTP_BODY_LIMIT_BYTES));
-
-  // 6. Global rate limit per trusted client IP (Redis, fail-open). Exempt: probes, and the
-  //    self-authenticated prefixes — per IP only their refused attempts are limited
-  const limitWindow = {
-    windowSeconds: httpConfig.RATE_LIMIT_WINDOW_SECONDS,
-    max: httpConfig.RATE_LIMIT_MAX,
-  };
-  app.use(
-    '*',
-    rateLimit({
-      ...limitWindow,
-      keyPrefix: 'global',
-      skip: isUnderPath(healthPath, ...selfAuthenticatedPaths),
-    }),
-  );
-  for (const prefix of selfAuthenticatedPaths) {
-    app.use(`${prefix}/*`, rejectionLimit({ ...limitWindow, keyPrefix: 'inbound-rejected' }));
-  }
-
-  // 7. Unversioned, public: health probes
-  app.route(healthPath, healthRoutes);
-
-  // 7b. Vendor webhooks — unversioned (the vendor owns the contract) and fail-closed: each vendor's
-  //     verifier, then a guard that refuses anything under the prefix no verifier accepted
-  for (const vendor of WEBHOOK_VENDORS) {
-    app.use(`${webhooksPath}/${vendor.vendor}/*`, webhookAuth(vendor));
-  }
-  app.use(`${webhooksPath}/*`, requireVerifiedWebhook());
-  app.route(`${webhooksPath}/${demoPayWebhook.vendor}`, paymentNotificationWebhookRoutes);
-  // scaffold:webhook-routes — `bun run scaffold` adds webhook receivers above this line; keep it.
-
-  // 8. Inbound channels: each guard verifies its callers instead of an access token
-  for (const { prefix, guard } of INBOUND_CHANNELS) {
-    app.use(`${v1Path}${prefix}/*`, guard(`${v1Path}${prefix}`));
-  }
-
-  // The OpenAPI document (same rules as the guards below), built once on first use: served at
-  // <base>/docs when enabled, and read for the endpoints each permission opens (D47) — always.
-  const docsInfo: ApiDocsInfo = {
-    title: appConfig.APP_NAME,
-    version: packageJson.version,
-    description: packageJson.description,
-  };
-  const docsSecurity: SecurityRules = {
-    requiresAuthentication: (method, path) =>
-      path.startsWith(`${v1Path}/`) &&
-      !isPublicRoute(PUBLIC_ROUTES, method, path.slice(v1Path.length).replace(/\{(\w+)\}/g, ':$1')),
-    inbound: { basePath: v1Path, channels: INBOUND_CHANNELS },
-    webhooks: { pathPrefix: webhooksPath, vendors: WEBHOOK_VENDORS },
-  };
-  let apiDocument: Promise<OpenApiDocument> | undefined;
-  const documentOf = (): Promise<OpenApiDocument> =>
-    (apiDocument ??= buildOpenApiDocument(app, docsInfo, docsSecurity));
-  let endpoints: Promise<PermissionEndpoints> | undefined;
-  const permissionEndpoints = (): Promise<PermissionEndpoints> =>
-    (endpoints ??= documentOf().then(permissionEndpointsOf));
-
-  // 9. Default-deny: every versioned route needs an access token, except PUBLIC_ROUTES and the
-  //    callers an inbound channel above already verified
-  app.use(
-    `${v1Path}/*`,
-    authenticate({ basePath: v1Path, publicRoutes: PUBLIC_ROUTES, channels: INBOUND_CHANNELS }),
-  );
-  //    … and the user's permissions, resolved once per request by the routes that check one (D49)
-  app.use(
-    `${v1Path}/*`,
-    permissionContext({ lookup: permissionLookup, endpoints: permissionEndpoints }),
-  );
-
-  // 10. Versioned API — the version is code, not configuration (a new version = a new router)
   const v1 = new Hono();
   v1.route('/auth', authRoutes);
   v1.route('/users', userRoutes);
@@ -225,46 +101,24 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
   v1.route('/projects/:projectId/budget', projectBudgetsParentRouter);
   v1.route('/project-budgets', projectBudgetsRouter);
   // scaffold:v1-routes — `bun run scaffold` adds versioned routes above this line; keep it.
-  app.route(v1Path, v1);
 
-  app.get(
-    '/',
-    describeEndpoint({
-      tags: ['Service'],
-      summary: 'Service identity: name, environment and version',
-      response: {
-        status: 200,
-        description: 'Service is online',
-        message: I18N_MESSAGES.SERVICE_ONLINE,
-        data: serviceInfoSchema,
-      },
-    }),
-    asyncHandler(() =>
-      Promise.resolve(
-        new ApiResponse(
-          {
-            name: appConfig.APP_NAME,
-            environment: appConfig.NODE_ENV,
-            version: packageJson.version,
-          },
-          I18N_MESSAGES.SERVICE_ONLINE,
-          200,
-        ),
-      ),
-    ),
-  );
+  // Receivers of the vendors above: each runs behind its vendor's verifier
+  const webhooks = new Hono();
+  webhooks.route(`/${demoPayWebhook.vendor}`, paymentNotificationWebhookRoutes);
+  // scaffold:webhook-routes — `bun run scaffold` adds webhook receivers above this line; keep it.
 
-  // OpenAPI JSON + reference UI (<base>/docs) — last, so the document sees every route
-  mountApiDocs(app, {
-    basePath,
-    enabled: appConfig.API_DOCS_ENABLED,
-    info: docsInfo,
-    document: documentOf,
+  return buildApp({
+    info: {
+      title: appConfig.APP_NAME,
+      version: packageJson.version,
+      description: packageJson.description,
+    },
+    healthRoutes,
+    webhookVendors: WEBHOOK_VENDORS,
+    webhookRoutes: webhooks,
+    channels: INBOUND_CHANNELS,
+    publicRoutes: PUBLIC_ROUTES,
+    v1Routes: v1,
+    permissionLookup,
   });
-
-  // 11. Error and 404 handlers
-  app.onError(globalErrorHandler);
-  app.notFound(notFoundHandler);
-
-  return app;
 };

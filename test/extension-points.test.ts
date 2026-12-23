@@ -21,13 +21,13 @@ beforeAll(() => {
 
 describe('error codes a project defines (D101)', () => {
   it('are sent with the status of their class', () => {
-    expect(report.documented).toEqual({ status: 409, code: 'ERR_PARCEL_SEALED' });
+    expect(report.documented).toMatchObject({ status: 409, code: 'ERR_PARCEL_SEALED' });
   });
 
   it('are held to the contract like the platform codes', () => {
     // Not in describeEndpoint({ errors }), or thrown by a class of another status: a 500 in tests.
-    expect(report.undocumented).toEqual({ status: 500, code: 'ERR_INTERNAL' });
-    expect(report.wrongClass).toEqual({ status: 500, code: 'ERR_INTERNAL' });
+    expect(report.undocumented).toMatchObject({ status: 500, code: 'ERR_INTERNAL' });
+    expect(report.wrongClass).toMatchObject({ status: 500, code: 'ERR_INTERNAL' });
   });
 
   it('appear in the OpenAPI document and in the contract documents', () => {
@@ -44,24 +44,49 @@ describe('error codes a project defines (D101)', () => {
 
 describe('an inbound channel a project adds (D103)', () => {
   it('lets its verified callers in, as an actor of their own, and refuses the others', () => {
-    expect(report.channel.verified).toEqual({ status: 200, actor: 'scanner:s1' });
-    expect(report.channel.refused).toEqual({ status: 401, code: 'ERR_SCANNER_UNKNOWN' });
+    expect(report.channel.verified).toMatchObject({ status: 200, actor: 'scanner:s1' });
+    expect(report.channel.refused).toMatchObject({ status: 401, code: 'ERR_SCANNER_UNKNOWN' });
   });
 
   it('opens no other route to them', () => {
-    expect(report.channel.elsewhere).toEqual({ status: 401, code: 'ERR_UNAUTHORIZED' });
+    expect(report.channel.elsewhere).toMatchObject({ status: 401, code: 'ERR_UNAUTHORIZED' });
   });
 
   it('is documented with its own headers and codes', () => {
     expect(report.channel.security).toEqual([{ scannerId: [] }]);
     expect(report.channel.codes).toEqual(['ERR_SCANNER_UNKNOWN']);
   });
+
+  it('is outside the global limit: only its refused callers are counted (D29)', () => {
+    expect(report.channel.verified.limits).toEqual([]);
+    expect(report.channel.refused.limits).toEqual(['inbound-rejected']);
+    expect(report.channel.elsewhere.limits).toEqual(['global']);
+  });
+});
+
+describe('a webhook vendor a project adds (D23, D106)', () => {
+  it('reaches its receiver only with a signature its verifier accepts', () => {
+    expect(report.webhook.verified).toMatchObject({ status: 200, actor: 'webhook:courier' });
+    expect(report.webhook.refused).toMatchObject({
+      status: 401,
+      code: 'ERR_WEBHOOK_SIGNATURE_INVALID',
+      limits: ['inbound-rejected'],
+    });
+    expect(report.webhook.security).toEqual([{ 'courier-webhook': [] }]);
+  });
+
+  it('leaves the receiver of a vendor that is not listed closed', () => {
+    expect(report.webhook.unlisted).toMatchObject({
+      status: 401,
+      code: 'ERR_WEBHOOK_SIGNATURE_INVALID',
+    });
+  });
 });
 
 describe('a public route a project adds (D105)', () => {
   it('needs no access token, for its own method only', () => {
-    expect(report.publicRoute.open).toEqual({ status: 200, actor: 'anonymous' });
-    expect(report.publicRoute.otherMethod).toEqual({ status: 401, code: 'ERR_UNAUTHORIZED' });
+    expect(report.publicRoute.open).toMatchObject({ status: 200, actor: 'anonymous' });
+    expect(report.publicRoute.otherMethod).toMatchObject({ status: 401, code: 'ERR_UNAUTHORIZED' });
   });
 
   it('is documented without authentication', () => {

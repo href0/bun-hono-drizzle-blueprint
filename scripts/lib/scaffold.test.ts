@@ -431,7 +431,7 @@ describe('planScaffold (against the real templates)', () => {
     const edits = applied(plan);
     expect(edits.get(APP_PATH)).toContain('readonly WebhookVendor[] = [acmePayWebhook];');
     expect(edits.get(APP_PATH)).toContain(
-      `  app.route(\`\${webhooksPath}/\${acmePayWebhook.vendor}\`, paymentReceiptsWebhookRoutes);\n${APP_MARKERS.webhookRoutes}`,
+      `  webhooks.route(\`/\${acmePayWebhook.vendor}\`, paymentReceiptsWebhookRoutes);\n${APP_MARKERS.webhookRoutes}`,
     );
     expect(edits.get(CONFIG_BARREL)).toContain("export * from './acme-pay.config';");
     expect(edits.get(REGISTRY_PATH)).toContain(

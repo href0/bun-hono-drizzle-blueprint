@@ -315,7 +315,7 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       },
       {
         file: 'src/app.ts',
-        line: '  app.route(`${webhooksPath}/${demoPayWebhook.vendor}`, paymentNotificationWebhookRoutes);',
+        line: '  webhooks.route(`/${demoPayWebhook.vendor}`, paymentNotificationWebhookRoutes);',
       },
       { file: 'src/config/index.ts', line: "export * from './demo-pay.config';" },
       {
