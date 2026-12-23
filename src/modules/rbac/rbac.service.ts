@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { authConfig } from '../../config';
+import { authConfig } from '../../config/platform';
 import { CacheService, cacheService, CACHE_KEYS } from '../../core/cache';
 import { SUPER_ADMIN_ROLE, type EffectivePermissions } from '../../core/security/rbac';
 import { afterCommit } from '../../database/transactional.decorator';

@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
-import { appConfig, authConfig } from '../../config';
+import { appConfig, authConfig } from '../../config/platform';
 
 /** Plan D3: the refresh token lives only in this cookie, never in a response body. */
 export const REFRESH_COOKIE = 'refresh_token';

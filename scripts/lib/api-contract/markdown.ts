@@ -21,7 +21,7 @@ const get = (node: unknown, key: string): unknown =>
 const asString = (value: unknown): string => (typeof value === 'string' ? value : '');
 const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? (value as unknown[]) : []);
 
-/** Operations mounted by `src/app.ts` itself (no module): listed under "Platform" in the README. */
+/** Operations of the application itself (`buildApp()`, no module): listed under "Platform" in the README. */
 const PLATFORM_OPERATIONS = new Set(['GET /']);
 
 const METHOD_ORDER = ['get', 'post', 'put', 'patch', 'delete'];

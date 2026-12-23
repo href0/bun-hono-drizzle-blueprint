@@ -152,7 +152,7 @@ What each kind registers in shared files:
 |---|---|
 | `module` | schema barrel, `src/app.ts` (import + `v1.route('/<name>', …)`), `structure.md` tree; `record` also `APPEND_ONLY_TABLES`; `--parent` two routes (`v1.route('/<parent>/:<parent>Id/<segment>', …)` + `v1.route('/<parent-singular>-<segment>', …)`), its line under the parent in the tree, and never a file of the parent (its files go to `src/modules/<parent>/<parent-singular>-<segment>/`) |
 | `partner` | schema barrel, `src/app.ts` (`v1.route('/partner/<name>', …)`), `structure.md` tree | <!-- partner -->
-| `webhook` | `src/app.ts` (imports, `WEBHOOK_VENDORS`, `app.route(…/webhooks/<vendor>, …)`), config barrel, `INTEGRATION_REGISTRY`, `structure.md` tree |
+| `webhook` | `src/app.ts` (imports, `WEBHOOK_VENDORS`, `webhooks.route('/<vendor>', …)`), config barrel, `INTEGRATION_REGISTRY`, `structure.md` tree |
 | `integration` | `INTEGRATION_REGISTRY`, config barrel |
 
 In `src/app.ts` the lines go directly above the permanent markers `// scaffold:imports`, `// scaffold:webhook-routes` and `// scaffold:v1-routes`, and a vendor goes below `// scaffold:registry` in `src/integrations/registry.ts` — keep them. `.env.example` is never edited: the next steps list the variables to add.

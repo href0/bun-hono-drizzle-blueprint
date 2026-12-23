@@ -34,7 +34,7 @@ src/
 ├── config/                      # Zero-trust configuration, one Zod group per file (fail-fast on startup)
 │   ├── env-source.ts            # The only reader of process.env (+ TZ=UTC, refuses auto-loaded env files)
 │   ├── load-config.ts           # configLoader: collects the errors of every group, one report (D88)
-│   ├── platform-groups.ts       # The groups of the platform, unchecked; platform.ts = the same, checked: what src/core and src/database import (D102)
+│   ├── platform-groups.ts       # The groups of the platform, unchecked; platform.ts = the same, checked: what src/core, src/database and the platform's modules import (D102)
 │   ├── index.ts                 # The project's barrel: the platform's groups + its own (vendors, features), one check
 │   ├── partner.ts               # The partner group, checked: what src/core/partner imports (D103) <!-- partner -->
 │   ├── parse-env.ts             # Validation per group; errors name the variable, never the value; RENAMED_ENV_VARS
@@ -42,6 +42,7 @@ src/
 │   └── index.ts                 # Barrel; after every group, refuses to start on any collected error
 │
 ├── core/                        # Cross-cutting, domain-agnostic building blocks
+│   ├── app/                     # build-app.ts: buildApp(parts), the request pipeline around the parts of a project (D106)
 │   ├── cache/                   # Redis client (SafeRedis), CacheService, CACHE_KEYS / CACHE_TTL, defineCachePrefix() (keys kept outside core, D103)
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
 │   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, list-query.dto.ts (sort, q, filters of a list — http-contract.md §8)
@@ -108,7 +109,7 @@ src/
 │       └── *.test.ts            # Co-located unit tests
 │
 ├── utils/                       # Pure functions (datetime, crypto, secret cipher, case converter, ip/route match, record diff, …)
-├── app.ts                       # createApp(): middleware pipeline, versioned router, WEBHOOK_VENDORS, INBOUND_CHANNELS, PUBLIC_ROUTES; `// scaffold:*` markers = where `bun run scaffold` registers
+├── app.ts                       # createApp(): the parts of this project for buildApp(): versioned router, webhook receivers, WEBHOOK_VENDORS, INBOUND_CHANNELS, PUBLIC_ROUTES; `// scaffold:*` markers = where `bun run scaffold` registers
 ├── permissions.ts               # PERMISSION_REGISTRY: `<CONST>.all` of every `<module>.permissions.ts` (D47–D49), synced into the database; `// scaffold:permission*` markers = where `bun run scaffold` registers
 └── index.ts                     # Bun.serve, startup checks, graceful shutdown
 ```
@@ -123,7 +124,7 @@ test/
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
-├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel, cache prefix, public routes and tables without editing src/core (D101–D105)
+├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel, webhook vendor, cache prefix, public routes and tables without editing src/core, on the real pipeline (D101–D106)
 ├── hermetic-env.test.ts         # Guards the hermetic preload
 ├── partner-guide.test.ts        # docs/partner-integration-guide.md matches the code (vectors, headers, error codes) <!-- partner -->
 ├── structure.test.ts            # File names, module / integration patterns, dependent subfolders named after their parent, unique module names, module ≠ vendor, channel routers, *.int.ts placement

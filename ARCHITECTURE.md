@@ -85,7 +85,7 @@ File names are **markers read by machines**: ESLint and dependency-cruiser choos
 
 ### 3.1 The `createApp()` pipeline
 
-One factory serves `src/index.ts` and every e2e test, so tests run the production pipeline. Order (detail: [bootstrap.md](docs/standards/bootstrap.md) §3):
+One factory serves `src/index.ts` and every e2e test, so tests run the production pipeline. `src/app.ts` states the parts of the project, `buildApp()` (`src/core/app`, D106) fixes the order. Order (detail: [bootstrap.md](docs/standards/bootstrap.md) §3):
 
 ```
  1. requestContext()      request ID, locale, trusted client IP, actor = anonymous (AsyncLocalStorage)
@@ -333,7 +333,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | ID | Rule | Enforcer |
 |---|---|---|
 | R57 | `process.env` in `src/` only in `env-source.ts` | [eslint:no-process-env] |
-| R58 | Every config group validated with Zod at start (failure = variable names, no values), all groups in one report (D88): each group is built through `configLoader.load()` and exported from the barrel, the only file the application imports; `src/core` and `src/database` import `src/config/platform` (D102); old names in `RENAMED_ENV_VARS` refused | [test:config] [test:parse-env] [test:load-config] [test:extension-points] [depcruise:config-through-barrel] [depcruise:platform-config-only] |
+| R58 | Every config group validated with Zod at start (failure = variable names, no values), all groups in one report (D88): each group is built through `configLoader.load()` and exported from the barrel, the only file the application imports; `src/core`, `src/database` and the platform's modules import `src/config/platform` (D102, D106); old names in `RENAMED_ENV_VARS` refused | [test:config] [test:parse-env] [test:load-config] [test:extension-points] [depcruise:config-through-barrel] [depcruise:platform-config-only] |
 | R59 | No `console.*`; structured logs with redaction; an error that is logged, or printed by a script, never carries the values of a query (D86, `logging.md` §1.1) | [eslint:no-console] [test:logger] [test:error-serializer] [test:transaction-host] [test:safe-error] |
 | R60 | `X-Request-ID` accepted only in a safe format; a request context per request | [test:request-id.util] [test:request-context] |
 | R61 | Values carrying the project name are in `IDENTITY_RULES`; example registrations in `EXAMPLE_MODULES`; the setup wizard (D38) only fills in the same arguments as the command it prints | [script:lint:setup] [test:setup-wizard] |
