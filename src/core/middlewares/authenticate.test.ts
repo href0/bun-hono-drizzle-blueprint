@@ -77,26 +77,21 @@ describe('authenticate (default-deny)', () => {
     expect(rejected.status).toBe(401);
   });
 
-  it('lets PUBLIC_ROUTES through anonymously, matched relative to the mount path', async () => {
-    const res = await appWith().request(`${BASE}/auth/login`, { method: 'POST' });
+  it('lets publicRoutes through anonymously, matched relative to the mount path', async () => {
+    const app = appWith({ publicRoutes: [{ method: 'POST', path: '/auth/login' }] });
+    const res = await app.request(`${BASE}/auth/login`, { method: 'POST' });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ actor: 'anonymous', user: null });
     // Same path, other method: not public.
-    expect((await appWith().request(`${BASE}/auth/login`)).status).toBe(401);
-    expect((await appWith().request(`${BASE}/private`, { method: 'POST' })).status).toBe(401);
+    expect((await app.request(`${BASE}/auth/login`)).status).toBe(401);
+    expect((await app.request(`${BASE}/private`, { method: 'POST' })).status).toBe(401);
   });
 
-  it('asks isPublic with the method and the path below the mount point', async () => {
-    const calls: string[] = [];
-    await appWith({
-      isPublic: (method, path) => {
-        calls.push(`${method} ${path}`);
-        return true;
-      },
-    }).request(`${BASE}/private`);
+  it('opens nothing by itself: without publicRoutes the login needs a token too', async () => {
+    const res = await appWith().request(`${BASE}/auth/login`, { method: 'POST' });
 
-    expect(calls).toEqual(['GET /private']);
+    expect(res.status).toBe(401);
   });
 
   it('currentUser() outside authenticate() → 401, never an anonymous "user"', async () => {

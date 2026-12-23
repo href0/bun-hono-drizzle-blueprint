@@ -7,7 +7,7 @@ import {
 import { UnauthorizedError } from '../errors';
 import { verifyAccessToken, type VerifiedAccessToken } from '../security/jwt';
 import { inboundChannelOf, type InboundChannel } from '../security/inbound-channel';
-import { isPublicRoute } from '../security/public-routes';
+import { isPublicRoute, type PublicRoute } from '../security/public-routes';
 
 const BEARER = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/;
 
@@ -16,26 +16,27 @@ export interface AuthenticateOptions {
   basePath: string;
   /** Routes other guards authenticate, mounted before this middleware (`INBOUND_CHANNELS`). */
   channels?: readonly InboundChannel[];
-  isPublic?: (method: string, path: string) => boolean;
+  /** Routes that need no token (`PUBLIC_ROUTES`); left out = none, so forgetting it closes them. */
+  publicRoutes?: readonly PublicRoute[];
   verify?: (token: string) => Promise<VerifiedAccessToken>;
 }
 
 /**
- * Default-deny authentication (D7), mounted once for the whole versioned API. Routes listed
- * in `PUBLIC_ROUTES` and callers an inbound channel verified pass through; every other request needs `Authorization: Bearer <access
- * token>`, which is verified (`verifyAccessToken`) and recorded in the request context — actor
- * `user:<id>`. Missing or malformed header → 401 `ERR_UNAUTHORIZED`; a rejected token →
+ * Default-deny authentication (D7), mounted once for the whole versioned API. The `publicRoutes`
+ * and callers an inbound channel verified pass through; every other request needs
+ * `Authorization: Bearer <access token>`, which is verified (`verifyAccessToken`) and recorded in
+ * the request context — actor `user:<id>`. Missing or malformed header → 401 `ERR_UNAUTHORIZED`; a rejected token →
  * 401 `ERR_AUTH_TOKEN_EXPIRED` / `ERR_AUTH_TOKEN_INVALID`.
  */
 export const authenticate = ({
   basePath,
   channels = [],
-  isPublic = isPublicRoute,
+  publicRoutes = [],
   verify = verifyAccessToken,
 }: AuthenticateOptions): MiddlewareHandler => {
   return async (c, next) => {
     const path = c.req.path.startsWith(basePath) ? c.req.path.slice(basePath.length) : c.req.path;
-    if (isPublic(c.req.method, path || '/')) {
+    if (isPublicRoute(publicRoutes, c.req.method, path || '/')) {
       await next();
       return;
     }

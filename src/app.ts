@@ -34,10 +34,10 @@ import {
 import { partnerChannel } from './core/partner';
 // partner:end
 import type { InboundChannel } from './core/security/inbound-channel';
-import { isPublicRoute } from './core/security/public-routes';
+import { isPublicRoute, type PublicRoute } from './core/security/public-routes';
 import { ApiResponse } from './core/response';
 import type { PermissionEndpoints, PermissionLookup } from './core/security/rbac';
-import { authRoutes } from './modules/auth/auth.routes';
+import { AUTH_PUBLIC_ROUTES, authRoutes } from './modules/auth/auth.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { rbacPermissionsRouter } from './modules/rbac/rbac-permissions.routes';
 import { rbacMeRouter } from './modules/rbac/rbac-me.routes';
@@ -85,6 +85,15 @@ export const INBOUND_CHANNELS: readonly InboundChannel[] = [
   partnerChannel({ lookup: (apiKeyHash) => partnerCredentialsService.findForGateway(apiKeyHash) }),
   // partner:end
 ];
+
+/**
+ * The only versioned routes reachable without an access token (D7, D105), relative to
+ * `<API_BASE_PATH>/v1`: the one list `authenticate()` and the OpenAPI document read. A route added
+ * without an entry here is protected, never accidentally open (test/default-deny.e2e.test.ts); an
+ * entry that also matches a guarded route fails test/route-permissions.e2e.test.ts. Routes outside
+ * `/v1` (health probes, API docs, `/`) are public by design.
+ */
+export const PUBLIC_ROUTES: readonly PublicRoute[] = [...AUTH_PUBLIC_ROUTES];
 
 const serviceInfoSchema = z.object({
   name: z.string(),
@@ -173,7 +182,7 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
   const docsSecurity: SecurityRules = {
     requiresAuthentication: (method, path) =>
       path.startsWith(`${v1Path}/`) &&
-      !isPublicRoute(method, path.slice(v1Path.length).replace(/\{(\w+)\}/g, ':$1')),
+      !isPublicRoute(PUBLIC_ROUTES, method, path.slice(v1Path.length).replace(/\{(\w+)\}/g, ':$1')),
     inbound: { basePath: v1Path, channels: INBOUND_CHANNELS },
     webhooks: { pathPrefix: webhooksPath, vendors: WEBHOOK_VENDORS },
   };
@@ -186,7 +195,10 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
 
   // 9. Default-deny: every versioned route needs an access token, except PUBLIC_ROUTES and the
   //    callers an inbound channel above already verified
-  app.use(`${v1Path}/*`, authenticate({ basePath: v1Path, channels: INBOUND_CHANNELS }));
+  app.use(
+    `${v1Path}/*`,
+    authenticate({ basePath: v1Path, publicRoutes: PUBLIC_ROUTES, channels: INBOUND_CHANNELS }),
+  );
   //    … and the user's permissions, resolved once per request by the routes that check one (D49)
   app.use(
     `${v1Path}/*`,

@@ -32,7 +32,10 @@ const lookups: string[] = [];
 
 const app = new Hono();
 app.use('*', requestContextMiddleware());
-app.use('/v1/*', authenticate({ basePath: '/v1', isPublic: (_m, path) => path === '/open' }));
+app.use(
+  '/v1/*',
+  authenticate({ basePath: '/v1', publicRoutes: [{ method: 'GET', path: '/open' }] }),
+);
 app.use(
   '/v1/*',
   permissionContext({
@@ -103,7 +106,7 @@ describe('requirePermission', () => {
   it('fails closed without permissionContext()', async () => {
     const bare = new Hono();
     bare.use('*', requestContextMiddleware());
-    bare.use('/v1/*', authenticate({ basePath: '/v1', isPublic: () => false }));
+    bare.use('/v1/*', authenticate({ basePath: '/v1' }));
     bare.get('/v1/orders', requirePermission('orders.read'), (c) => c.text('orders'));
     bare.onError(globalErrorHandler);
     const { token } = await signAccessToken({ userId: ROOT });

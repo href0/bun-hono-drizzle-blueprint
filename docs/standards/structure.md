@@ -54,7 +54,7 @@ src/
 │   ├── openapi/                 # describeEndpoint, envelope schemas, OpenAPI document + Scalar UI (<base>/docs), contract guard (NODE_ENV=test)
 │   ├── partner/                 # The partner gateway, a feature of its own (D104): partnerChannel() for INBOUND_CHANNELS, partnerAuth(), currentPartner() / requirePartner(), API keys and secret cipher, its error codes, messages and cache keys <!-- partner -->
 │   ├── response/                # ApiResponse (success envelope), error envelope builder
-│   └── security/                # JWT HS256 access tokens (no role claim), PUBLIC_ROUTES (default-deny allowlist), inbound-channel.ts (InboundChannel: routes another guard authenticates, D103), rbac.ts (PermissionDefinition, crudPermissions, registry checks, SYSTEM_ROLES)
+│   └── security/                # JWT HS256 access tokens (no role claim), public-routes.ts (PublicRoute, how PUBLIC_ROUTES matches), inbound-channel.ts (InboundChannel: routes another guard authenticates, D103), rbac.ts (PermissionDefinition, crudPermissions, registry checks, SYSTEM_ROLES)
 │
 ├── database/                    # Drizzle infrastructure & data layer
 │   ├── connection.ts            # PostgreSQL pool (postgres driver), session timezone UTC
@@ -107,7 +107,7 @@ src/
 │       └── *.test.ts            # Co-located unit tests
 │
 ├── utils/                       # Pure functions (datetime, crypto, secret cipher, case converter, ip/route match, record diff, …)
-├── app.ts                       # createApp(): middleware pipeline, versioned router, WEBHOOK_VENDORS, INBOUND_CHANNELS; `// scaffold:*` markers = where `bun run scaffold` registers
+├── app.ts                       # createApp(): middleware pipeline, versioned router, WEBHOOK_VENDORS, INBOUND_CHANNELS, PUBLIC_ROUTES; `// scaffold:*` markers = where `bun run scaffold` registers
 ├── permissions.ts               # PERMISSION_REGISTRY: `<CONST>.all` of every `<module>.permissions.ts` (D47–D49), synced into the database; `// scaffold:permission*` markers = where `bun run scaffold` registers
 └── index.ts                     # Bun.serve, startup checks, graceful shutdown
 ```

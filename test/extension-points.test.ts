@@ -58,6 +58,18 @@ describe('an inbound channel a project adds (D103)', () => {
   });
 });
 
+describe('a public route a project adds (D105)', () => {
+  it('needs no access token, for its own method only', () => {
+    expect(report.publicRoute.open).toEqual({ status: 200, actor: 'anonymous' });
+    expect(report.publicRoute.otherMethod).toEqual({ status: 401, code: 'ERR_UNAUTHORIZED' });
+  });
+
+  it('is documented without authentication', () => {
+    expect(report.publicRoute.security).toBeNull();
+    expect(report.publicRoute.otherSecurity).toEqual([{ bearerAuth: [] }]);
+  });
+});
+
 describe('a cache prefix a project adds (D103)', () => {
   it('is its own', () => {
     expect(report.cachePrefix).toBe('parcel:');
