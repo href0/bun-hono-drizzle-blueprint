@@ -113,7 +113,7 @@ Responses are snake_case; request body and query must be snake_case — any othe
 
 ### 3.4 Envelopes & errors
 
-One success envelope and one error envelope (`type`, `code`, `origin`, `vendor_name?`, `details?`, `request_id`, `timestamp`) for every endpoint. Domain failures are typed `ApiError`s (R14); `error.code` comes only from `APP_ERROR_CODES` because codes are a contract with the frontend — one list, no scattered literals (R15). A 500 never leaks internals (R18); a vendor failure never forwards the vendor's status or body (R52). 409 is `CONFLICT` (D12). Detail: [http-contract.md](docs/standards/http-contract.md).
+One success envelope and one error envelope (`type`, `code`, `origin`, `vendor_name?`, `details?`, `request_id`, `timestamp`) for every endpoint. Domain failures are typed `ApiError`s (R14); `error.code` comes only from `APP_ERROR_CODES` or from the codes a module defines in its `<module>.errors.ts`, because codes are a contract with the frontend — every one in the generated contract, no scattered literals (R15). A 500 never leaks internals (R18); a vendor failure never forwards the vendor's status or body (R52). 409 is `CONFLICT` (D12). Detail: [http-contract.md](docs/standards/http-contract.md).
 
 ### 3.5 Bilingual messages
 
@@ -257,7 +257,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R12 | snake_case wire in both directions; other request keys → 400 `ERR_NON_SNAKE_CASE_KEY` | [test:snake-case-contract] [test:api-response] [test:openapi.e2e] |
 | R13 | Data leaves through a transformer, never as a raw entity — transformers are typed by the response schema, but an entity with extra columns still compiles | [review-only] |
 | R14 | Domain errors are `ApiError` subclasses; `throw new Error` in modules is banned | [eslint:MODULE_ERROR_RULES] |
-| R15 | `error.code` only from `APP_ERROR_CODES` (no `'ERR_*'` literals or built codes) | [eslint:ERROR_CODE_SYNTAX_RULES] |
+| R15 | `error.code` only from `APP_ERROR_CODES` or the module's `defineErrorCodes()` (D101; no `'ERR_*'` literals or built codes, no code defined twice) | [eslint:ERROR_CODE_SYNTAX_RULES] [test:error-registry] [test:extension-points] |
 | R16 | Client messages are `LocalizedMessage` `{ id, en }`; string literals as messages in modules are banned | [eslint:MODULE_ERROR_RULES] [tsc] [test:translate] |
 | R17 | Every route has `describeEndpoint()` (summary + 2xx), snake_case properties, common headers | [test:openapi.e2e] |
 | R18 | A 500 never exposes internal messages / details | [test:error-handler] |

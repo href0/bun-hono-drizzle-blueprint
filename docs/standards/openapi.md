@@ -103,9 +103,9 @@ export type ProductResponse = z.infer<typeof productResponseSchema>;
 - an array in a request body has no `maxItems` (R95, [http-contract.md](http-contract.md) §2);
 - an operation or response lacks the common headers;
 - a `$ref` does not resolve, or a raw Zod object leaked into the document (a schema added after generation must be plain OpenAPI — `errorResponseObject()`);
-- a success response has no `x-success-messages`, or an error response no `x-error-codes` whose codes belong to its status (`ERROR_CATALOG`).
+- a success response has no `x-success-messages`, or an error response no `x-error-codes` whose codes belong to its status (their definition: `ERROR_CATALOG` or `defineErrorCodes()`).
 
-**Contract guard** (`src/core/openapi/contract-guard.ts`, only under `NODE_ENV=test`): `describeEndpoint()` records the route's contract in the request context, and every test that reaches the route checks the answer against it — a success status or message other than documented, or an error code the route does not list (platform codes excepted), turns the response into a 500 and logs `API contract violation` at `fatal` (visible with `LOG_LEVEL=fatal`). Every code must also be sent with the status and type `ERROR_CATALOG` gives it. Production runs none of this.
+**Contract guard** (`src/core/openapi/contract-guard.ts`, only under `NODE_ENV=test`): `describeEndpoint()` records the route's contract in the request context, and every test that reaches the route checks the answer against it — a success status or message other than documented, or an error code the route does not list (platform codes excepted), turns the response into a 500 and logs `API contract violation` at `fatal` (visible with `LOG_LEVEL=fatal`). Every code must also be sent with the status and type it is defined with. Production runs none of this.
 
 `bun run verify:scaffold` additionally checks that a module generated from the `scaffold-module` template appears in the document with its summaries.
 

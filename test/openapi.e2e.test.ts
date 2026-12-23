@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { createApp, WEBHOOK_VENDORS } from '../src/app';
 import { appConfig, buildAppConfig } from '../src/config';
-import { ERROR_CATALOG } from '../src/core/errors';
+import { errorRegistry } from '../src/core/errors';
 import {
   // partner:start
   isPartnerRoute,
@@ -144,10 +144,8 @@ describe('OpenAPI document (createApp)', () => {
           const codes = fields.get('x-error-codes');
           if (!Array.isArray(codes) || codes.length === 0) return [`${where}: no x-error-codes`];
           return (codes as string[])
-            .filter(
-              (code) => new Map(Object.entries(ERROR_CATALOG)).get(code)?.status !== Number(status),
-            )
-            .map((code) => `${where}: ${code} is not a ${status} code (ERROR_CATALOG)`);
+            .filter((code) => errorRegistry.entryOf(code)?.status !== Number(status))
+            .map((code) => `${where}: ${code} is not a ${status} code (its definition)`);
         }),
       ),
     );

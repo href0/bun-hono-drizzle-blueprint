@@ -42,7 +42,7 @@ src/
 │   ├── cache/                   # Redis client (SafeRedis), CacheService, CACHE_KEYS / CACHE_TTL
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
 │   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, list-query.dto.ts (sort, q, filters of a list — http-contract.md §8)
-│   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code)
+│   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
 │   ├── lifecycle/               # graceful-shutdown.ts: running requests finish within a limit, then the resources close (D85)
@@ -114,11 +114,12 @@ src/
 ```
 test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
-├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), integration.ts (asActor, rejectionOf, unique for test:int)
+├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), sample-project.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
+├── extension-points.test.ts     # A project adds its own error codes without editing src/core (D101)
 ├── hermetic-env.test.ts         # Guards the hermetic preload
 ├── partner-guide.test.ts        # docs/partner-integration-guide.md matches the code (vectors, headers, error codes) <!-- partner -->
 ├── structure.test.ts            # File names, module / integration patterns, dependent subfolders named after their parent, unique module names, module ≠ vendor, channel routers, *.int.ts placement

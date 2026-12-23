@@ -137,6 +137,12 @@ describe('buildOpenApiDocument', () => {
     expect(doc.components.headers).toHaveProperty('RetryAfter');
   });
 
+  it('builds a document without error codes for an app that documents no route', async () => {
+    const doc = await buildOpenApiDocument(new Hono(), info);
+    expect(doc.paths).toEqual({});
+    expect(doc.components.schemas?.ErrorEnvelope).toBeUndefined();
+  });
+
   it('is stable across calls and apps (no shared generator state)', async () => {
     const first = await buildOpenApiDocument(buildApp(), info);
     const second = await buildOpenApiDocument(buildApp(), info);

@@ -4,6 +4,7 @@ import { generateSpecs } from 'hono-openapi';
 import { toSnakeCaseOpenApi } from '../../utils/openapi-case.util';
 import { addCommonHeaders } from './common-headers';
 import { APP_ERROR_CODES } from '../errors/error-codes';
+import { errorRegistry } from '../errors/error-registry';
 import {
   ERROR_CODE_LIST,
   ERROR_CODES_KEY,
@@ -33,6 +34,11 @@ interface SecuredOperation {
   security?: unknown[];
   responses?: Record<string, unknown>;
   [ERROR_CODE_LIST]?: string[];
+}
+
+/** The part of the `ErrorEnvelope` component that lists the codes (`errorEnvelopeSchema`). */
+interface ErrorEnvelopeJson {
+  properties: { error: { properties: { code: { enum: readonly string[] } } } };
 }
 
 /** The codes each authentication mechanism answers with (documented on every operation it guards). */
@@ -206,6 +212,18 @@ const groupErrorCodes = (document: OpenApiDocument): OpenApiDocument => {
 };
 
 /**
+ * Lists every defined code in the shared `ErrorEnvelope`. Done here and not in its schema: that is
+ * built when core loads, before any module has defined its codes.
+ */
+const listErrorCodes = (document: OpenApiDocument): OpenApiDocument => {
+  const envelope = document.components.schemas?.ErrorEnvelope as ErrorEnvelopeJson | undefined;
+  if (envelope !== undefined) {
+    envelope.properties.error.properties.code.enum = errorRegistry.codes();
+  }
+  return document;
+};
+
+/**
  * The OpenAPI 3.1 document of every route described with `describeEndpoint()` (request side from
  * `validate()`), with the platform's common headers, in the snake_case wire contract.
  */
@@ -228,7 +246,9 @@ export const buildOpenApiDocument = async (
       },
     },
   });
-  return toSnakeCaseOpenApi(addCommonHeaders(groupErrorCodes(addSecurity(document, security))));
+  return toSnakeCaseOpenApi(
+    addCommonHeaders(listErrorCodes(groupErrorCodes(addSecurity(document, security)))),
+  );
 };
 
 /**

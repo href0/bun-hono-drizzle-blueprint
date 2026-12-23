@@ -1,6 +1,7 @@
 /**
- * Single source of truth for the error contract (`error.type` and `error.code` in responses).
- * `ERR_*` literals anywhere else in `src/` are rejected by ESLint: add new codes here.
+ * The error contract of the platform (`error.type` and `error.code` in responses). `ERR_*` literals
+ * anywhere else in `src/` are rejected by ESLint. The codes of a module are not added here: it
+ * defines them in its `<module>.errors.ts` (`defineErrorCodes()`, error-registry.ts, D101).
  */
 export const ERROR_TYPES = {
   VALIDATION_ERROR: 'VALIDATION_ERROR',
@@ -58,7 +59,20 @@ export const APP_ERROR_CODES = {
   INTERNAL: 'ERR_INTERNAL',
 } as const;
 
-export type AppErrorCode = (typeof APP_ERROR_CODES)[keyof typeof APP_ERROR_CODES];
+export type PlatformErrorCode = (typeof APP_ERROR_CODES)[keyof typeof APP_ERROR_CODES];
+
+declare const DEFINED: unique symbol;
+
+/** A code made by `defineErrorCodes()`; the mark keeps any other string out of `error.code`. */
+export type DefinedErrorCode<K extends string = string> = `ERR_${K}` & {
+  readonly [DEFINED]: true;
+};
+
+/** Every code an error may carry: the platform's and the ones the modules define. */
+export type AppErrorCode = PlatformErrorCode | DefinedErrorCode;
+
+/** `ORDER_ALREADY_SHIPPED` → `ERR_ORDER_ALREADY_SHIPPED`; only for the error registry. */
+export const toErrorCode = (key: string): string => `ERR_${key}`;
 
 /** `error.origin` for failures raised by this application (integrations use their own code). */
 export const APP_ORIGIN = 'APP';

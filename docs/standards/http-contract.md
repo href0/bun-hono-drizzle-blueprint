@@ -86,7 +86,7 @@ userRoutes.get('/:id', describeEndpoint({ … }), validate({ params: uuidParamSc
 Built in one place (`buildErrorBody()` in `src/core/response/error-response.ts`, used by `globalErrorHandler` and `notFoundHandler`):
 
 - No `data` field on errors.
-- `error.code` only from `APP_ERROR_CODES` (`src/core/errors/error-codes.ts`): an `'ERR_*'` literal or a dynamically built code anywhere else in `src/` is rejected by ESLint `ERROR_CODE_SYNTAX_RULES`.
+- `error.code` only from `APP_ERROR_CODES` (the platform) or from the codes a module defines with `defineErrorCodes()` (§5): an `'ERR_*'` literal or a dynamically built code anywhere else in `src/` is rejected by ESLint `ERROR_CODE_SYNTAX_RULES`.
 - `error.origin` is `APP`, or the integration code for an external failure; `EXTERNAL_SERVICE_ERROR` also carries `error.vendor_name` (from `INTEGRATION_REGISTRY`).
 - `details[].field` is always snake_case (`address.postal_code`); Zod field messages are not translated (known limitation).
 - A validation error lists at most the first 100 problems, and a field name over 200 characters is cut and ends in `…` (D96, `validate()`): every entry repeats the whole path, so without a bound a request of 29 KB took an answer of 24 MB, and as much in the log. A client that shows every mistake of a longer list validates it itself first.
@@ -111,7 +111,26 @@ Business failures **throw** an `ApiError` subclass from `src/core/errors/`: `new
 | `ExternalServiceError(kind, message, { integration, details? })` | 502 / 504 | `EXTERNAL_SERVICE_ERROR` | `ERR_EXT_TIMEOUT` · `ERR_EXT_UNREACHABLE` · `ERR_EXT_ERROR` | Vendor failure; the vendor's status and body are never forwarded ([integrations.md](integrations.md)) |
 | `InternalServerError` | 500 | `INTERNAL_SERVER_ERROR` | `ERR_INTERNAL` | Broken invariant; its message is logged, never sent |
 
-Inbound-channel refusals use their own registry codes (`ERR_WEBHOOK_*`, …): [auth-and-inbound.md](auth-and-inbound.md). Every code with its status, type and meaning: `ERROR_CATALOG` (`src/core/errors/error-catalog.ts`, tested against the classes); which codes each endpoint sends: [docs/api/README.md](../api/README.md) (generated, [openapi.md](openapi.md) §6).
+Inbound-channel refusals use their own registry codes (`ERR_WEBHOOK_*`, …): [auth-and-inbound.md](auth-and-inbound.md). Every platform code with its status, type and meaning: `ERROR_CATALOG` (`src/core/errors/error-catalog.ts`, tested against the classes); which codes each endpoint sends: [docs/api/README.md](../api/README.md) (generated, [openapi.md](openapi.md) §6).
+
+**A code of your own** (D101) — when a client must tell one failure from another of the same status; otherwise the class default with a clear message is enough. Define it in `<module>.errors.ts`, never in `src/core/`:
+
+```typescript
+export const ORDER_ERRORS = defineErrorCodes({
+  ORDER_ALREADY_SHIPPED: {
+    type: 'CONFLICT', // the class that throws it; the HTTP status follows (409)
+    meaning: { id: 'Pesanan sudah dikirim', en: 'The order was already shipped' },
+  },
+});
+
+throw new ConflictError(ORDER_MESSAGES.ALREADY_SHIPPED, {
+  code: ORDER_ERRORS.ORDER_ALREADY_SHIPPED, // sent as ERR_ORDER_ALREADY_SHIPPED
+});
+```
+
+- List it on the route: `errors: [{ status: 409, codes: [ORDER_ERRORS.ORDER_ALREADY_SHIPPED] }]`. The contract guard and the documents treat it like a platform code; `openapi:check` shows it as `safe`.
+- The key is `UPPER_SNAKE_CASE` and starts with the module's name. A code that already exists stops the application at start.
+- Not for `EXTERNAL_SERVICE_ERROR` (the failure kind picks the code) and `INTERNAL_SERVER_ERROR` (a 500 tells the client nothing).
 
 ## 6. Localized messages (`id` / `en`)
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { runWithRequestContext } from '../context/request-context';
-import { APP_ERROR_CODES, ConflictError, NotFoundError } from '../errors';
+import { APP_ERROR_CODES, ConflictError, NotFoundError, type AppErrorCode } from '../errors';
 import { I18N_MESSAGES } from '../i18n/messages';
 import { asyncHandler, globalErrorHandler, requestContextMiddleware } from '../middlewares';
 import { ApiResponse } from '../response';
@@ -85,9 +85,13 @@ describe('contract guard (NODE_ENV=test)', () => {
       expect(errorViolation(401, APP_ERROR_CODES.UNAUTHORIZED, 'UNAUTHORIZED')).toBeUndefined();
       // A code sent with another status or type than the catalog says is always wrong.
       expect(errorViolation(400, APP_ERROR_CODES.NOT_FOUND, 'NOT_FOUND')).toContain(
-        'ERROR_CATALOG says 404',
+        'it is defined as 404 NOT_FOUND',
       );
     });
+    // A string forced past the types: nobody defined it.
+    expect(errorViolation(409, 'ERR_NOBODY' as AppErrorCode, 'CONFLICT')).toContain(
+      'ERR_NOBODY is not defined',
+    );
     // Outside a request (no contract recorded) only the catalog is checked.
     expect(successViolation(299, CREATED)).toBeUndefined();
     expect(errorViolation(409, APP_ERROR_CODES.CONFLICT, 'CONFLICT')).toBeUndefined();

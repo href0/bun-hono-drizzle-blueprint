@@ -1,7 +1,7 @@
 import { appConfig } from '../../config';
 import { getEndpointContract } from '../context/request-context';
-import { ERROR_CATALOG } from '../errors/error-catalog';
 import { APP_ERROR_CODES, type AppErrorCode } from '../errors/error-codes';
+import { errorRegistry } from '../errors/error-registry';
 import type { MessageInput } from '../i18n/translate';
 import { logger } from '../logger/logger';
 
@@ -67,15 +67,18 @@ export const successViolation = (status: number, message: MessageInput): string 
   return undefined;
 };
 
-/** Why an error response breaks the error catalog or the route's documented codes, or `undefined`. */
+/** Why an error response breaks the definition of its code or the route's documented codes, or `undefined`. */
 export const errorViolation = (
   status: number,
   code: AppErrorCode,
   type: string,
 ): string | undefined => {
-  const entry = ERROR_CATALOG[code];
+  const entry = errorRegistry.entryOf(code);
+  if (entry === undefined) {
+    return `${code} is not defined: neither in APP_ERROR_CODES nor by defineErrorCodes()`;
+  }
   if (entry.status !== status || entry.type !== type) {
-    return `${code} sent as ${String(status)} ${type}; ERROR_CATALOG says ${String(entry.status)} ${entry.type}`;
+    return `${code} sent as ${String(status)} ${type}; it is defined as ${String(entry.status)} ${entry.type}`;
   }
   const contract = getEndpointContract();
   if (!contract || PLATFORM_CODES.has(code)) return undefined;

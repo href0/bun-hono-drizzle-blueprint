@@ -15,14 +15,14 @@ import {
   UnauthorizedError,
   ValidationError,
   type ApiError,
-  type AppErrorCode,
   type ErrorType,
+  type PlatformErrorCode,
 } from './index';
 
 /** The class that sends each `error.type` (external failures are built per kind below). */
 const CLASS_OF: Record<
   Exclude<ErrorType, 'EXTERNAL_SERVICE_ERROR'>,
-  (code: AppErrorCode) => ApiError
+  (code: PlatformErrorCode) => ApiError
 > = {
   VALIDATION_ERROR: (code) => new ValidationError(undefined, { code }),
   BAD_REQUEST: (code) => new BadRequestError(undefined, { code }),
@@ -37,7 +37,7 @@ const CLASS_OF: Record<
 };
 
 const integration = { code: 'VENDOR', vendorName: 'Vendor' };
-const EXTERNAL: Partial<Record<AppErrorCode, ExternalServiceError>> = {
+const EXTERNAL: Partial<Record<PlatformErrorCode, ExternalServiceError>> = {
   [APP_ERROR_CODES.EXT_ERROR]: new ExternalServiceError('ERROR', 'vendor failed', { integration }),
   [APP_ERROR_CODES.EXT_UNREACHABLE]: new ExternalServiceError('UNREACHABLE', 'vendor failed', {
     integration,
@@ -54,8 +54,8 @@ describe('ERROR_CATALOG', () => {
 
   it('states the status and type each code is really sent with', () => {
     for (const [code, entry] of Object.entries(ERROR_CATALOG) as [
-      AppErrorCode,
-      (typeof ERROR_CATALOG)[AppErrorCode],
+      PlatformErrorCode,
+      (typeof ERROR_CATALOG)[PlatformErrorCode],
     ][]) {
       const error =
         entry.type === ERROR_TYPES.EXTERNAL_SERVICE_ERROR

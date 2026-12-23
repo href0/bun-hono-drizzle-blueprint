@@ -2,8 +2,8 @@ import type { LocalizedMessage } from '../i18n/translate';
 import {
   APP_ERROR_CODES as CODE,
   ERROR_TYPES as TYPE,
-  type AppErrorCode,
   type ErrorType,
+  type PlatformErrorCode,
 } from './error-codes';
 
 export interface ErrorCodeEntry {
@@ -14,11 +14,12 @@ export interface ErrorCodeEntry {
 }
 
 /**
- * Every error code with the HTTP status and `error.type` it is sent with — the error classes
+ * Every error code of the platform with the HTTP status and `error.type` it is sent with — the error classes
  * decide both at runtime; this table states them once for the contract documentation, and the
  * contract guard (`NODE_ENV=test`) fails a response whose code, status and type disagree with it.
+ * Read it through `errorRegistry`, which also knows the codes the modules define.
  */
-export const ERROR_CATALOG: Readonly<Record<AppErrorCode, ErrorCodeEntry>> = {
+export const ERROR_CATALOG: Readonly<Record<PlatformErrorCode, ErrorCodeEntry>> = {
   [CODE.INVALID_INPUT]: {
     status: 400,
     type: TYPE.VALIDATION_ERROR,
