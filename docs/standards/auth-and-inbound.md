@@ -21,6 +21,8 @@ Outside a request (jobs, seeders) the actor is `system`. A webhook contract is t
 The partner contract is ours (signing v1); a webhook contract is the vendor's — loosening `partnerAuth()` for one vendor would weaken every partner (D23).
 <!-- partner:end -->
 
+**A channel of your own** under `/v1` (devices, kiosks, …; D103): an `InboundChannel` (`src/core/security/inbound-channel.ts`) — its prefix, the guard that verifies the caller and calls `setActor('<channel>:<caller>')`, `isVerified()` for the current request, the headers it reads and the errors it sends — added to `INBOUND_CHANNELS` in `src/app.ts`. Its routes are closed until the guard verified the caller, and an access token never opens them. Example: `test/helpers/sample-project.ts`.
+
 Enforced: ESLint `local/inbound-channel` (the helpers per channel, read from the file name; `bodyKeys: 'verbatim'` only in `*.webhook.*` files) and `test/structure.test.ts` (each channel's routers only under its prefix and nothing else there, e.g. `*.webhook.routes.ts` only under `/webhooks`). File naming: [naming.md](naming.md).
 
 ## 2. Users: default-deny JWT
@@ -58,7 +60,7 @@ Enforced: `test/default-deny.e2e.test.ts` (every route of `createApp()` → 401 
 <!-- partner:start -->
 ## 3. Partners: signed requests (spec v1)
 
-`partnerAuth()` is mounted on `<API_BASE_PATH>/v1/partner/*` before `authenticate()`. Checks in order, each with its refusal:
+The gateway is `src/core/partner` (D104), listed in `INBOUND_CHANNELS` as `partnerChannel()`: `partnerAuth()` is mounted on `<API_BASE_PATH>/v1/partner/*` before `authenticate()`. Checks in order, each with its refusal:
 
 1. All four headers (`x-partner-key`, `x-partner-timestamp`, `x-partner-nonce`, `x-partner-signature`) → 401 `ERR_PARTNER_HEADERS_MISSING`
 2. Timestamp within `PARTNER_HMAC_TOLERANCE_MS` → 401 `ERR_PARTNER_REPLAY_REJECTED`

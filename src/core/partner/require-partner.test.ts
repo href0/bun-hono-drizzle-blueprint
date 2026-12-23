@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { uniqueSymbol } from 'hono-openapi';
-import { setAuthenticatedPartner } from '../context/request-context';
-import { globalErrorHandler } from './error-handler';
-import { requestContextMiddleware } from './request-context';
+import { z } from 'zod';
+import { globalErrorHandler } from '../middlewares/error-handler';
+import { requestContextMiddleware } from '../middlewares/request-context';
+import { describeEndpoint } from '../openapi';
+import { setAuthenticatedPartner } from './partner-context';
 import { requirePartner } from './require-partner';
 
 /** A route behind a stand-in for partnerAuth() that verifies the partner named in a test header. */
@@ -16,6 +18,21 @@ const buildApp = (): Hono => {
     await next();
   });
   app.get('/only-acme', requirePartner('acme', 'acme-staging'), (c) => c.text('ok'));
+  app.get(
+    '/described',
+    describeEndpoint({
+      tags: ['Probe'],
+      summary: 'For acme only',
+      response: {
+        status: 200,
+        description: 'OK',
+        message: { id: 'Berhasil', en: 'Success' },
+        data: z.null(),
+      },
+    }),
+    requirePartner('acme'),
+    (c) => c.text('ok'),
+  );
   app.onError(globalErrorHandler);
   return app;
 };
@@ -35,6 +52,11 @@ describe('requirePartner', () => {
 
   it('refuses any other partner with 403 ERR_PARTNER_ROUTE_FORBIDDEN', async () => {
     const res = await app.request('/only-acme', { headers: { 'x-test-partner': 'other' } });
+    expect(await codeOf(res)).toBe('403 ERR_PARTNER_ROUTE_FORBIDDEN');
+  });
+
+  it('may send its 403 on a described route that does not list it (contract guard)', async () => {
+    const res = await app.request('/described', { headers: { 'x-test-partner': 'other' } });
     expect(await codeOf(res)).toBe('403 ERR_PARTNER_ROUTE_FORBIDDEN');
   });
 

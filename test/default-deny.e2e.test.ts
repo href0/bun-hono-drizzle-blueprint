@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { createApp, WEBHOOK_VENDORS } from '../src/app';
+import { createApp, INBOUND_CHANNELS, WEBHOOK_VENDORS } from '../src/app';
 import { appConfig } from '../src/config';
-import {
-  // partner:start
-  isPartnerRoute,
-  // partner:end
-  isPublicRoute,
-} from '../src/core/security/public-routes';
+import { inboundChannelOf } from '../src/core/security/inbound-channel';
+import { isPublicRoute } from '../src/core/security/public-routes';
 import { authorize, createTestApp } from './helpers/authorized-app';
 
 /**
@@ -43,10 +39,9 @@ const routes = [
 const versioned = routes.filter(({ path }) => path.startsWith(`${v1}/`));
 const isPublic = (method: string, path: string): boolean =>
   isPublicRoute(method, path.slice(v1.length));
-// partner:start
-/** Partner routes are guarded by partnerAuth() (signed requests), not by access tokens. */
-const isPartner = (path: string): boolean => isPartnerRoute(path.slice(v1.length));
-// partner:end
+/** Routes of an inbound channel are guarded by the channel, not by access tokens. */
+const isChannel = (path: string): boolean =>
+  inboundChannelOf(INBOUND_CHANNELS, path.slice(v1.length)) !== undefined;
 
 describe('default-deny authentication (every route of createApp)', () => {
   it('finds the routes (guards the enumeration itself)', () => {
@@ -108,9 +103,7 @@ describe('default-deny authentication (every route of createApp)', () => {
     const open: string[] = [];
     for (const { method, path, concrete } of versioned) {
       if (isPublic(method, path)) continue;
-      // partner:start
-      if (isPartner(path)) continue;
-      // partner:end
+      if (isChannel(path)) continue;
       const res = await app.request(concrete, { method });
       const body = (await res.json()) as { error?: { code: string } };
       if (res.status !== 401 || body.error?.code !== 'ERR_UNAUTHORIZED') {
@@ -121,9 +114,22 @@ describe('default-deny authentication (every route of createApp)', () => {
     expect(open).toEqual([]);
   });
 
+  it('every channel route refuses a caller without its credentials, also with a valid access token', async () => {
+    const withToken = await authorize(createTestApp(), 'super_admin');
+    const open: string[] = [];
+    for (const { method, path, concrete } of versioned.filter(({ path }) => isChannel(path))) {
+      for (const target of [app, withToken]) {
+        const { status } = await target.request(concrete, { method });
+        if (status !== 401) open.push(`${method} ${path} → ${String(status)}`);
+      }
+    }
+
+    expect(open).toEqual([]);
+  });
+
   // partner:start
   it('every partner route answers 401 ERR_PARTNER_HEADERS_MISSING without partner headers — also with a valid access token', async () => {
-    const partnerRoutes = versioned.filter(({ path }) => isPartner(path));
+    const partnerRoutes = versioned.filter(({ path }) => path.startsWith(`${v1}/partner/`));
     expect(partnerRoutes.length).toBeGreaterThan(0);
     const withToken = await authorize(createTestApp(), 'super_admin');
 

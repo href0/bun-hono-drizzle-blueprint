@@ -1,4 +1,4 @@
-import { partnerConfig } from '../../config';
+import { partnerConfig } from '../../config/partner';
 import { generateOpaqueToken, sha256Hex } from '../../utils/crypto.util';
 import { createSecretCipher, type SecretCipher } from '../../utils/secret-cipher.util';
 

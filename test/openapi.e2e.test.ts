@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { createApp, WEBHOOK_VENDORS } from '../src/app';
+import { createApp, INBOUND_CHANNELS, WEBHOOK_VENDORS } from '../src/app';
 import { appConfig, buildAppConfig } from '../src/config';
 import { errorRegistry } from '../src/core/errors';
-import {
-  // partner:start
-  isPartnerRoute,
-  // partner:end
-  isPublicRoute,
-} from '../src/core/security/public-routes';
+import { inboundChannelOf } from '../src/core/security/inbound-channel';
+import { isPublicRoute } from '../src/core/security/public-routes';
 import { isSnakeCaseKey } from '../src/utils/case-converter.util';
 
 interface Operation {
@@ -217,9 +213,7 @@ describe('OpenAPI document (createApp)', () => {
     const wrong = Object.entries((await loadDocument()).paths).flatMap(([path, item]) =>
       Object.entries(item).flatMap(([method, operation]) => {
         const routePath = path.slice(v1.length).replace(/\{(\w+)\}/g, ':$1');
-        // partner:start
-        if (path.startsWith(`${v1}/`) && isPartnerRoute(routePath)) return [];
-        // partner:end
+        if (path.startsWith(`${v1}/`) && inboundChannelOf(INBOUND_CHANNELS, routePath)) return [];
         if (path.startsWith(`${appConfig.API_BASE_PATH}/webhooks/`)) return [];
         const protectedRoute =
           path.startsWith(`${v1}/`) && !isPublicRoute(method.toUpperCase(), routePath);

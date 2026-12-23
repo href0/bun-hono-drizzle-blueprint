@@ -136,6 +136,26 @@ describe('src/config (D88)', () => {
     expect(importFrom('platform.ts', { NODE_ENV: 'test' })).toEqual({ exitCode: 0, stderr: '' });
   });
 
+  // partner:start
+  it('asks for the partner keys only where the partner gateway is imported (D103)', () => {
+    const env = {
+      ...Object.fromEntries(
+        Object.entries(VALID).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      ),
+      PORT: '0',
+    };
+    expect(reported(importFrom('platform.ts', env).stderr)).toEqual(['PORT']);
+    expect(reported(importFrom('partner.ts', env).stderr)).toEqual([
+      'PARTNER_SECRET_KEYS',
+      'PARTNER_SECRET_ACTIVE_KEY_ID',
+    ]);
+    // The barrel of a project that uses it: one report.
+    expect(reported(importBarrel(env).stderr)).toEqual(
+      expect.arrayContaining(['PORT', 'PARTNER_SECRET_KEYS', 'PARTNER_SECRET_ACTIVE_KEY_ID']),
+    );
+  });
+  // partner:end
+
   const read = (file: string): string => readFileSync(join(import.meta.dir, file), 'utf8');
   const groups = readdirSync(import.meta.dir).filter((file) => file.endsWith('.config.ts'));
 

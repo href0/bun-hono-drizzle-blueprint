@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { createApp } from '../src/app';
+import { createApp, INBOUND_CHANNELS } from '../src/app';
 import { appConfig } from '../src/config';
-import {
-  // partner:start
-  isPartnerRoute,
-  // partner:end
-  isPublicRoute,
-} from '../src/core/security/public-routes';
+import { inboundChannelOf } from '../src/core/security/inbound-channel';
+import { isPublicRoute } from '../src/core/security/public-routes';
 import { PERMISSION_REGISTRY } from '../src/permissions';
 import { authorize, createTestApp } from './helpers/authorized-app';
 
@@ -58,9 +54,7 @@ const categoriesOf = ({ method, routePath, callers }: (typeof operations)[number
     permissionsOf(callers).length > 0 && 'permission guard',
     callers.includes('any-user') && 'allowAnyUser()',
     isPublicRoute(method, routePath) && 'PUBLIC_ROUTES',
-    // partner:start
-    isPartnerRoute(routePath) && 'partner channel',
-    // partner:end
+    inboundChannelOf(INBOUND_CHANNELS, routePath) !== undefined && 'inbound channel',
   ].filter((category): category is string => category !== false);
 
 describe('every route states who may call it (R89)', () => {

@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { createApp } from '../src/app';
 import { appConfig } from '../src/config';
-import type { PartnerGatewayCredential } from '../src/core/middlewares/partner-auth';
-import { hashPartnerApiKey, partnerSecretCipher } from '../src/core/security/partner-credentials';
+import {
+  hashPartnerApiKey,
+  partnerSecretCipher,
+  type PartnerGatewayCredential,
+} from '../src/core/partner';
 import { partnerCredentialsService } from '../src/modules/partner-credentials/partner-credentials.service';
 import { nowInstant } from '../src/utils/datetime.util';
 import { signV1 } from '../src/utils/partner-signature.util';

@@ -120,8 +120,8 @@ The partner gateway lets other systems call the API server-to-server with signed
 
 | What | Where |
 |---|---|
-| Code and tests only the gateway needs | `only` of the `partner` entry in `FEATURES` (`scripts/lib/feature-prune.ts`, D84): the `partner-credentials` and `partner-gateway` modules, `partnerAuth()` / `requirePartner()`, the partner config, schema, signing util, their tests, `scripts/partner-sign.ts`, the partner guide, the `partner.md` scaffold template |
-| Partner lines of shared files | every marked region (§4.2): `src/app.ts`, error codes, OpenAPI, ESLint channels, scaffold kind `partner`, CI, portal, standards, … |
+| Code and tests only the gateway needs | `only` of the `partner` entry in `FEATURES` (`scripts/lib/feature-prune.ts`, D84): the `partner-credentials` and `partner-gateway` modules, `src/core/partner` (D104), the partner config, schema, signing util, their tests, `scripts/partner-sign.ts`, the partner guide, the `partner.md` scaffold template |
+| Partner lines of shared files | every marked region (§4.2): `src/app.ts`, the config, schema and permission barrels, ESLint channels, scaffold kind `partner`, CI, portal, standards, … |
 | Scripts | `partner:sign`, `scaffold:partner` |
 | Settings | `PARTNER_*` in `.env.example` (and no generated keyring) |
 

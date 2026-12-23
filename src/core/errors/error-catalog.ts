@@ -91,37 +91,6 @@ export const ERROR_CATALOG: Readonly<Record<PlatformErrorCode, ErrorCodeEntry>> 
       en: 'An old refresh token was reused: the whole session was revoked',
     },
   },
-  // partner:start
-  [CODE.PARTNER_HEADERS_MISSING]: {
-    status: 401,
-    type: TYPE.UNAUTHORIZED,
-    meaning: {
-      id: 'Header `x-partner-*` tidak ada atau formatnya salah',
-      en: 'An `x-partner-*` header is missing or malformed',
-    },
-  },
-  [CODE.PARTNER_INVALID_KEY]: {
-    status: 401,
-    type: TYPE.UNAUTHORIZED,
-    meaning: {
-      id: 'API key partner tidak dikenal atau nonaktif',
-      en: 'Unknown or inactive partner API key',
-    },
-  },
-  [CODE.PARTNER_REPLAY_REJECTED]: {
-    status: 401,
-    type: TYPE.UNAUTHORIZED,
-    meaning: {
-      id: 'Timestamp di luar toleransi atau nonce sudah dipakai',
-      en: 'Timestamp outside the tolerance, or nonce already used',
-    },
-  },
-  [CODE.PARTNER_SIGNATURE_INVALID]: {
-    status: 401,
-    type: TYPE.UNAUTHORIZED,
-    meaning: { id: 'Signature partner tidak cocok', en: 'The partner signature does not match' },
-  },
-  // partner:end
   [CODE.WEBHOOK_SIGNATURE_INVALID]: {
     status: 401,
     type: TYPE.UNAUTHORIZED,
@@ -167,24 +136,6 @@ export const ERROR_CATALOG: Readonly<Record<PlatformErrorCode, ErrorCodeEntry>> 
       en: 'An admin cannot delete or deactivate their own account',
     },
   },
-  // partner:start
-  [CODE.PARTNER_IP_FORBIDDEN]: {
-    status: 403,
-    type: TYPE.FORBIDDEN,
-    meaning: {
-      id: 'IP pemanggil tidak ada di `ip_whitelist` partner',
-      en: 'The caller IP is not in the partner `ip_whitelist`',
-    },
-  },
-  [CODE.PARTNER_ROUTE_FORBIDDEN]: {
-    status: 403,
-    type: TYPE.FORBIDDEN,
-    meaning: {
-      id: 'Route tidak termasuk `allowed_routes` partner (atau khusus partner lain)',
-      en: 'The route is not in the partner `allowed_routes` (or reserved for another partner)',
-    },
-  },
-  // partner:end
   [CODE.NOT_FOUND]: {
     status: 404,
     type: TYPE.NOT_FOUND,

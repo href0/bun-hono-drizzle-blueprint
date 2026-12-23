@@ -1,4 +1,5 @@
-import { asyncHandler, currentPartner, getValidatedBody } from '../../core/middlewares';
+import { asyncHandler, getValidatedBody } from '../../core/middlewares';
+import { currentPartner } from '../../core/partner';
 import { ApiResponse } from '../../core/response';
 import { nowInstant } from '../../utils/datetime.util';
 import type {

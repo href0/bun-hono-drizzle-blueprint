@@ -32,9 +32,35 @@ describe('error codes a project defines (D101)', () => {
 
   it('appear in the OpenAPI document and in the contract documents', () => {
     expect(report.routeCodes).toEqual(['ERR_PARCEL_SEALED']);
-    expect(report.envelopeCodes).toEqual(['ERR_INTERNAL', 'ERR_PARCEL_SEALED']);
+    expect(report.envelopeCodes).toEqual([
+      'ERR_INTERNAL',
+      'ERR_PARCEL_SEALED',
+      'ERR_SCANNER_UNKNOWN',
+    ]);
     expect(report.readme).toBe(true);
     expect(report.moduleDocument).toBe(true);
+  });
+});
+
+describe('an inbound channel a project adds (D103)', () => {
+  it('lets its verified callers in, as an actor of their own, and refuses the others', () => {
+    expect(report.channel.verified).toEqual({ status: 200, actor: 'scanner:s1' });
+    expect(report.channel.refused).toEqual({ status: 401, code: 'ERR_SCANNER_UNKNOWN' });
+  });
+
+  it('opens no other route to them', () => {
+    expect(report.channel.elsewhere).toEqual({ status: 401, code: 'ERR_UNAUTHORIZED' });
+  });
+
+  it('is documented with its own headers and codes', () => {
+    expect(report.channel.security).toEqual([{ scannerId: [] }]);
+    expect(report.channel.codes).toEqual(['ERR_SCANNER_UNKNOWN']);
+  });
+});
+
+describe('a cache prefix a project adds (D103)', () => {
+  it('is its own', () => {
+    expect(report.cachePrefix).toBe('parcel:');
   });
 });
 

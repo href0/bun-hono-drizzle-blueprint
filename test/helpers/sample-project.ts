@@ -8,24 +8,54 @@ import { parcelConfig } from './sample-config';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { renderContractMarkdown } from '../../scripts/lib/api-contract/markdown';
-import { ConflictError, defineErrorCodes, NotFoundError } from '../../src/core/errors';
+import { defineCachePrefix } from '../../src/core/cache';
+import { getActor, setActor } from '../../src/core/context/request-context';
+import {
+  ConflictError,
+  defineErrorCodes,
+  NotFoundError,
+  UnauthorizedError,
+} from '../../src/core/errors';
 import {
   asyncHandler,
+  authenticate,
   globalErrorHandler,
   requestContextMiddleware,
 } from '../../src/core/middlewares';
 import { buildOpenApiDocument, describeEndpoint } from '../../src/core/openapi';
+import type { InboundChannel } from '../../src/core/security/inbound-channel';
 
 const PARCEL_ERRORS = defineErrorCodes({
   PARCEL_SEALED: {
     type: 'CONFLICT',
     meaning: { id: 'Paket sudah disegel', en: 'The parcel is sealed' },
   },
+  SCANNER_UNKNOWN: {
+    type: 'UNAUTHORIZED',
+    meaning: { id: 'Pemindai tidak dikenal', en: 'Unknown scanner' },
+  },
 });
 const MESSAGES = {
   OPENED: { id: 'Paket dibuka', en: 'Parcel opened' },
   SEALED: { id: 'Paket sudah disegel', en: 'The parcel is sealed' },
+  UNKNOWN: { id: 'Pemindai tidak dikenal', en: 'Unknown scanner' },
 } as const;
+
+/** An inbound channel of the project: its own callers, prefix, guard, actor and error code. */
+const scannerChannel: InboundChannel = {
+  prefix: '/scanners',
+  guard: () => async (c, next) => {
+    const scanner = c.req.header('x-scanner-id');
+    if (scanner !== 's1') {
+      throw new UnauthorizedError(MESSAGES.UNKNOWN, { code: PARCEL_ERRORS.SCANNER_UNKNOWN });
+    }
+    setActor(`scanner:${scanner}`);
+    await next();
+  },
+  isVerified: () => getActor().startsWith('scanner:'),
+  securitySchemes: { scannerId: { type: 'apiKey', in: 'header', name: 'x-scanner-id' } },
+  errors: [{ status: 401, codes: [PARCEL_ERRORS.SCANNER_UNKNOWN] }],
+};
 
 const described = (codes: 'listed' | 'missing'): ReturnType<typeof describeEndpoint> =>
   describeEndpoint({
@@ -48,25 +78,38 @@ app.get(
     Promise.reject(new NotFoundError(MESSAGES.SEALED, { code: PARCEL_ERRORS.PARCEL_SEALED })),
   ),
 );
+app.use('/v1/scanners/*', scannerChannel.guard('/v1/scanners'));
+app.use('/v1/*', authenticate({ basePath: '/v1', channels: [scannerChannel] }));
+app.get('/v1/scanners/me', described('missing'), (c) => c.json({ actor: getActor() }));
+app.get('/v1/parcels', described('missing'), (c) => c.json({ actor: getActor() }));
 app.onError(globalErrorHandler);
 
-const answer = async (path: string): Promise<{ status: number; code: string }> => {
-  const res = await app.request(path);
-  const body = (await res.json()) as { error: { code: string } };
-  return { status: res.status, code: body.error.code };
+const answer = async (
+  path: string,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; code?: string; actor?: string }> => {
+  const res = await app.request(path, { headers });
+  const body = (await res.json()) as { error?: { code: string }; actor?: string };
+  return { status: res.status, code: body.error?.code, actor: body.actor };
 };
+const SCANNER = { 'x-scanner-id': 's1' };
 
 const info = { title: 'Sample', version: '1.0.0', description: '' };
 /** The parts of the document the report reads. */
 interface SampleDocument {
-  paths: Record<string, { get: { responses: Record<string, Record<string, unknown>> } }>;
+  paths: Record<
+    string,
+    { get: { security?: unknown; responses: Record<string, Record<string, unknown>> } }
+  >;
   components: {
     schemas: {
       ErrorEnvelope: { properties: { error: { properties: { code: { enum: string[] } } } } };
     };
   };
 }
-const built = await buildOpenApiDocument(app, info);
+const built = await buildOpenApiDocument(app, info, {
+  inbound: { basePath: '/v1', channels: [scannerChannel] },
+});
 const document = built as unknown as SampleDocument;
 const owners = new Map(Object.keys(document.paths).map((path) => [`GET ${path}`, 'parcels']));
 const markdown = renderContractMarkdown({ ...built }, owners);
@@ -78,8 +121,16 @@ const report = {
   wrongClass: await answer('/wrong-class'),
   routeCodes: document.paths['/parcels'].get.responses['409']['x-error-codes'],
   envelopeCodes:
-    document.components.schemas.ErrorEnvelope.properties.error.properties.code.enum.slice(-2),
+    document.components.schemas.ErrorEnvelope.properties.error.properties.code.enum.slice(-3),
   readme: markdown.get('README.md')?.includes('| `ERR_PARCEL_SEALED` | 409 | `CONFLICT` |'),
+  channel: {
+    verified: await answer('/v1/scanners/me', SCANNER),
+    refused: await answer('/v1/scanners/me'),
+    elsewhere: await answer('/v1/parcels', SCANNER),
+    security: document.paths['/v1/scanners/me'].get.security,
+    codes: document.paths['/v1/scanners/me'].get.responses['401']['x-error-codes'],
+  },
+  cachePrefix: defineCachePrefix('parcel'),
   moduleDocument: markdown.get('parcels.md')?.includes('ERR_PARCEL_SEALED` | Paket sudah disegel'),
 };
 export type SampleReport = typeof report;

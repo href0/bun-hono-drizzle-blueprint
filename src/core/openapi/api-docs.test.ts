@@ -2,6 +2,7 @@ import { I18N_MESSAGES } from '../i18n/messages';
 import { describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { APP_ERROR_CODES } from '../errors';
 import { validate } from '../middlewares/validate';
 import { buildOpenApiDocument, mountApiDocs, SCALAR_BUNDLE_URL } from './api-docs';
 import { describeEndpoint } from './describe-endpoint';
@@ -167,17 +168,27 @@ describe('buildOpenApiDocument security rules', () => {
     const app = new Hono();
     app.post('/api/webhooks/acme', documented('Acme webhook'), (c) => c.text('ok'));
     app.post('/api/webhooks/unlisted', documented('Unlisted vendor'), (c) => c.text('ok'));
-    // partner:start
-    app.get('/api/v1/partner/ping', documented('Partner ping'), (c) => c.text('ok'));
-    // partner:end
+    app.get('/api/v1/devices/:id', documented('Device'), (c) => c.text('ok'));
     app.get('/api/v1/users', documented('Users'), (c) => c.text('ok'));
     app.get('/public', documented('Public'), (c) => c.text('ok'));
 
     const doc = await buildOpenApiDocument(app, info, {
       requiresAuthentication: (_method, path) => path.startsWith('/api/v1/'),
-      // partner:start
-      requiresPartnerSignature: (_method, path) => path.startsWith('/api/v1/partner/'),
-      // partner:end
+      inbound: {
+        basePath: '/api/v1',
+        channels: [
+          {
+            prefix: '/devices',
+            guard: () => (_c, next) => next(),
+            isVerified: () => false,
+            securitySchemes: {
+              deviceKey: { type: 'apiKey', in: 'header', name: 'x-device-key' },
+              deviceSignature: { type: 'apiKey', in: 'header', name: 'x-device-signature' },
+            },
+            errors: [401, { status: 403, codes: [APP_ERROR_CODES.CSRF_ORIGIN_FORBIDDEN] }],
+          },
+        ],
+      },
       webhooks: {
         pathPrefix: '/api/webhooks',
         vendors: [{ vendor: 'acme', signatureHeader: 'x-acme-signature' }],
@@ -190,16 +201,19 @@ describe('buildOpenApiDocument security rules', () => {
 
     expect(doc.components.securitySchemes).toMatchObject({
       'acme-webhook': { type: 'apiKey', in: 'header', name: 'x-acme-signature' },
+      deviceKey: { type: 'apiKey', in: 'header', name: 'x-device-key' },
     });
     expect(operation('/api/webhooks/acme', 'post').security).toEqual([{ 'acme-webhook': [] }]);
     expect(Object.keys(operation('/api/webhooks/acme', 'post').responses ?? {})).toContain('401');
     // A path under the prefix whose vendor is not listed gets no webhook scheme.
     expect(operation('/api/webhooks/unlisted', 'post').security).toBeUndefined();
-    // partner:start
-    expect(Object.keys(operation('/api/v1/partner/ping', 'get').responses ?? {})).toEqual(
-      expect.arrayContaining(['401', '403']),
-    );
-    // partner:end
+    // All headers of a channel together, with the statuses and codes its guard sends.
+    const device = operation('/api/v1/devices/{id}', 'get');
+    expect(device.security).toEqual([{ deviceKey: [], deviceSignature: [] }]);
+    expect(device.responses).toMatchObject({
+      401: { 'x-error-codes': ['ERR_UNAUTHORIZED'] },
+      403: { 'x-error-codes': ['ERR_CSRF_ORIGIN_FORBIDDEN'] },
+    });
     expect(operation('/api/v1/users', 'get').security).toEqual([{ bearerAuth: [] }]);
     expect(operation('/public', 'get').security).toBeUndefined();
   });

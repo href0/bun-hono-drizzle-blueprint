@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { Hono, type Context } from 'hono';
-import {
-  getActor,
-  getAuthenticatedUser,
-  // partner:start
-  setAuthenticatedPartner,
-  // partner:end
-} from '../context/request-context';
+import { getActor, getAuthenticatedUser, setActor } from '../context/request-context';
 import { UnauthorizedError } from '../errors';
+import type { InboundChannel } from '../security/inbound-channel';
 import { signAccessToken } from '../security/jwt';
 import { authenticate, currentUser, type AuthenticateOptions } from './authenticate';
 import { globalErrorHandler } from './error-handler';
@@ -112,34 +107,53 @@ describe('authenticate (default-deny)', () => {
   });
 });
 
-// partner:start
-describe('authenticate — partner routes', () => {
-  it('leaves /partner/* to partnerAuth() only once a partner is verified (fail-closed)', async () => {
+describe('authenticate — inbound channels', () => {
+  /** A channel whose guard, when mounted, verifies the device named in a header. */
+  const deviceChannel = (): InboundChannel => ({
+    prefix: '/devices',
+    guard: () => async (c, next) => {
+      const device = c.req.header('x-test-device');
+      if (device) setActor(`device:${device}`);
+      await next();
+    },
+    isVerified: () => getActor().startsWith('device:'),
+    securitySchemes: {},
+    errors: [401],
+  });
+  const appOf = (channels: readonly InboundChannel[], guarded: boolean): Hono => {
     const app = new Hono();
     app.use('*', requestContextMiddleware());
-    // Stand-in for partnerAuth(): marks the request as coming from a verified partner on demand.
-    app.use(`${BASE}/partner/*`, async (c, next) => {
-      if (c.req.header('x-test-partner')) setAuthenticatedPartner({ code: 'acme' });
-      await next();
-    });
-    app.use(`${BASE}/*`, authenticate({ basePath: BASE }));
-    app.get(`${BASE}/partner/ping`, (c) => c.json({ actor: getActor() }));
-    app.get(`${BASE}/partnership`, (c) => c.text('not a partner route'));
+    const channel = deviceChannel();
+    // Mounted on everything, wider than the channel: a verified caller must not reach beyond it.
+    if (guarded) app.use(`${BASE}/*`, channel.guard(BASE));
+    app.use(`${BASE}/*`, authenticate({ basePath: BASE, channels }));
+    app.get(`${BASE}/devices/ping`, (c) => c.json({ actor: getActor() }));
+    app.get(`${BASE}/devices-list`, (c) => c.text('not a channel route'));
     app.onError(globalErrorHandler);
+    return app;
+  };
+  const verified = { headers: { 'x-test-device': 'd1' } };
 
-    const verified = await app.request(`${BASE}/partner/ping`, {
-      headers: { 'x-test-partner': '1' },
-    });
-    expect(await verified.json()).toEqual({ actor: 'partner:acme' });
+  it('leaves the routes of a channel to its guard, only once the caller is verified', async () => {
+    const app = appOf([deviceChannel()], true);
 
-    // No verified partner (e.g. partnerAuth() not mounted): the route needs a bearer token.
-    expect(await errorCode(await app.request(`${BASE}/partner/ping`))).toBe('ERR_UNAUTHORIZED');
-    // Segment boundary: /partnership is not a partner route.
-    expect(
-      await errorCode(
-        await app.request(`${BASE}/partnership`, { headers: { 'x-test-partner': '1' } }),
-      ),
-    ).toBe('ERR_UNAUTHORIZED');
+    const res = await app.request(`${BASE}/devices/ping`, verified);
+    expect(await res.json()).toEqual({ actor: 'device:d1' });
+    expect(await errorCode(await app.request(`${BASE}/devices/ping`))).toBe('ERR_UNAUTHORIZED');
+  });
+
+  it('keeps the routes closed when the guard is missing or the channel is not listed', async () => {
+    for (const app of [appOf([deviceChannel()], false), appOf([], true)]) {
+      expect(await errorCode(await app.request(`${BASE}/devices/ping`, verified))).toBe(
+        'ERR_UNAUTHORIZED',
+      );
+    }
+  });
+
+  it('opens nothing outside its prefix to a verified caller (segment boundary)', async () => {
+    const app = appOf([deviceChannel()], true);
+    expect(await errorCode(await app.request(`${BASE}/devices-list`, verified))).toBe(
+      'ERR_UNAUTHORIZED',
+    );
   });
 });
-// partner:end

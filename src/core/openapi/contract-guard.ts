@@ -1,5 +1,5 @@
 import { appConfig } from '../../config/platform';
-import { getEndpointContract } from '../context/request-context';
+import { getEndpointContract, setEndpointContract } from '../context/request-context';
 import { APP_ERROR_CODES, type AppErrorCode } from '../errors/error-codes';
 import { errorRegistry } from '../errors/error-registry';
 import type { MessageInput } from '../i18n/translate';
@@ -17,7 +17,8 @@ export const CONTRACT_CHECKS = appConfig.NODE_ENV === 'test';
  * Codes sent by the platform's own middlewares (validation, authentication, signature
  * verification, permissions, CSRF, body limit, rate limits, 404 route, error handler). Each documents
  * itself on the routes it guards, so they are allowed on any route; domain codes must be listed
- * by the route's `describeEndpoint({ errors })`.
+ * by the route's `describeEndpoint({ errors })`, or by the route guard that sends them
+ * (`allowDocumentedError()`).
  */
 const PLATFORM_CODES: ReadonlySet<AppErrorCode> = new Set([
   APP_ERROR_CODES.INVALID_INPUT,
@@ -26,24 +27,28 @@ const PLATFORM_CODES: ReadonlySet<AppErrorCode> = new Set([
   APP_ERROR_CODES.UNAUTHORIZED,
   APP_ERROR_CODES.AUTH_TOKEN_EXPIRED,
   APP_ERROR_CODES.AUTH_TOKEN_INVALID,
-  // partner:start
-  APP_ERROR_CODES.PARTNER_HEADERS_MISSING,
-  APP_ERROR_CODES.PARTNER_INVALID_KEY,
-  APP_ERROR_CODES.PARTNER_REPLAY_REJECTED,
-  APP_ERROR_CODES.PARTNER_SIGNATURE_INVALID,
-  // partner:end
   APP_ERROR_CODES.WEBHOOK_SIGNATURE_INVALID,
   APP_ERROR_CODES.PERMISSION_FORBIDDEN,
   APP_ERROR_CODES.CSRF_ORIGIN_FORBIDDEN,
-  // partner:start
-  APP_ERROR_CODES.PARTNER_IP_FORBIDDEN,
-  APP_ERROR_CODES.PARTNER_ROUTE_FORBIDDEN,
-  // partner:end
   APP_ERROR_CODES.ROUTE_NOT_FOUND,
   APP_ERROR_CODES.PAYLOAD_TOO_LARGE,
   APP_ERROR_CODES.RATE_LIMITED,
   APP_ERROR_CODES.INTERNAL,
 ]);
+
+/**
+ * A guard that runs after `describeEndpoint()` and documents its own error on the route
+ * (`documentsForbidden()`) may send it, on that route only. A no-op where no contract is recorded.
+ */
+export const allowDocumentedError = (status: number, code: AppErrorCode): void => {
+  const contract = getEndpointContract();
+  if (!contract) return;
+  const codes = new Set([...(contract.errorCodes.get(status) ?? []), code]);
+  setEndpointContract({
+    ...contract,
+    errorCodes: new Map([...contract.errorCodes, [status, codes]]),
+  });
+};
 
 const sameMessage = (sent: MessageInput, documented: MessageInput): boolean =>
   typeof sent === 'string' || typeof documented === 'string'

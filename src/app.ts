@@ -12,9 +12,6 @@ import {
   loggerMiddleware,
   notFoundHandler,
   isUnderPath,
-  // partner:start
-  partnerAuth,
-  // partner:end
   permissionContext,
   rateLimit,
   rejectionLimit,
@@ -33,12 +30,11 @@ import {
   type OpenApiDocument,
   type SecurityRules,
 } from './core/openapi';
-import {
-  // partner:start
-  isPartnerRoute,
-  // partner:end
-  isPublicRoute,
-} from './core/security/public-routes';
+// partner:start
+import { partnerChannel } from './core/partner';
+// partner:end
+import type { InboundChannel } from './core/security/inbound-channel';
+import { isPublicRoute } from './core/security/public-routes';
 import { ApiResponse } from './core/response';
 import type { PermissionEndpoints, PermissionLookup } from './core/security/rbac';
 import { authRoutes } from './modules/auth/auth.routes';
@@ -79,6 +75,17 @@ import {
  */
 export const WEBHOOK_VENDORS: readonly WebhookVendor[] = [demoPayWebhook];
 
+/**
+ * Versioned routes whose callers prove themselves in another way than an access token (D103): the
+ * one list the rate limits, the guards, `authenticate()` and the OpenAPI document read. A route
+ * of a channel that is not listed here needs an access token like any other.
+ */
+export const INBOUND_CHANNELS: readonly InboundChannel[] = [
+  // partner:start
+  partnerChannel({ lookup: (apiKeyHash) => partnerCredentialsService.findForGateway(apiKeyHash) }),
+  // partner:end
+];
+
 const serviceInfoSchema = z.object({
   name: z.string(),
   environment: z.enum(['development', 'production', 'test']),
@@ -102,15 +109,10 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
   const healthPath = `${basePath}/health`;
   const webhooksPath = `${basePath}/webhooks`;
   const v1Path = `${basePath}/v1`;
-  // partner:start
-  const partnerPath = `${v1Path}/partner`;
-  // partner:end
   /** Prefixes whose callers authenticate themselves (their own quotas, bursts of retries). */
   const selfAuthenticatedPaths = [
     webhooksPath,
-    // partner:start
-    partnerPath,
-    // partner:end
+    ...INBOUND_CHANNELS.map(({ prefix }) => `${v1Path}${prefix}`),
   ];
 
   // 1–2. Request context (request ID, locale, trusted client IP) and request logging
@@ -156,16 +158,10 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
   app.route(`${webhooksPath}/${demoPayWebhook.vendor}`, paymentNotificationWebhookRoutes);
   // scaffold:webhook-routes — `bun run scaffold` adds webhook receivers above this line; keep it.
 
-  // partner:start
-  // 8. Partner gateway: signed requests (HMAC, spec v1) instead of access tokens
-  app.use(
-    `${partnerPath}/*`,
-    partnerAuth({
-      basePath: partnerPath,
-      lookup: (apiKeyHash) => partnerCredentialsService.findForGateway(apiKeyHash),
-    }),
-  );
-  // partner:end
+  // 8. Inbound channels: each guard verifies its callers instead of an access token
+  for (const { prefix, guard } of INBOUND_CHANNELS) {
+    app.use(`${v1Path}${prefix}/*`, guard(`${v1Path}${prefix}`));
+  }
 
   // The OpenAPI document (same rules as the guards below), built once on first use: served at
   // <base>/docs when enabled, and read for the endpoints each permission opens (D47) — always.
@@ -178,11 +174,7 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
     requiresAuthentication: (method, path) =>
       path.startsWith(`${v1Path}/`) &&
       !isPublicRoute(method, path.slice(v1Path.length).replace(/\{(\w+)\}/g, ':$1')),
-    // partner:start
-    requiresPartnerSignature: (_method, path) =>
-      path.startsWith(`${v1Path}/`) &&
-      isPartnerRoute(path.slice(v1Path.length).replace(/\{(\w+)\}/g, ':$1')),
-    // partner:end
+    inbound: { basePath: v1Path, channels: INBOUND_CHANNELS },
     webhooks: { pathPrefix: webhooksPath, vendors: WEBHOOK_VENDORS },
   };
   let apiDocument: Promise<OpenApiDocument> | undefined;
@@ -193,8 +185,8 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
     (endpoints ??= documentOf().then(permissionEndpointsOf));
 
   // 9. Default-deny: every versioned route needs an access token, except PUBLIC_ROUTES and the
-  //    routes an inbound guard above already verified
-  app.use(`${v1Path}/*`, authenticate({ basePath: v1Path }));
+  //    callers an inbound channel above already verified
+  app.use(`${v1Path}/*`, authenticate({ basePath: v1Path, channels: INBOUND_CHANNELS }));
   //    … and the user's permissions, resolved once per request by the routes that check one (D49)
   app.use(
     `${v1Path}/*`,

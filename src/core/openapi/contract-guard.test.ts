@@ -2,9 +2,16 @@ import { describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { runWithRequestContext } from '../context/request-context';
-import { APP_ERROR_CODES, ConflictError, NotFoundError, type AppErrorCode } from '../errors';
+import {
+  APP_ERROR_CODES,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  type AppErrorCode,
+} from '../errors';
 import { I18N_MESSAGES } from '../i18n/messages';
 import { asyncHandler, globalErrorHandler, requestContextMiddleware } from '../middlewares';
+import { documentsForbidden } from '../middlewares/require-permission';
 import { ApiResponse } from '../response';
 import { CONTRACT_CHECKS, errorViolation, successViolation } from './contract-guard';
 import { describeEndpoint } from './describe-endpoint';
@@ -58,6 +65,26 @@ describe('contract guard (NODE_ENV=test)', () => {
         throw new ConflictError();
       }),
     ).toBe(500);
+  });
+
+  it('lets a route guard send the error it documents itself, on its own route only', async () => {
+    const code = APP_ERROR_CODES.SELF_LOCKOUT_FORBIDDEN;
+    const refuse = (): Promise<never> =>
+      Promise.reject(new ForbiddenError(I18N_MESSAGES.FORBIDDEN, { code }));
+    const describe200 = (): ReturnType<typeof describeEndpoint> =>
+      describeEndpoint({
+        tags: ['Probe'],
+        summary: 'Guarded',
+        response: { status: 200, description: 'OK', message: UPDATED, data: z.null() },
+      });
+    const app = new Hono();
+    app.use('*', requestContextMiddleware());
+    app.get('/guarded', describe200(), documentsForbidden(refuse, code));
+    app.get('/bare', describe200(), refuse);
+    app.onError(globalErrorHandler);
+
+    expect((await app.request('/guarded')).status).toBe(403);
+    expect((await app.request('/bare')).status).toBe(500);
   });
 
   it('explains each violation', () => {

@@ -2,16 +2,24 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: butir 1 (kode error) dan 2 (konfigurasi) selesai; berikutnya butir 3 (partner) |
+| Status | IN PROGRESS — Langkah 2: butir 1–3 selesai (butir 3 menunggu review dan commit); berikutnya butir 4 (daftar tetap) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1 dan 2 Langkah 2 di-commit, belum di-push, belum ada PR.
-**Sudah diputuskan — jangan tanya lagi**: D97–D102 dan isi Langkah 2 (disetujui 2026-12-23).
-**Berikutnya**: butir 3 Langkah 2 (partner keluar dari file inti, termasuk grup konfigurasinya yang opsional). Belum dimulai.
+**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1 dan 2 Langkah 2 di-commit, belum di-push, belum ada PR. Butir 3 selesai di working tree, belum di-commit (55 path di `git status`, termasuk `docs/api/openapi.json` yang sudah diperbarui user; semua gate hijau).
+**Sudah diputuskan — jangan tanya lagi**: D97–D104 dan isi Langkah 2 (disetujui 2026-12-23).
+**Berikutnya**: minta izin commit butir 3 dalam satu commit, usulan pesan `refactor(core/partner): make the partner gateway a feature of its own`. Setelah itu butir 4, dimulai dengan usulan rancangan untuk disetujui.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
+
+**Konteks untuk sesi baru**:
+- Pola fitur opsional: folder sendiri di `src/core/<fitur>/`, barrel konfigurasi sendiri `src/config/<fitur>.ts`, dan satu entri di `INBOUND_CHANNELS` (`src/app.ts`) (D103, D104). Contoh milik proyek: channel `/scanners` di `test/helpers/sample-project.ts`.
+- `defineCachePrefix()` sudah ada sejak butir 3, jadi butir 4 tinggal `PUBLIC_ROUTES`, `APPEND_ONLY_TABLES`, dan `PERMANENT_UNIQUE_INDEXES` (yang terakhir masih memuat satu region partner).
+- Region `partner:start` tetap ada di `src/app.ts`, `src/config`, `src/database`, `src/permissions.ts`, `test/`, dan `scripts/`: `setup --no-partner` dan `feature:enable partner` membacanya (`scripts/lib/feature-prune.ts`). Test `feature:enable` meng-clone HEAD, jadi baru membuktikan perubahan setelah di-commit (atau di clone dari commit snapshot).
+- Bahan butir 4: `PUBLIC_ROUTES` dibaca `authenticate()` (opsi `isPublic` sudah ada), `docsSecurity` di `src/app.ts`, dan tiga test di `test/`. `APPEND_ONLY_TABLES` dan `PERMANENT_UNIQUE_INDEXES` hanya dibaca test (`schema-conventions.test.ts`, `columns.test.ts`), dan `scaffold --variant=record` menulis ke `append-only-tables.ts` (`scripts/lib/scaffold.ts:654`), jadi butir 4 dan 5 saling terkait. Usul awal, belum diputuskan: rute publik lewat daftar eksplisit di `src/app.ts`, dengan alasan yang sama seperti D103.
+- Cara menguji sebelum commit: clone sekali pakai, salin file `git ls-files -co --exclude-standard`, hapus yang ada di `git ls-files -d`, `cp -al node_modules`, lalu commit di clone itu. Di sana `verify:scaffold`, test `feature:enable`, dan `setup --no-partner` boleh berjalan paralel (satu clone masing-masing).
+- `verify:scaffold` menyunting working tree sementara: jangan dijalankan bersamaan dengan gate lain. Gate lain boleh paralel.
 
 ## Keputusan
 
@@ -23,6 +31,8 @@
 | D100 | `drizzle-orm`, `hono`, `postgres`, `zod` di paket | (a) `peerDependencies` · (b) `dependencies` | (a) | Dengan (b) dan versi yang berbeda, `drizzle-orm` terpasang dua kali dan tabel proyek gagal typecheck (6 error) |
 | D101 | Cara modul menambah kode error | (a) `defineErrorCodes()` di `<module>.errors.ts`, mendefinisikan = mendaftarkan, seperti `configLoader` · (b) daftar tunggal yang dikirim ke `createApp()`, seperti `PERMISSION_REGISTRY` | (a) | Kode error tidak perlu disinkronkan ke mana pun, jadi daftar kedua hanya bisa tertinggal. Route tidak bisa menyebut kode tanpa mengimpor file-nya. Harganya: registry global, sehingga test yang mendaftarkan kode berjalan di proses sendiri |
 | D102 | Satu laporan untuk grup platform dan proyek (D88) | (a) dua barrel: `src/config/platform` untuk `src/core` dan `src/database`, `src/config` milik proyek yang memuat keduanya lalu memeriksa sekali · (b) grup dibangun saat pertama dipakai, diperiksa sekaligus saat server mulai | (a) | Pola D88 tetap dan tidak ada objek konfigurasi yang bekerja diam-diam. (b) juga menyelesaikan "migrasi hanya dengan `DATABASE_URL`" (`decisions.md` §3), tetapi mengubah semua kode yang membaca konfigurasi saat import; tetap bisa dikerjakan belakangan. Harga (a): `src/config` harus diimpor sebelum `src/core`, dijaga test |
+| D103 | Cara fitur opsional tersambung | (a) daftar eksplisit `INBOUND_CHANNELS` di `src/app.ts`, seperti `WEBHOOK_VENDORS`; rate limit, guard, `authenticate()`, dan dokumen API membaca daftar yang sama; kode error dan prefix cache tetap mendaftar sendiri · (b) semuanya mendaftar sendiri saat diimpor | (a) | Siapa yang boleh masuk harus terlihat di satu tempat; dengan (b) sebuah import bisa mengubahnya diam-diam. Konfigurasi fitur punya barrel sendiri (`src/config/partner.ts`), jadi hanya diperiksa bila fiturnya diimpor |
+| D104 | Letak fitur opsional | (a) `src/core/<fitur>/`, seperti `src/core/http` · (b) `src/features/<fitur>/` | (a) | Aturan lapisan yang ada tetap berlaku dan foldernya nanti menjadi subpath `./partner`. (b) menambah satu lapisan beserta aturannya untuk satu fitur. Bagian lain `src/core` tidak boleh mengimpornya (rule `core-without-partner`) |
 
 ## Hasil percobaan
 
@@ -101,14 +111,14 @@ Pertanyaan yang harus terjawab:
 
 1. ✅ **Kode error dan katalog**: proyek mendaftarkan kode, status, dan artinya sendiri; dokumen API, contract guard, dan tipe ikut mengenalnya. Status mengikuti jenis errornya, jadi tidak bisa berbeda dari class yang melemparnya (D101).
 2. ✅ **Konfigurasi** (D102): kesalahan grup platform dan grup proyek masuk satu laporan (D88); grup partner hanya diperiksa bila fiturnya dipakai — bagian partner dikerjakan bersama butir 3, karena file inti masih mengimpornya.
-3. **Partner keluar dari file inti**: 29 region `partner:start` di 10 file `src/core` menjadi satu fitur yang mendaftarkan diri (kode error, pesan, prefix cache, rute, dokumen API, konteks request).
+3. ✅ **Partner keluar dari file inti** (D103, D104): 29 region `partner:start` di 10 file `src/core` menjadi satu fitur yang mendaftarkan diri (kode error, pesan, prefix cache, rute, dokumen API, konteks request).
 4. **Daftar tetap menjadi masukan**: `PUBLIC_ROUTES`, `APPEND_ONLY_TABLES`, `PERMANENT_UNIQUE_INDEXES`, prefix cache.
 5. **Pemeriksa konvensi tabel** (`schema-conventions.test.ts`) menjadi fungsi yang bisa dijalankan proyek atas tabelnya sendiri.
 
 **Selesai bila**:
 - [ ] Sebuah test mendaftarkan kode error, grup konfigurasi, rute publik, dan tabel milik "proyek" tanpa menyunting `src/core`
-- [ ] `git grep "partner:start" -- src/core` kosong; proyek `setup --no-partner` tetap tanpa jejak partner
-- [ ] Dua grup konfigurasi yang salah, satu platform dan satu proyek, muncul dalam satu laporan
+- [x] `git grep "partner:start" -- src/core` kosong; proyek `setup --no-partner` tetap tanpa jejak partner
+- [x] Dua grup konfigurasi yang salah, satu platform dan satu proyek, muncul dalam satu laporan
 - [ ] Kontrak API tidak berubah; `validate:full`, `build`, `test:int`, `verify:scaffold` hijau; acceptance kombinasi 1–4 pada commit terakhir
 - [ ] Checkpoint 🔍 dan nilai ulang D97 dilaporkan, lalu STOP
 
@@ -139,4 +149,5 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | — | Plan disusun; D97 dan D98 disetujui, keduanya (a) |
 | 2026-12-23 | 1 | Percobaan selesai, hasil di atas. Penyimpangan: tidak ada. D99 dan D100 diusulkan, isi Langkah 2 dirinci |
 | 2026-12-23 | 2 | D99, D100, dan isi Langkah 2 disetujui. Butir 1: `defineErrorCodes()` + `errorRegistry` (D101), dibaca contract guard, dokumen OpenAPI, dan `docs/api/`; role file modul baru `errors`. 1.603 test, `test:int` 72, `verify:scaffold`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Chaos test: empat kerusakan di registry, dokumen, dan guard tertangkap. Dicoba di salinan pada modul `orders`: semua perubahan kontrak berlabel `safe` (T1). Belum: acceptance (butuh commit, dijalankan di akhir Langkah 2) |
-| 2026-12-23 | 2 | Butir 1 di-commit (`bd56358`). Butir 2: `src/config/platform` dan barrel proyek (D102), rule `platform-config-only`. 1.607 test, `test:int` 72, `verify:scaffold`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Chaos test: empat kerusakan tertangkap (urutan muat, barrel platform tanpa pemeriksaan, proyek di atas barrel yang salah, `core` mengimpor barrel proyek). Proyek `setup --no-partner` di salinan: typecheck, depcruise, knip, format, dan test terkait hijau. Penyimpangan: grup partner opsional pindah ke butir 3 |
+| 2026-12-23 | 2 | Butir 1 (`bd56358`) dan butir 2 (`6dcb505`) di-commit. Butir 2: `src/config/platform` dan barrel proyek (D102), rule `platform-config-only`. 1.607 test, `test:int` 72, `verify:scaffold`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Chaos test: empat kerusakan tertangkap (urutan muat, barrel platform tanpa pemeriksaan, proyek di atas barrel yang salah, `core` mengimpor barrel proyek). Proyek `setup --no-partner` di salinan: typecheck, depcruise, knip, format, dan test terkait hijau. Penyimpangan: grup partner opsional pindah ke butir 3 |
+| 2026-12-23 | 2 | D103 dan D104 disetujui, keduanya (a). Butir 3: `src/core/partner`, `InboundChannel` + `INBOUND_CHANNELS`, `defineCachePrefix()`, `src/config/partner.ts`, rule `core-without-partner`; pengecualian di `platform-config-only` dihapus. Contract guard: kode partner tidak lagi diizinkan di semua route; `documentsForbidden()` mengizinkan kodenya di route-nya sendiri. 1.614 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau. `openapi:update` dijalankan user: hanya urutan enam kode partner di `openapi.json` yang berubah, tidak ada perubahan kontrak. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` (tanpa jejak partner di `src/` dan `test/`, semua gate dan 1.108 test) hijau. Chaos test: sembilan kerusakan tertangkap. Penyimpangan: kode error dan prefix cache mendaftar sendiri, sedangkan rute, autentikasi, dan dokumen API lewat daftar eksplisit (D103) |

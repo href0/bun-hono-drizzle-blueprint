@@ -3,27 +3,16 @@ import { appConfig, type Locale } from '../../config/platform';
 import type { LocalizedMessage } from '../i18n/translate';
 import type { EffectivePermissions, PermissionEndpoints, PermissionLookup } from '../security/rbac';
 
-/** Who performs the current operation; persisted in audit columns and logs. */
-export type Actor =
-  | `user:${string}`
-  // partner:start
-  | `partner:${string}`
-  // partner:end
-  | `webhook:${string}`
-  | 'system'
-  | 'anonymous';
+/**
+ * Who performs the current operation; persisted in audit columns and logs: `user:<id>`,
+ * `webhook:<vendor>`, or `<channel>:<caller>` of an inbound channel (D103).
+ */
+export type Actor = `${string}:${string}` | 'system' | 'anonymous';
 
 /** The caller proven by a verified access token. */
 export interface AuthenticatedUser {
   readonly id: string;
 }
-
-// partner:start
-/** The partner proven by a valid signed request (`partnerAuth()`). */
-export interface AuthenticatedPartner {
-  readonly code: string;
-}
-// partner:end
 
 /** The vendor whose webhook signature was verified (`webhookAuth()`). */
 export interface AuthenticatedWebhook {
@@ -56,10 +45,6 @@ export interface RequestContext {
   permissionsOf?: PermissionLookup;
   /** The endpoints each permission opens (D47), built once per app (`permissionContext()`). */
   permissionEndpoints?: () => Promise<PermissionEndpoints>;
-  // partner:start
-  /** Set by `partnerAuth()` on partner routes. */
-  partner?: AuthenticatedPartner;
-  // partner:end
   /** Set by `webhookAuth()` on vendor webhook routes. */
   webhook?: AuthenticatedWebhook;
   /** Set by `describeEndpoint()` under `NODE_ENV=test` (contract guard). */
@@ -82,11 +67,6 @@ export const getLocale = (): Locale => storage.getStore()?.locale ?? appConfig.D
 
 /** The authenticated caller of the current request, if any. */
 export const getAuthenticatedUser = (): AuthenticatedUser | undefined => storage.getStore()?.user;
-
-// partner:start
-export const getAuthenticatedPartner = (): AuthenticatedPartner | undefined =>
-  storage.getStore()?.partner;
-// partner:end
 
 export const getAuthenticatedWebhook = (): AuthenticatedWebhook | undefined =>
   storage.getStore()?.webhook;
@@ -118,18 +98,6 @@ export const setAuthenticatedUser = (user: AuthenticatedUser): void => {
   const context = storage.getStore();
   if (context) context.user = user;
 };
-
-// partner:start
-/**
- * Records the partner proven by a signed request: the actor becomes `partner:<code>` (audit
- * columns, logs). Throws outside a request, like `setActor`.
- */
-export const setAuthenticatedPartner = (partner: AuthenticatedPartner): void => {
-  setActor(`partner:${partner.code}`);
-  const context = storage.getStore();
-  if (context) context.partner = partner;
-};
-// partner:end
 
 /**
  * Records the vendor proven by a verified webhook signature: the actor becomes `webhook:<vendor>`

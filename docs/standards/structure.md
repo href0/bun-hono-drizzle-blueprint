@@ -36,12 +36,13 @@ src/
 │   ├── load-config.ts           # configLoader: collects the errors of every group, one report (D88)
 │   ├── platform-groups.ts       # The groups of the platform, unchecked; platform.ts = the same, checked: what src/core and src/database import (D102)
 │   ├── index.ts                 # The project's barrel: the platform's groups + its own (vendors, features), one check
+│   ├── partner.ts               # The partner group, checked: what src/core/partner imports (D103) <!-- partner -->
 │   ├── parse-env.ts             # Validation per group; errors name the variable, never the value; RENAMED_ENV_VARS
 │   ├── <group>.config.ts        # app, auth, database, redis, http, one per optional feature or vendor (`<vendor>.config.ts`)
 │   └── index.ts                 # Barrel; after every group, refuses to start on any collected error
 │
 ├── core/                        # Cross-cutting, domain-agnostic building blocks
-│   ├── cache/                   # Redis client (SafeRedis), CacheService, CACHE_KEYS / CACHE_TTL
+│   ├── cache/                   # Redis client (SafeRedis), CacheService, CACHE_KEYS / CACHE_TTL, defineCachePrefix() (keys kept outside core, D103)
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
 │   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, list-query.dto.ts (sort, q, filters of a list — http-contract.md §8)
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
@@ -51,9 +52,9 @@ src/
 │   ├── logger/                  # Pino logger with redaction; error-serializer.ts: errors without query values, safeErrorMessage()
 │   ├── middlewares/             # requestContext, clientIp, cors, bodySizeLimit, rateLimit, csrfProtection, authenticate, webhookAuth, permissionContext / requirePermission / requireSelfOrPermission / allowAnyUser, validate, globalErrorHandler, …
 │   ├── openapi/                 # describeEndpoint, envelope schemas, OpenAPI document + Scalar UI (<base>/docs), contract guard (NODE_ENV=test)
+│   ├── partner/                 # The partner gateway, a feature of its own (D104): partnerChannel() for INBOUND_CHANNELS, partnerAuth(), currentPartner() / requirePartner(), API keys and secret cipher, its error codes, messages and cache keys <!-- partner -->
 │   ├── response/                # ApiResponse (success envelope), error envelope builder
-│   └── security/                # JWT HS256 access tokens (no role claim), PUBLIC_ROUTES (default-deny allowlist), rbac.ts (PermissionDefinition, crudPermissions, registry checks, SYSTEM_ROLES)
-│       └── partner-credentials.ts # partnerAuth() keys: API key hash, secret cipher (the partner gateway) <!-- partner -->
+│   └── security/                # JWT HS256 access tokens (no role claim), PUBLIC_ROUTES (default-deny allowlist), inbound-channel.ts (InboundChannel: routes another guard authenticates, D103), rbac.ts (PermissionDefinition, crudPermissions, registry checks, SYSTEM_ROLES)
 │
 ├── database/                    # Drizzle infrastructure & data layer
 │   ├── connection.ts            # PostgreSQL pool (postgres driver), session timezone UTC
@@ -106,7 +107,7 @@ src/
 │       └── *.test.ts            # Co-located unit tests
 │
 ├── utils/                       # Pure functions (datetime, crypto, secret cipher, case converter, ip/route match, record diff, …)
-├── app.ts                       # createApp(): middleware pipeline, versioned router, WEBHOOK_VENDORS; `// scaffold:*` markers = where `bun run scaffold` registers
+├── app.ts                       # createApp(): middleware pipeline, versioned router, WEBHOOK_VENDORS, INBOUND_CHANNELS; `// scaffold:*` markers = where `bun run scaffold` registers
 ├── permissions.ts               # PERMISSION_REGISTRY: `<CONST>.all` of every `<module>.permissions.ts` (D47–D49), synced into the database; `// scaffold:permission*` markers = where `bun run scaffold` registers
 └── index.ts                     # Bun.serve, startup checks, graceful shutdown
 ```
@@ -121,7 +122,7 @@ test/
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
-├── extension-points.test.ts     # A project adds its own error codes and configuration without editing src/core (D101, D102)
+├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel and cache prefix without editing src/core (D101–D103)
 ├── hermetic-env.test.ts         # Guards the hermetic preload
 ├── partner-guide.test.ts        # docs/partner-integration-guide.md matches the code (vectors, headers, error codes) <!-- partner -->
 ├── structure.test.ts            # File names, module / integration patterns, dependent subfolders named after their parent, unique module names, module ≠ vendor, channel routers, *.int.ts placement
