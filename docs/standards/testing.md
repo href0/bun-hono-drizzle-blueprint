@@ -95,6 +95,7 @@ describe('UsersService (Unit)', () => {
 - `test/vendor-webhooks.e2e.test.ts` — signed Demo Pay webhooks through `createApp()` (service spied): accepted as `webhook:demo-pay`; forged, tampered, stale or unsigned → 401.
 - `test/structure.test.ts` — every file name (kebab-case per dot segment), module files `<module>[-<qualifier>][.<channel>].<role>[.test].ts`, integration files `<vendor>.<role>.ts`, no module named like a vendor, each channel's routers only under its prefix and nothing else there (`*.webhook.routes.ts` only under `/webhooks`). Also run by `verify:scaffold` on the generated modules.
 - `test/partner-guide.test.ts` — `docs/partner-integration-guide.md` publishes the same signing vectors (`test/helpers/partner-signing-vectors.ts`, shared with the unit tests), the four headers and every `ERR_PARTNER_*` code. <!-- partner -->
+- `scripts/lib/feature-enable.test.ts` — in the boilerplate it also runs `feature:enable` on a clone of `HEAD` after a real setup, with the installed `node_modules`: after changing a package it stays red, and `verify:scaffold` with it, until the change is committed.
 - `test/hermetic-env.test.ts` — the preload points the database and Redis at a closed port, whatever the local env file says.
 - `test/outbound.e2e.test.ts` (example, removed by `bun run setup` unless --keep-examples) — the outbound contract end to end: a vendor 401 becomes 502 without the vendor's body, and the inbound `X-Request-ID` reaches the vendor. Adapter tests run against a local fake vendor (`Bun.serve`); see [integrations.md](integrations.md).
 
