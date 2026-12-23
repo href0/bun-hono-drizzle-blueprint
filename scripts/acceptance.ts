@@ -4,7 +4,7 @@
  * becomes a new project in a work folder next to this repository and goes through stages A–D (see
  * scripts/lib/acceptance.ts). The runner answers the wizard itself: nobody types anything.
  *
- *   bun run acceptance                    in a terminal: tick the combinations, see the plan, confirm
+ *   bun run acceptance                    in a terminal: choose environment and combinations, confirm
  *   bun run acceptance --combo 1,2        no questions (agents, automation)
  *   bun run acceptance --combo 1 --plan   only the steps and the estimate
  *   bun run acceptance --clean            remove work folders and databases of earlier runs
@@ -34,9 +34,11 @@ import {
   ACCEPTANCE_USAGE,
   activeOption,
   askCombos,
+  askEnvironment,
   check,
   keysOf,
   KEYS,
+  needsEnvironment,
   parseAcceptanceArgs,
   plainText,
   planText,
@@ -50,12 +52,18 @@ import {
   type HttpOptions,
   type HttpResult,
   type RunOptions,
+  type ServiceEnvironment,
   type StageReadiness,
   type Turn,
   interruptRun,
   WIZARD_ENV,
 } from './lib/acceptance';
-import { ProgressReporter, summaryTable, type ComboResult } from './lib/acceptance-progress';
+import {
+  passedText,
+  ProgressReporter,
+  summaryTable,
+  type ComboResult,
+} from './lib/acceptance-progress';
 import { exitOnHelp } from './lib/cli-args';
 import { isSkipped } from './lib/feature-enable';
 import { terminalPrompter } from './lib/prompter';
@@ -651,10 +659,6 @@ const chooseCombos = async (
     say(`\n${planText(args.combos, ACCEPTANCE_STEPS, args.ref)}\n`);
     return args.combos;
   }
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    throw new Error('Without a terminal choose the combinations with --combo (1, 2, 3, 4 or a).');
-  }
-  terminalPrompter.intro('bun run acceptance');
   const probe = terminalPrompter.spinner();
   probe.start('Checking PostgreSQL, Redis and Docker');
   const readiness = await readinessOf(args, services);
@@ -662,6 +666,20 @@ const chooseCombos = async (
   const combos = await askCombos(terminalPrompter, ACCEPTANCE_STEPS, readiness);
   terminalPrompter.note(planText(combos, ACCEPTANCE_STEPS, args.ref), 'Plan');
   return combos;
+};
+
+/** Runs this command again through `bun run env <environment>`, which loads and checks its file. */
+const rerunWith = async (environment: ServiceEnvironment): Promise<void> => {
+  const argv = process.argv.slice(2);
+  terminalPrompter.outro(['bun run env', environment, 'acceptance', ...argv].join(' '));
+  // Ctrl+C is the new run's to handle (it releases its database); this process only waits for it.
+  process.removeAllListeners('SIGINT');
+  process.on('SIGINT', () => undefined);
+  const child = Bun.spawn(['bun', 'scripts/with-env.ts', environment, 'acceptance', ...argv], {
+    cwd: ROOT,
+    stdio: ['inherit', 'inherit', 'inherit'],
+  });
+  process.exitCode = await child.exited;
 };
 
 const main = async (): Promise<void> => {
@@ -680,6 +698,21 @@ const main = async (): Promise<void> => {
   }
 
   const asking = args.combos === undefined;
+  if (asking) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      throw new Error('Without a terminal choose the combinations with --combo (1, 2, 3, 4 or a).');
+    }
+    terminalPrompter.intro('bun run acceptance');
+    if (needsEnvironment(args, process.env)) {
+      const environment = await askEnvironment(terminalPrompter, (path) =>
+        existsSync(join(ROOT, path)),
+      );
+      if (environment !== undefined) {
+        await rerunWith(environment);
+        return;
+      }
+    }
+  }
   const combos = await chooseCombos(args, services);
   if (args.plan) {
     if (asking) terminalPrompter.outro('--plan: nothing was run');
@@ -744,8 +777,8 @@ const main = async (): Promise<void> => {
   };
   if (failed.length === 0 && !args.keep) {
     rmSync(workdir, { recursive: true, force: true, maxRetries: 5 });
-    say('\nAll passed. Work folder removed.');
-    end('Acceptance passed');
+    say(`\n${passedText(results)}. Work folder removed.`);
+    end(passedText(results));
     return;
   }
   for (const result of failed) {
@@ -755,7 +788,7 @@ const main = async (): Promise<void> => {
   }
   say(`\nWork folder kept: ${workdir} (bun run acceptance --clean removes it)`);
   if (failed.length > 0) process.exitCode = 1;
-  end(failed.length > 0 ? 'Acceptance failed: see the combinations above' : 'Acceptance passed');
+  end(failed.length > 0 ? 'Acceptance failed: see the combinations above' : passedText(results));
 };
 
 process.once('SIGINT', () => {

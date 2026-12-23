@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   finishedLine,
   formatDuration,
+  passedText,
   ProgressReporter,
   summaryTable,
   type Clock,
@@ -93,6 +94,28 @@ describe('ProgressReporter', () => {
     );
     expect(reporter.end('ok')).toBe(0);
     expect(out).toEqual([]);
+  });
+});
+
+describe('passedText', () => {
+  const ok = { status: 'ok', ms: 1 } as const;
+
+  it('claims everything only when every stage ran', () => {
+    expect(passedText([{ label: '1', stages: { A: ok, C: ok } }])).toBe('All passed');
+  });
+
+  it('names a stage that was not tested, once, with its reason', () => {
+    const stages = {
+      A: ok,
+      C: { status: 'skipped', ms: 0, reason: '--no-db' },
+      D: { status: 'skipped', ms: 0, reason: 'Docker is not running' },
+    } as const;
+    expect(
+      passedText([
+        { label: '1', stages },
+        { label: '2', stages },
+      ]),
+    ).toBe('Passed, but not tested: stage C (--no-db), stage D (Docker is not running)');
   });
 });
 

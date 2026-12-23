@@ -137,6 +137,8 @@ export class ProgressReporter {
 export interface StageResult {
   status: 'ok' | 'failed' | 'skipped';
   ms: number;
+  /** Why the whole stage was skipped. */
+  reason?: string;
 }
 
 export interface ComboResult {
@@ -146,6 +148,22 @@ export interface ComboResult {
   failedStep?: string;
   logFile?: string;
 }
+
+/**
+ * The verdict of a run without a failure. A stage no combination ran is named with its reason: a
+ * plain "All passed" would claim what was never tested.
+ */
+export const passedText = (results: readonly ComboResult[]): string => {
+  const untested = new Map<string, string>();
+  for (const { stages } of results) {
+    for (const [name, stage] of Object.entries(stages)) {
+      if (stage?.status === 'skipped') untested.set(name, stage.reason ?? 'skipped');
+    }
+  }
+  if (untested.size === 0) return 'All passed';
+  const list = [...untested].map(([name, reason]) => `stage ${name} (${reason})`).join(', ');
+  return `Passed, but not tested: ${list}`;
+};
 
 /** The table at the end: one row per combination, one column per stage. */
 export const summaryTable = (

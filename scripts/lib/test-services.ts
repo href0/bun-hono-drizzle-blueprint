@@ -66,7 +66,11 @@ export const resolveServices = (fail: (message: string) => never): ServiceTarget
 
   const adminSource = env('TEST_DATABASE_URL') ?? env('DATABASE_URL');
   const fromDevelopment = env('TEST_DATABASE_URL') === undefined;
-  if (adminSource === undefined) fail('set TEST_DATABASE_URL (see scripts/lib/test-services.ts)');
+  if (adminSource === undefined) {
+    fail(
+      'no PostgreSQL configured: run it with bun run env dev <command>, or set TEST_DATABASE_URL',
+    );
+  }
   // The development settings are a fallback only on a developer machine: a server whose
   // PostgreSQL also runs on localhost (a VPS) but whose NODE_ENV is missing must not qualify.
   const developerMachine = nodeEnv === 'development' || nodeEnv === 'test';

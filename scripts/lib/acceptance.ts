@@ -16,6 +16,7 @@ import { partnerSignatureHeaders } from '../../src/utils/partner-signature.util'
 // partner:end
 import type { ComboResult, ProgressReporter, StageResult, StepLabel } from './acceptance-progress';
 import type { Prompter } from './prompter';
+import { envFileOf, type Environment } from './with-env';
 
 export type Stage = 'A' | 'B' | 'C' | 'D';
 
@@ -985,10 +986,11 @@ export interface AcceptanceArgs {
 }
 
 export const ACCEPTANCE_USAGE = `Usage:
-  bun run acceptance                         in a terminal: tick the combinations, see the plan, confirm
+  bun run acceptance                         in a terminal: choose the environment and the combinations, confirm
   bun run acceptance --combo 1,2             no questions (1, 2, or a = all)
   bun run acceptance --combo 1 --plan        only show the steps and the estimate
   bun run acceptance --clean                 remove work folders and databases of earlier runs
+  Stage C needs PostgreSQL and Redis: bun run env dev acceptance … (the menu asks for it otherwise)
 
 Options:
   --ref <commit|tag>   what is tested (default HEAD: the last commit, not the working tree)
@@ -1085,6 +1087,43 @@ export const askCombos = async (
   return parseCombos(ids.join(','));
 };
 
+/** What the menu offers for stage C: development settings only, never stg / demo / prod. */
+const SERVICE_ENVIRONMENTS = ['dev', 'test'] as const satisfies readonly Environment[];
+export type ServiceEnvironment = (typeof SERVICE_ENVIRONMENTS)[number];
+
+/**
+ * Whether the menu asks for an environment: a run without `--combo` that wants stage C but has no
+ * PostgreSQL configured (`bun run acceptance` instead of `bun run env dev acceptance`).
+ */
+export const needsEnvironment = (
+  args: AcceptanceArgs,
+  env: Readonly<Record<string, string | undefined>>,
+): boolean =>
+  args.combos === undefined &&
+  args.db &&
+  [env.TEST_DATABASE_URL, env.DATABASE_URL].every((url) => (url ?? '').trim() === '');
+
+/**
+ * Asks which environment provides PostgreSQL and Redis: asked, never assumed, as every local
+ * command names its environment (D62). Offers only those whose file exists; `undefined` = none
+ * (chosen, or no file to offer): the run goes on without stage C.
+ */
+export const askEnvironment = async (
+  prompter: Prompter,
+  fileExists: (path: string) => boolean,
+): Promise<ServiceEnvironment | undefined> => {
+  const available = SERVICE_ENVIRONMENTS.filter((name) => fileExists(envFileOf(name)));
+  if (available.length === 0) return undefined;
+  const chosen = await prompter.select<ServiceEnvironment | 'none'>(
+    'Which environment provides PostgreSQL and Redis (stage C)?',
+    [
+      ...available.map((name) => ({ value: name, label: name, hint: envFileOf(name) })),
+      { value: 'none', label: 'none', hint: 'skip stage C: no database, server or HTTP' },
+    ],
+  );
+  return chosen === 'none' ? undefined : chosen;
+};
+
 /** The steps of each chosen combination and the total estimate (`--plan`, and before a run). */
 export const planText = (
   combos: readonly Combo[],
@@ -1148,9 +1187,14 @@ export const runCombo = async (
     stage: step.stage,
     title: step.title,
   });
-  const add = (step: AcceptanceStep, status: StageStatus, ms: number): void => {
+  const add = (step: AcceptanceStep, status: StageStatus, ms: number, reason?: string): void => {
     const stage = result.stages[step.stage];
-    result.stages[step.stage] = { status: merge(stage?.status, status), ms: (stage?.ms ?? 0) + ms };
+    const merged = merge(stage?.status, status);
+    result.stages[step.stage] = {
+      status: merged,
+      ms: (stage?.ms ?? 0) + ms,
+      ...(merged === 'skipped' ? { reason: stage?.reason ?? reason } : {}),
+    };
   };
   reporter.line(`\nCombination ${result.label}`);
   try {
@@ -1162,7 +1206,7 @@ export const runCombo = async (
       const reason = await step.skipWhen?.(ctx);
       if (reason !== undefined) {
         reporter.skipped(label(index, step), reason);
-        add(step, 'skipped', 0);
+        add(step, 'skipped', 0, reason);
         continue;
       }
       const file = log.open(index, step);

@@ -5,9 +5,11 @@ import {
   activeOption,
   ADMIN_EMAIL,
   askCombos,
+  askEnvironment,
   COMBOS,
   keysOf,
   KEYS,
+  needsEnvironment,
   parseAcceptanceArgs,
   parseCombos,
   plainText,
@@ -29,6 +31,7 @@ import type { ComboResult, StepLabel } from './acceptance-progress';
 import { projectChangelog } from './project-changelog';
 import { ENTER, scriptedPrompter } from './scripted-prompter';
 import { SETUP_USAGE } from './setup-wizard';
+import { ENVIRONMENTS, envFileOf } from './with-env';
 
 const [NEW_PROJECT, KEEP_EXAMPLES, NO_PARTNER, ENABLE_PARTNER] = COMBOS as [
   Combo,
@@ -125,6 +128,41 @@ describe('menu and plan', () => {
     expect(plan).toContain(`  [ 1/${String(total)}] A  Clone the commit under test`);
     expect(plan).toContain('Combination 2 — setup --keep-examples');
     expect(plan).toMatch(/Estimated total: ~\d+m$/);
+  });
+});
+
+describe('the environment of stage C', () => {
+  it('is asked in the menu when no PostgreSQL is configured', () => {
+    expect(needsEnvironment(parseAcceptanceArgs([]), {})).toBe(true);
+    expect(needsEnvironment(parseAcceptanceArgs(['--keep']), { DATABASE_URL: ' ' })).toBe(true);
+  });
+
+  it('is not asked when it is known, not wanted, or nobody is there to answer (--combo)', () => {
+    const url = 'postgresql://localhost:5432/app';
+    expect(needsEnvironment(parseAcceptanceArgs([]), { DATABASE_URL: url })).toBe(false);
+    expect(needsEnvironment(parseAcceptanceArgs([]), { TEST_DATABASE_URL: url })).toBe(false);
+    expect(needsEnvironment(parseAcceptanceArgs(['--no-db']), {})).toBe(false);
+    expect(needsEnvironment(parseAcceptanceArgs(['--combo', 'a']), {})).toBe(false);
+  });
+
+  it('offers dev first, then test and none — never stg, demo or prod', async () => {
+    const session = scriptedPrompter('dev');
+    expect(await askEnvironment(session.prompter, () => true)).toBe('dev');
+    expect(session.offered).toEqual([['dev', 'test', 'none']]);
+    expect(ENVIRONMENTS).toContain('prod');
+  });
+
+  it('offers only an environment whose file exists; none goes on without stage C', async () => {
+    const session = scriptedPrompter('none');
+    const onlyTest = (path: string): boolean => path === envFileOf('test');
+    expect(await askEnvironment(session.prompter, onlyTest)).toBeUndefined();
+    expect(session.offered).toEqual([['test', 'none']]);
+  });
+
+  it('asks nothing when there is no file to offer', async () => {
+    const session = scriptedPrompter();
+    expect(await askEnvironment(session.prompter, () => false)).toBeUndefined();
+    expect(session.asked).toEqual([]);
   });
 });
 
@@ -638,8 +676,14 @@ describe('the steps against a well-behaved machine', () => {
     });
     const { result, lines } = await runAll(machine);
     expect(result.failedStep).toBeUndefined();
-    expect(result.stages.C).toEqual({ status: 'skipped', ms: 0 });
-    expect(result.stages.D).toEqual({ status: 'skipped', ms: 0 });
+    expect(result.stages.C).toEqual({ status: 'skipped', ms: 0, reason: '--no-db' });
+    expect(result.stages.D).toEqual({
+      status: 'skipped',
+      ms: 0,
+      reason: 'Docker is not running',
+    });
+    // A step that belongs to another combination leaves no reason on a stage that ran.
+    expect(result.stages.A).toEqual({ status: 'ok', ms: expect.any(Number) as number });
     expect(lines).toContain('skipped Database: create, db:migrate, seed:admin: --no-db');
     expect(lines).toContain('skipped Docker: the tools image: Docker is not running');
     expect(machine.released()).toBe(1);
