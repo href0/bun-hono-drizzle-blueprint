@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 
 /** Same rules as the payload format of `secret-cipher.util.ts` (`v1.<keyId>.…`). */
@@ -73,4 +73,4 @@ export const buildPartnerConfig = (source: EnvSource): PartnerConfig =>
     isTestEnvironment(source) ? { ...TEST_DEFAULTS, ...source } : source,
   );
 
-export const partnerConfig = buildPartnerConfig(envSource);
+export const partnerConfig = configLoader.load(buildPartnerConfig);

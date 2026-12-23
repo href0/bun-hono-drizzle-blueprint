@@ -32,10 +32,11 @@ Read this file when: placing a new file, adding an import between layers, or add
 ```
 src/
 ├── config/                      # Zero-trust configuration, one Zod group per file (fail-fast on startup)
-│   ├── env-source.ts            # The only reader of process.env (+ TZ=UTC, missing env file guard)
+│   ├── env-source.ts            # The only reader of process.env (+ TZ=UTC, refuses auto-loaded env files)
+│   ├── load-config.ts           # configLoader: collects the errors of every group, one report (D88)
 │   ├── parse-env.ts             # Validation per group; errors name the variable, never the value; RENAMED_ENV_VARS
 │   ├── <group>.config.ts        # app, auth, database, redis, http, one per optional feature or vendor (`<vendor>.config.ts`)
-│   └── index.ts                 # Barrel
+│   └── index.ts                 # Barrel; after every group, refuses to start on any collected error
 │
 ├── core/                        # Cross-cutting, domain-agnostic building blocks
 │   ├── cache/                   # Redis client (SafeRedis), CacheService, CACHE_KEYS / CACHE_TTL
@@ -200,7 +201,7 @@ config ──► libraries only (root of the graph)
 | `src/integrations/<vendor>/` | `core/http`, `config`, `utils` | `modules`, `database`, another vendor | `strict-integrations-isolation`, `no-cross-integration-deps`, `integrations-no-presentation` |
 | `src/modules/<module>/` (incl. its dependent subfolders `<module>/<child>/`) | `core`, `database` (abstractions), `integrations`, `config`, `utils`; parent ↔ its dependents (same module folder) | `database/connection.ts`, another module | `no-module-direct-db-connection`, `no-cross-module-deps` |
 
-A module never imports another module: a cross-module need is injected through a constructor or function parameter (e.g. a guard receives the lookup it needs as an option in `src/app.ts`). Also enforced everywhere: `no-circular`, `no-orphans`, `no-test-in-src`, `not-to-unresolvable`, `not-to-unlisted-dep`; single-purpose rules (`http-client-only-in-integrations`, `redis-client-only-in-cache`, `record-changes-only-in-database`, `transaction-host-only-in-repositories`, `webhook-verifier-only-in-app`) are described in the topic that owns them.
+A module never imports another module: a cross-module need is injected through a constructor or function parameter (e.g. a guard receives the lookup it needs as an option in `src/app.ts`). Also enforced everywhere: `no-circular`, `no-orphans`, `no-test-in-src`, `not-to-unresolvable`, `not-to-unlisted-dep`; single-purpose rules (`config-through-barrel`, `http-client-only-in-integrations`, `redis-client-only-in-cache`, `record-changes-only-in-database`, `transaction-host-only-in-repositories`, `webhook-verifier-only-in-app`) are described in the topic that owns them.
 
 ## 3. Flow inside a module
 

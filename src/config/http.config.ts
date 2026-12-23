@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appConfig, type AppConfig } from './app.config';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { parseEnv, type EnvSource } from './parse-env';
 
 /** `scheme://host[:port]` exactly — what browsers send in the `Origin` header. */
@@ -54,4 +54,4 @@ const productionSchema = httpSchema.refine((config) => !config.CORS_ORIGINS.incl
 export const buildHttpConfig = (source: EnvSource, app: Pick<AppConfig, 'NODE_ENV'>): HttpConfig =>
   parseEnv('http', app.NODE_ENV === 'production' ? productionSchema : httpSchema, source);
 
-export const httpConfig = buildHttpConfig(envSource, appConfig);
+export const httpConfig = configLoader.load((source) => buildHttpConfig(source, appConfig));

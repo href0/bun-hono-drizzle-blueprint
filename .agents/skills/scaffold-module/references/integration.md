@@ -29,7 +29,7 @@ One config group per vendor. Credentials are required outside tests (fail fast a
 
 ```typescript
 import { z } from 'zod';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 
 const <camelSingular>Schema = z.object({
@@ -55,7 +55,7 @@ export const build<PascalSingular>Config = (source: EnvSource): <PascalSingular>
     isTestEnvironment(source) ? { ...TEST_DEFAULTS, ...source } : source,
   );
 
-export const <camelSingular>Config = build<PascalSingular>Config(envSource);
+export const <camelSingular>Config = configLoader.load(build<PascalSingular>Config);
 ```
 
 ### Step 3: Export the config (`src/config/index.ts`)
@@ -176,7 +176,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { ExternalServiceError } from '../../core/errors';
 import { HttpClientService } from '../../core/http';
 import { INTEGRATION_REGISTRY } from '../registry';
-import { build<PascalSingular>Config } from '../../config/<name>.config';
+import { build<PascalSingular>Config } from '../../config';
 import { <camelSingular>Service, <PascalSingular>Service } from '.';
 
 const CREDENTIALS = { clientId: 'client-1', clientSecret: 'secret-1' };

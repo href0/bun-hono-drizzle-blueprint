@@ -17,10 +17,20 @@ const describeIssue = (issue: z.ZodIssue): string => {
   }
 };
 
+/** An invalid configuration group: the message names variables and rules, never values. */
+export class EnvValidationError extends Error {
+  constructor(
+    message: string,
+    readonly variables: readonly string[],
+  ) {
+    super(message);
+    this.name = 'EnvValidationError';
+  }
+}
+
 /**
  * Validates one configuration group. On failure, throws a single error listing every
- * invalid variable of the group (names and rules only, never values) so that a broken
- * deployment is fixed in one pass instead of one variable per restart.
+ * invalid variable of the group; `load-config.ts` joins the errors of all groups.
  */
 export const parseEnv = <TSchema extends z.ZodTypeAny>(
   group: string,
@@ -35,7 +45,10 @@ export const parseEnv = <TSchema extends z.ZodTypeAny>(
   const lines = result.error.issues.map(
     (issue) => `  - ${issue.path.join('.') || '(root)'}: ${describeIssue(issue)}`,
   );
-  throw new Error(`Invalid environment configuration (${group}):\n${lines.join('\n')}`);
+  throw new EnvValidationError(
+    `Invalid environment configuration (${group}):\n${lines.join('\n')}`,
+    result.error.issues.map((issue) => String(issue.path.at(0) ?? '')),
+  );
 };
 
 /**
