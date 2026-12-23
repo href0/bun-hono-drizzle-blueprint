@@ -15,6 +15,9 @@ import { safeErrorReport } from './lib/safe-error';
 
 readCli(process.argv.slice(2), usageOf('sync-permissions.ts'), {});
 
+// The project's barrel first: the registry below loads its groups too, and one report names the
+// errors of both (D88, D102). `src/database` alone would stop at those of the platform.
+await import('../src/config');
 const { sqlClient } = await import('../src/database/connection');
 const sync = await import('../src/database/rbac/permission-sync');
 const { PERMISSION_REGISTRY } = await import('../src/permissions');

@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: butir 1–5 selesai dan di-commit, acceptance kombinasi 1–4 lulus; berikutnya checkpoint 🔍 dan nilai ulang (D97) |
+| Status | IN PROGRESS — Langkah 2: checkpoint selesai, perbaikan T1–T6 menunggu review; berikutnya T8, lalu jeda sebelum Langkah 3 (D97) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR.
-**Sudah diputuskan — jangan tanya lagi**: D97–D105 dan isi Langkah 2 (disetujui 2026-12-23).
-**Berikutnya**: checkpoint 🔍 Langkah 2: daftar periksa `docs/plans/README.md` untuk butir 1–5, nilai ulang D97, dan temuan T1. Laporkan, lalu STOP.
+**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR. Perbaikan T1–T6 ada di working tree, belum di-commit.
+**Sudah diputuskan — jangan tanya lagi**: D97–D105, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23).
+**Berikutnya**: (1) review perbaikan T1–T6; (2) rancangan T8 disetujui, lalu dikerjakan; (3) acceptance paralel `--jobs` (T6), commit sendiri; (4) Langkah 3–7 menjadi ⏸ sampai ada proyek yang siap memakai paket.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 **Konteks untuk sesi baru**:
@@ -24,7 +24,7 @@
 
 | ID | Keputusan | Opsi | Dipilih | Alasan |
 |---|---|---|---|---|
-| D97 | Lanjut walau belum ada proyek turunan | (a) lanjut, berhenti dan nilai ulang setelah Langkah 2 · (b) tunda sampai ada pemakai | (a) | Tidak ada proyek turunan yang ditemukan (2026-12-23), sedangkan untuk satu atau dua proyek template lebih murah. Langkah 2 berguna juga bagi template, jadi berhenti di situ tidak membuang pekerjaan |
+| D97 | Lanjut walau belum ada proyek turunan | (a) lanjut, berhenti dan nilai ulang setelah Langkah 2 · (b) tunda sampai ada pemakai | (a) | Tidak ada proyek turunan yang ditemukan (2026-12-23), sedangkan untuk satu atau dua proyek template lebih murah. Langkah 2 berguna juga bagi template, jadi berhenti di situ tidak membuang pekerjaan. **Nilai ulang 2026-12-23**: jeda setelah T8. Belum ada proyek pemakai, uji coba di Langkah 6 bergantung pada dukungan multi-tenant (Wave 2), dan percobaan menunjukkan menunda pemindahan tidak mahal |
 | D98 | Modul platform (`auth`, `users`, `rbac`, partner) ikut paket | (a) ya, di Langkah 4 · (b) hanya `core` dan `database`, modulnya tetap disalin | (a) | `src/database/rbac/` sudah memakai tabel user dan hak akses, dan perbaikan keamanan login justru yang paling perlu sampai lewat kenaikan versi. Harganya: proyek tidak bisa menyunting modul itu, jadi titik sambungnya harus cukup |
 | D99 | Bentuk terbitan paket | (a) JavaScript + `.d.ts` dari `tsc`, satu file per modul · (b) sumber TypeScript | (a) | (b) memindahkan error tipe dari dalam paket ke proyek yang `tsconfig`-nya lebih ketat (21 error di percobaan, (a) nol). Tidak dibundel per subpath, supaya `db`, `transactionStorage`, dan konteks request tetap satu instance |
 | D100 | `drizzle-orm`, `hono`, `postgres`, `zod` di paket | (a) `peerDependencies` · (b) `dependencies` | (a) | Dengan (b) dan versi yang berbeda, `drizzle-orm` terpasang dua kali dan tabel proyek gagal typecheck (6 error) |
@@ -120,13 +120,21 @@ Pertanyaan yang harus terjawab:
 - [x] `git grep "partner:start" -- src/core` kosong; proyek `setup --no-partner` tetap tanpa jejak partner
 - [x] Dua grup konfigurasi yang salah, satu platform dan satu proyek, muncul dalam satu laporan
 - [x] Kontrak API tidak berubah; `validate:full`, `build`, `test:int`, `verify:scaffold` hijau; acceptance kombinasi 1–4 pada commit terakhir
-- [ ] Checkpoint 🔍 dan nilai ulang D97 dilaporkan, lalu STOP
+- [x] Checkpoint 🔍 dan nilai ulang D97 dilaporkan, lalu STOP
+- [ ] T8 diputuskan dan dikerjakan
 
 **Temuan**:
 
 | # | Temuan | Usul |
 |---|---|---|
-| T1 | Satu kode error baru menghasilkan 438 baris `safe` di `openapi:check`: enum `error.code` tampil di setiap respons error setiap route. Sudah begitu untuk kode platform (D70), tetapi kini terasa di setiap proyek yang punya kode sendiri | Laporan meringkas perubahan pada komponen bersama menjadi satu baris; diputuskan di checkpoint Langkah 2 |
+| T1 | Satu kode error baru menghasilkan 438 baris `safe` di `openapi:check`: enum `error.code` tampil di setiap respons error setiap route. Sudah begitu untuk kode platform (D70), tetapi kini terasa di setiap proyek yang punya kode sendiri | ✅ Perubahan `safe` dan `docs` pada komponen bersama menjadi satu baris beserta jumlahnya, dan daftar hanya menampilkan item yang berubah; `BREAKING` tetap per operasi. Diukur ulang di kontrak sekarang: 514 perubahan, dari sekitar 1 MB teks menjadi 7 baris |
+| T2 | `db:migrate` melaporkan kesalahan konfigurasi platform dulu, baru milik proyek (D88 rusak oleh D102): `scripts/sync-permissions.ts` memuat `src/database` sebelum modul proyek | ✅ `src/config` dimuat lebih dulu, dijaga `test/extension-points.test.ts` |
+| T3 | Channel milik proyek berada di luar batas permintaan global (D29), jadi pemanggil sah tanpa batas bila guard-nya tidak membatasi sendiri; panduannya tidak menyebut ini | ✅ Ditulis di `auth-and-inbound.md` §1 dan di `InboundChannel.guard` |
+| T4 | Dua channel dengan nama security scheme yang sama, atau yang bernama `bearerAuth`, saling menimpa di dokumen API | ✅ Nama ganda ditolak saat dokumen dibangun |
+| T5 | `structure.md` belum menyebut rute publik dan tabel (D105); komentar `setAuthenticatedUser` masih menyebut role | ✅ Diperbaiki |
+| T6 | Acceptance paralel sudah disetujui tetapi tidak tercatat di repo | `--jobs <n>` bawaan 4, `--jobs 1` = cara sekarang; tahap Docker tetap bergantian; Ctrl+C membersihkan semua kombinasi; satu baris hidup per kombinasi; port dipesan di awal; batas `schema-drift.test.ts` 5 menjadi 30 detik; `--clean` tanpa environment menyebut bahwa database tidak diperiksa. Commit sendiri |
+| T7 | Kode yang dikirim guard sebuah channel tidak dicocokkan dengan `errors` yang dinyatakannya | Backlog (`decisions.md` §3) |
+| T8 | `createApp()` masih mencampur urutan middleware milik platform dengan daftar dan rute milik proyek, dan proyek contoh merakit aplikasinya sendiri tanpa melewatinya; modul `auth` dan `rbac` membaca barrel konfigurasi proyek | Dikerjakan sebelum jeda; rancangan diajukan untuk disetujui |
 
 ## Pertanyaan terbuka
 
@@ -154,3 +162,4 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | 2 | Butir 3 di-commit (`9472336`). D105 disetujui (a). Butir 4: `PUBLIC_ROUTES` di `src/app.ts` memuat `AUTH_PUBLIC_ROUTES` milik modul `auth`; `authenticate({ publicRoutes })` menggantikan `isPublic` dan tidak punya daftar bawaan; proyek contoh mendapat rute publik sendiri. 1.619 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` hijau. Chaos test: tujuh kerusakan tertangkap. Penyimpangan: dua daftar tabel pindah ke butir 5 (disetujui) |
 | 2026-12-23 | 2 | Butir 4 di-commit (`9ba3199`). Butir 5: `schemaViolations(schema, { appendOnlyTables, permanentUniqueIndexes })` di `test/helpers/table-conventions.ts`, `PLATFORM_APPEND_ONLY_TABLES` di file sendiri, dua tabel milik proyek di proyek contoh. Penjagaan baru: skema tanpa tabel dan pengecualian tanpa alasan ditolak. 1.620 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau; tabel, migrasi, dan kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` hijau. Chaos test: dua belas kerusakan tertangkap. Penyimpangan: tidak ada |
 | 2026-12-23 | 2 | Butir 5 di-commit (`e04b5ca`). Acceptance kombinasi 1–4 pada commit itu dijalankan user dengan `bun run env dev`: tahap A, B, dan C lulus di keempatnya (2m31s, 2m59s, 4m19s, 3m54s). Tahap D dilewati karena Docker tidak berjalan; dibuktikan job `docker` di CI setelah push |
+| 2026-12-23 | 2 | Checkpoint dilaporkan: temuan T2–T8. Nilai ulang D97: jeda sebelum Langkah 3, setelah T8. Perbaikan T1–T6 dikerjakan (T6 baru dicatat), T7 ke backlog. 1.634 test, `test:int` 72, `build`, `docs:build`, dan gate `validate` hijau; kontrak API tidak berubah; `verify:scaffold` hijau di clone. Chaos test: lima kerusakan tertangkap (tiga di T1, satu di T2, satu di T4). Rancangan T8 dicoba di clone sekali pakai: test, `validate`, `verify:scaffold`, dan proyek `setup --no-partner` hijau, dengan satu baris berubah di `setup`, di `scaffold`, dan di test `scaffold`. Bentuk pertamanya (fungsi pemasang rute) gagal typecheck di proyek hasil `setup` karena parameter yang tidak terpakai, jadi proyek menyerahkan router |

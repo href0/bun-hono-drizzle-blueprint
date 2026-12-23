@@ -19,6 +19,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **`PUBLIC_ROUTES` moved from `src/core/security/public-routes.ts` to `src/app.ts`** (D105). A project that added entries moves them there; until then their routes answer 401, never open. `isPublicRoute()` takes the list as its first argument, and `authenticate()` takes `publicRoutes` instead of `isPublic`.
 - `APPEND_ONLY_TABLES` takes the platform's tables from `PLATFORM_APPEND_ONLY_TABLES`; a project keeps its own entries where they are (D105).
 - `bun run acceptance` without an environment asks which one provides PostgreSQL and Redis (dev, test or none) instead of silently skipping the database stage, and its verdict names every stage that was not tested.
+- `openapi:check` and `openapi:update` write a `safe` or `docs` change of a shared component once, with its count, and only the items of a list that changed: one new error code gave 514 lines of 2 KB, now two lines. Labels are unchanged, and a `BREAKING` change still names every operation.
 - The type `Actor` accepts `<channel>:<caller>` of any channel.
 
 ## [3.0.0] - 2026-12-23

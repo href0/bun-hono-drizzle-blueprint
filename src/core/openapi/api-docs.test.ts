@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { APP_ERROR_CODES } from '../errors';
 import { validate } from '../middlewares/validate';
+import type { InboundChannel } from '../security/inbound-channel';
 import { buildOpenApiDocument, mountApiDocs, SCALAR_BUNDLE_URL } from './api-docs';
 import { describeEndpoint } from './describe-endpoint';
 import { describeRequest } from './request-spec';
@@ -216,6 +217,31 @@ describe('buildOpenApiDocument security rules', () => {
     });
     expect(operation('/api/v1/users', 'get').security).toEqual([{ bearerAuth: [] }]);
     expect(operation('/public', 'get').security).toBeUndefined();
+  });
+
+  it('refuses a scheme name used twice: by two channels, or for the access token', async () => {
+    const channel = (prefix: string, scheme: string): InboundChannel => ({
+      prefix,
+      guard: () => (_c, next) => next(),
+      isVerified: () => false,
+      securitySchemes: { [scheme]: { type: 'apiKey', in: 'header', name: `x${prefix}` } },
+      errors: [401],
+    });
+    const refusal = (...channels: InboundChannel[]): Promise<string | undefined> =>
+      buildOpenApiDocument(new Hono(), info, { inbound: { basePath: '/api/v1', channels } }).then(
+        () => undefined,
+        (error: unknown) => String(error),
+      );
+
+    expect(await refusal(channel('/devices', 'apiKey'), channel('/kiosks', 'apiKey'))).toContain(
+      'Security scheme "apiKey" is defined twice',
+    );
+    expect(await refusal(channel('/devices', 'bearerAuth'))).toContain(
+      'Security scheme "bearerAuth" is defined twice',
+    );
+    expect(
+      await refusal(channel('/devices', 'deviceKey'), channel('/kiosks', 'kioskKey')),
+    ).toBeUndefined();
   });
 });
 

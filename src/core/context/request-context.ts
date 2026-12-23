@@ -90,8 +90,8 @@ export const setActor = (actor: Actor): void => {
 };
 
 /**
- * Records the user proven by an access token: the actor becomes `user:<id>` (audit columns, logs)
- * and the role is kept for authorization. Throws outside a request, like `setActor`.
+ * Records the user proven by an access token: the actor becomes `user:<id>` (audit columns, logs).
+ * Throws outside a request, like `setActor`.
  */
 export const setAuthenticatedUser = (user: AuthenticatedUser): void => {
   setActor(`user:${user.id}`);

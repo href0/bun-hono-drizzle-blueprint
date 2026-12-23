@@ -129,6 +129,7 @@ Deliberately left out, to add when a project needs it:
 - Re-encrypting partner secrets with a new active key without rotating them; requiring an `ip_whitelist` for partners in production; the partner gateway in an external API gateway.
 - A header-detail with several details; dependent chains deeper than two levels; automatic document numbering.
 - A limit on how deep a request body may nest: at 100,000 levels (0.6 MB) walking its keys exhausts the stack and the answer is a 500 instead of a 400 — small, and the process goes on; 10,000 levels are answered correctly (found by the Zod 4 closing review, 2026-12-23).
+- The contract guard does not check what the guard of an inbound channel sends against the `errors` the channel states: it runs before `describeEndpoint()` records the contract of the route, so a code missing from the list reaches the client undocumented (found by reading, 2026-12-23) — with the first channel of a project.
 - Large lists: cursor / keyset pagination, full-text search or `pg_trgm` indexes for `q`, lists across parents for dependents.
 - Documentation portal: versions per release tag; Starlight's interface labels ("Last updated", "On this page") in Indonesian like the guides; the partner card on the home page (MDX has no partner markers, `project-setup.md` §4.2).
 - `feature:enable` merges only `scripts` into `package.json`: a feature that brings its own dependencies needs them added too (and `bun install` among the next steps) — with the first such feature.
