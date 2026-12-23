@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { createApp, INBOUND_CHANNELS } from '../src/app';
+import { createApp, INBOUND_CHANNELS, PUBLIC_ROUTES } from '../src/app';
 import { appConfig } from '../src/config';
 import { inboundChannelOf } from '../src/core/security/inbound-channel';
 import { isPublicRoute } from '../src/core/security/public-routes';
@@ -53,7 +53,7 @@ const categoriesOf = ({ method, routePath, callers }: (typeof operations)[number
   [
     permissionsOf(callers).length > 0 && 'permission guard',
     callers.includes('any-user') && 'allowAnyUser()',
-    isPublicRoute(method, routePath) && 'PUBLIC_ROUTES',
+    isPublicRoute(PUBLIC_ROUTES, method, routePath) && 'PUBLIC_ROUTES',
     inboundChannelOf(INBOUND_CHANNELS, routePath) !== undefined && 'inbound channel',
   ].filter((category): category is string => category !== false);
 

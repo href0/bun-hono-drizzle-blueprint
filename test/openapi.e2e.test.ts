@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { createApp, INBOUND_CHANNELS, WEBHOOK_VENDORS } from '../src/app';
+import { createApp, INBOUND_CHANNELS, PUBLIC_ROUTES, WEBHOOK_VENDORS } from '../src/app';
 import { appConfig, buildAppConfig } from '../src/config';
 import { errorRegistry } from '../src/core/errors';
 import { inboundChannelOf } from '../src/core/security/inbound-channel';
@@ -216,7 +216,8 @@ describe('OpenAPI document (createApp)', () => {
         if (path.startsWith(`${v1}/`) && inboundChannelOf(INBOUND_CHANNELS, routePath)) return [];
         if (path.startsWith(`${appConfig.API_BASE_PATH}/webhooks/`)) return [];
         const protectedRoute =
-          path.startsWith(`${v1}/`) && !isPublicRoute(method.toUpperCase(), routePath);
+          path.startsWith(`${v1}/`) &&
+          !isPublicRoute(PUBLIC_ROUTES, method.toUpperCase(), routePath);
         const documented =
           JSON.stringify(operation.security) === JSON.stringify([{ bearerAuth: [] }]) &&
           '401' in operation.responses;

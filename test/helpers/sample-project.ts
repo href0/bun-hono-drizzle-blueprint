@@ -5,7 +5,7 @@
  * codes to the API contract every other test reads. It prints one JSON report.
  */
 import { parcelConfig } from './sample-config';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { renderContractMarkdown } from '../../scripts/lib/api-contract/markdown';
 import { defineCachePrefix } from '../../src/core/cache';
@@ -24,6 +24,7 @@ import {
 } from '../../src/core/middlewares';
 import { buildOpenApiDocument, describeEndpoint } from '../../src/core/openapi';
 import type { InboundChannel } from '../../src/core/security/inbound-channel';
+import { isPublicRoute, type PublicRoute } from '../../src/core/security/public-routes';
 
 const PARCEL_ERRORS = defineErrorCodes({
   PARCEL_SEALED: {
@@ -57,6 +58,9 @@ const scannerChannel: InboundChannel = {
   errors: [{ status: 401, codes: [PARCEL_ERRORS.SCANNER_UNKNOWN] }],
 };
 
+/** A route of the project that needs no access token (D105). */
+const publicRoutes: readonly PublicRoute[] = [{ method: 'GET', path: '/tracking/:code' }];
+
 const described = (codes: 'listed' | 'missing'): ReturnType<typeof describeEndpoint> =>
   describeEndpoint({
     tags: ['Parcels'],
@@ -79,16 +83,20 @@ app.get(
   ),
 );
 app.use('/v1/scanners/*', scannerChannel.guard('/v1/scanners'));
-app.use('/v1/*', authenticate({ basePath: '/v1', channels: [scannerChannel] }));
-app.get('/v1/scanners/me', described('missing'), (c) => c.json({ actor: getActor() }));
-app.get('/v1/parcels', described('missing'), (c) => c.json({ actor: getActor() }));
+app.use('/v1/*', authenticate({ basePath: '/v1', publicRoutes, channels: [scannerChannel] }));
+const whoAmI = (c: Context): Response => c.json({ actor: getActor() });
+app.get('/v1/tracking/:code', described('missing'), whoAmI);
+app.delete('/v1/tracking/:code', described('missing'), whoAmI);
+app.get('/v1/scanners/me', described('missing'), whoAmI);
+app.get('/v1/parcels', described('missing'), whoAmI);
 app.onError(globalErrorHandler);
 
 const answer = async (
   path: string,
   headers: Record<string, string> = {},
+  method = 'GET',
 ): Promise<{ status: number; code?: string; actor?: string }> => {
-  const res = await app.request(path, { headers });
+  const res = await app.request(path, { headers, method });
   const body = (await res.json()) as { error?: { code: string }; actor?: string };
   return { status: res.status, code: body.error?.code, actor: body.actor };
 };
@@ -99,7 +107,10 @@ const info = { title: 'Sample', version: '1.0.0', description: '' };
 interface SampleDocument {
   paths: Record<
     string,
-    { get: { security?: unknown; responses: Record<string, Record<string, unknown>> } }
+    Record<
+      'get' | 'delete',
+      { security?: unknown; responses: Record<string, Record<string, unknown>> }
+    >
   >;
   components: {
     schemas: {
@@ -108,10 +119,19 @@ interface SampleDocument {
   };
 }
 const built = await buildOpenApiDocument(app, info, {
+  requiresAuthentication: (method, path) =>
+    path.startsWith('/v1/') &&
+    !isPublicRoute(publicRoutes, method, path.slice(3).replace(/\{(\w+)\}/g, ':$1')),
   inbound: { basePath: '/v1', channels: [scannerChannel] },
 });
 const document = built as unknown as SampleDocument;
-const owners = new Map(Object.keys(document.paths).map((path) => [`GET ${path}`, 'parcels']));
+const owners = new Map(
+  Object.entries(document.paths).flatMap(([path, operations]) =>
+    Object.keys(operations).map(
+      (method) => [`${method.toUpperCase()} ${path}`, 'parcels'] as const,
+    ),
+  ),
+);
 const markdown = renderContractMarkdown({ ...built }, owners);
 
 const report = {
@@ -129,6 +149,12 @@ const report = {
     elsewhere: await answer('/v1/parcels', SCANNER),
     security: document.paths['/v1/scanners/me'].get.security,
     codes: document.paths['/v1/scanners/me'].get.responses['401']['x-error-codes'],
+  },
+  publicRoute: {
+    open: await answer('/v1/tracking/p1'),
+    otherMethod: await answer('/v1/tracking/p1', {}, 'DELETE'),
+    security: document.paths['/v1/tracking/{code}'].get.security ?? null,
+    otherSecurity: document.paths['/v1/tracking/{code}'].delete.security,
   },
   cachePrefix: defineCachePrefix('parcel'),
   moduleDocument: markdown.get('parcels.md')?.includes('ERR_PARCEL_SEALED` | Paket sudah disegel'),

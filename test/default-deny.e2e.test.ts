@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { createApp, INBOUND_CHANNELS, WEBHOOK_VENDORS } from '../src/app';
+import { createApp, INBOUND_CHANNELS, PUBLIC_ROUTES, WEBHOOK_VENDORS } from '../src/app';
 import { appConfig } from '../src/config';
 import { inboundChannelOf } from '../src/core/security/inbound-channel';
 import { isPublicRoute } from '../src/core/security/public-routes';
@@ -38,7 +38,7 @@ const routes = [
 });
 const versioned = routes.filter(({ path }) => path.startsWith(`${v1}/`));
 const isPublic = (method: string, path: string): boolean =>
-  isPublicRoute(method, path.slice(v1.length));
+  isPublicRoute(PUBLIC_ROUTES, method, path.slice(v1.length));
 /** Routes of an inbound channel are guarded by the channel, not by access tokens. */
 const isChannel = (path: string): boolean =>
   inboundChannelOf(INBOUND_CHANNELS, path.slice(v1.length)) !== undefined;

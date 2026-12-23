@@ -4,6 +4,7 @@ import { authConfig, httpConfig } from '../../config';
 import { allowAnyUser, csrfProtection, validate } from '../../core/middlewares';
 import { APP_ERROR_CODES } from '../../core/errors';
 import { describeEndpoint } from '../../core/openapi';
+import type { PublicRoute } from '../../core/security/public-routes';
 import { authController } from './auth.controller';
 import { AUTH_MESSAGES } from './auth.messages';
 import {
@@ -14,6 +15,19 @@ import {
   loginSchema,
   registerSchema,
 } from './auth.dto';
+
+/**
+ * The routes of this module that need no access token, for `PUBLIC_ROUTES` in `src/app.ts` (D105):
+ * only those that issue a token or read the refresh cookie — keep this list short.
+ */
+export const AUTH_PUBLIC_ROUTES: readonly PublicRoute[] = [
+  { method: 'POST', path: '/auth/login' },
+  // Cookie-authenticated (refresh token) and CSRF-protected, not bearer-authenticated:
+  { method: 'POST', path: '/auth/refresh' },
+  { method: 'POST', path: '/auth/logout' },
+  // Routed only when AUTH_REGISTRATION_ENABLED; otherwise 404.
+  { method: 'POST', path: '/auth/register' },
+];
 
 const tags = ['Auth'];
 

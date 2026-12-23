@@ -8,12 +8,14 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 - **A module defines its own error codes** (D101) in `<module>.errors.ts` with `defineErrorCodes()`: status, meaning, the contract guard and the API documents follow, without editing `src/core/errors/`. Codes a project added to `APP_ERROR_CODES` keep working.
 - **A project adds its own inbound channel** (D103): an `InboundChannel` in `INBOUND_CHANNELS` (`src/app.ts`) states the prefix, guard, headers and errors of callers that do not use an access token; the rate limits, `authenticate()` and the API documents follow.
+- **A project states its own public routes** (D105): `PUBLIC_ROUTES` is a list in `src/app.ts`, read by `authenticate()` and the API documents.
 - `defineCachePrefix()`: a cache prefix kept outside `cache-keys.ts`, refused when it exists (D103).
 
 ### Changed
 
 - **`src/core` and `src/database` import `src/config/platform`** (D102), the configuration groups of the platform, no longer the barrel `src/config`, which belongs to the project. A project that added files to `src/core` or `src/database` changes that import; dependency-cruiser (`platform-config-only`) names them.
 - **The partner gateway is a feature of its own, `src/core/partner`** (D103, D104). A project with the gateway imports `currentPartner`, `requirePartner` and `setAuthenticatedPartner` from there, no longer from `core/middlewares` and `core/context`; its codes are `PARTNER_ERRORS`, its cache keys `PARTNER_CACHE_KEYS` (same Redis keys). In `docs/api/openapi.json` the six `ERR_PARTNER_*` codes move to the end of the shared list: run `bun run openapi:update` once; no operation changes.
+- **`PUBLIC_ROUTES` moved from `src/core/security/public-routes.ts` to `src/app.ts`** (D105). A project that added entries moves them there; until then their routes answer 401, never open. `isPublicRoute()` takes the list as its first argument, and `authenticate()` takes `publicRoutes` instead of `isPublic`.
 - The type `Actor` accepts `<channel>:<caller>` of any channel.
 
 ## [3.0.0] - 2026-12-23

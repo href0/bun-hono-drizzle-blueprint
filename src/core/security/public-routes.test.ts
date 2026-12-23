@@ -1,29 +1,28 @@
 import { describe, expect, it } from 'bun:test';
-import { isPublicRoute, PUBLIC_ROUTES } from './public-routes';
+import { isPublicRoute, type PublicRoute } from './public-routes';
 
-describe('PUBLIC_ROUTES', () => {
-  it('holds only the token-issuing / cookie endpoints of auth (keep this list short)', () => {
-    expect(PUBLIC_ROUTES.map((route) => `${route.method} ${route.path}`)).toEqual([
-      'POST /auth/login',
-      'POST /auth/refresh',
-      'POST /auth/logout',
-      'POST /auth/register',
-    ]);
-  });
+describe('isPublicRoute', () => {
+  const routes: readonly PublicRoute[] = [
+    { method: 'POST', path: '/sessions' },
+    { method: 'GET', path: '/status/:code' },
+  ];
 
   it('matches by method and path', () => {
-    expect(isPublicRoute('POST', '/auth/login')).toBe(true);
-    expect(isPublicRoute('GET', '/auth/login')).toBe(false);
-    expect(isPublicRoute('POST', '/auth/logout-all')).toBe(false);
-    expect(isPublicRoute('GET', '/auth/me')).toBe(false);
-    expect(isPublicRoute('GET', '/users')).toBe(false);
+    expect(isPublicRoute(routes, 'POST', '/sessions')).toBe(true);
+    expect(isPublicRoute(routes, 'GET', '/sessions')).toBe(false);
+    expect(isPublicRoute(routes, 'POST', '/sessions-all')).toBe(false);
+    expect(isPublicRoute(routes, 'POST', '/sessions/mine')).toBe(false);
+    expect(isPublicRoute(routes, 'GET', '/status/a')).toBe(true);
+    expect(isPublicRoute(routes, 'GET', '/status')).toBe(false);
   });
 
   it('a public GET is public for HEAD too, nothing else', () => {
-    const routes = [{ method: 'GET', path: '/status' }] as const;
+    expect(isPublicRoute(routes, 'HEAD', '/status/a')).toBe(true);
+    expect(isPublicRoute(routes, 'POST', '/status/a')).toBe(false);
+    expect(isPublicRoute(routes, 'HEAD', '/sessions')).toBe(false);
+  });
 
-    expect(isPublicRoute('HEAD', '/status', routes)).toBe(true);
-    expect(isPublicRoute('POST', '/status', routes)).toBe(false);
-    expect(isPublicRoute('HEAD', '/auth/login')).toBe(false);
+  it('nothing is public without a list', () => {
+    expect(isPublicRoute([], 'POST', '/sessions')).toBe(false);
   });
 });
