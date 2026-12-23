@@ -17,6 +17,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - `zod` 4.6, `hono-openapi` 1.7. OpenAPI hints are written with Zod's own `.meta()` instead of `.openapi()` (D91).
 - The built-in validation messages keep the wording of Zod 3 (D92, `src/config/validation-messages.ts`), with two differences: a refused enum value is no longer quoted in `details[].message`, and a wrong number reports one problem where it could report two.
 - `.int()` refuses numbers outside the safe integer range (±(2^53 − 1)) with a 400; before, they reached the database.
+- A validation error lists at most the first 100 problems in `error.details`, and a field name over 200 characters is cut and ends in `…` (D96).
 
 ### Removed
 
@@ -25,6 +26,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 ### Security
 
 - `zod` 4.6.7 closes GHSA-mrhx-c7xc-m3w5 for arrays with a `.max()`; its entry in `AUDIT_EXCEPTIONS` is gone.
+- **The answer to a refused request is bounded** (D96). Each entry of `error.details` repeats the whole path to a key, so a body of 29 KB with keys nested in each other took an answer of 24 MB and a log entry of the same size, on public routes such as `POST /auth/login` too. Every earlier release has this weakness; the fix needs nothing of Zod 4 (`src/core/middlewares/validate.ts`, `findNonSnakeCaseKeys`), so a project can port it first.
 
 ### Upgrading a project
 
@@ -56,7 +58,7 @@ On a branch, with every gate green before you start:
    | `.optional().transform(f)` | the key is now required in the output type; `.transform(f).optional()` when `f` does nothing with `undefined` |
 
    The mechanical ones at once (Perl comes with Git): `git ls-files -z 'src/**/*.ts' 'test/**/*.ts' | xargs -0 perl -pi -e 's/z\.string\(\)\.uuid\(/z.guid(/g; s/z\.string\(\)\.(email|url)\(/z.$1(/g; s/\.passthrough\(\)/.loose()/g; s/z\.ZodTypeAny/z.ZodType/g; s/z\.ZodIssueCode\.custom/'"'custom'"'/g; s/\.openapi\(\{ ref:/.meta({ id:/g; s/\.openapi\(/.meta(/g; s/z\.nativeEnum\(/z.enum(/g; s/^import .zod-openapi\/extend.;\n//'`, then `bun run format`.
-4. **Bound your request arrays**: `bun test test/openapi.e2e.test.ts` lists those without `.max()`. A maximum narrows the contract (`BREAKING` in step 5): choose one above what your clients send.
+4. **Bound your request arrays**: `bun test test/openapi.e2e.test.ts` lists those without `.max()`. A maximum narrows the contract (`BREAKING` in step 5): choose one above what your clients send. Dictionaries with checked values (`z.record(z.string(), z.number())`) are not listed and need a bound too ([http-contract.md](docs/standards/http-contract.md) §2).
 5. `bun run openapi:check`: apart from the maximums of step 4, any `BREAKING` line is a schema that changed its meaning — go back to step 2. Then `bun run openapi:update` (`--allow-breaking` for the maximums).
 6. `bun run validate:full`, `bun run build`, `bun run env dev test:int`.
 

@@ -45,30 +45,27 @@ export const isSnakeCaseKey = (key: string): boolean => SNAKE_CASE_KEY.test(key)
 /**
  * Paths (as sent by the client, e.g. `address.postalCode`, `items.0.itemCode`) of every key
  * that is not snake_case. Top-level keys listed in `preserveKeys` are checked themselves but
- * their content is free-form (dictionaries).
+ * their content is free-form (dictionaries). The search ends at `limit` keys: each path repeats
+ * the names above it, so listing every key of a deeply nested payload costs far more than it sent.
  */
 export function findNonSnakeCaseKeys(
   value: unknown,
   preserveKeys: readonly string[] = [],
-  path = '',
+  limit = Infinity,
 ): string[] {
-  if (Array.isArray(value)) {
-    return value.flatMap((item: unknown, index) =>
-      findNonSnakeCaseKeys(item, [], `${path}${String(index)}.`),
-    );
-  }
-  if (!isPlainObject(value)) {
-    return [];
-  }
+  const found: string[] = [];
 
-  return Object.entries(value).flatMap(([key, child]) => {
-    const own = isSnakeCaseKey(key) ? [] : [`${path}${key}`];
-    const nested =
-      path === '' && preserveKeys.includes(key)
-        ? []
-        : findNonSnakeCaseKeys(child, [], `${path}${key}.`);
-    return [...own, ...nested];
-  });
+  const visit = (node: unknown, path: string): void => {
+    if (!Array.isArray(node) && !isPlainObject(node)) return;
+    for (const [key, child] of Object.entries(node)) {
+      if (found.length >= limit) return;
+      if (!Array.isArray(node) && !isSnakeCaseKey(key)) found.push(`${path}${key}`);
+      if (path !== '' || !preserveKeys.includes(key)) visit(child, `${path}${key}.`);
+    }
+  };
+
+  visit(value, '');
+  return found;
 }
 
 /**

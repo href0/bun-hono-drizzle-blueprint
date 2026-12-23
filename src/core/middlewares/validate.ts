@@ -10,6 +10,16 @@ import { describeRequest } from '../openapi/request-spec';
 
 const MESSAGES = { error: builtInMessage };
 
+/**
+ * What one answer lists at most (D96). Without a bound a small request takes a huge answer, and as
+ * much in the log: every wrong key or value is one entry, naming the whole path to it.
+ */
+const MAX_DETAILS = 100;
+const MAX_FIELD_LENGTH = 200;
+
+const shorten = (field: string): string =>
+  field.length > MAX_FIELD_LENGTH ? `${field.slice(0, MAX_FIELD_LENGTH)}…` : field;
+
 export interface ValidationSchemas {
   body?: z.ZodType;
   query?: z.ZodType;
@@ -34,12 +44,12 @@ export interface ValidationSchemas {
  * converted to camelCase so DTOs keep TypeScript naming. Route params are not converted.
  */
 const toCamelCasePayload = (payload: unknown, preserveKeys: readonly string[]): unknown => {
-  const offending = findNonSnakeCaseKeys(payload, preserveKeys);
+  const offending = findNonSnakeCaseKeys(payload, preserveKeys, MAX_DETAILS);
   if (offending.length > 0) {
     throw new ValidationError(I18N_MESSAGES.NON_SNAKE_CASE_KEYS, {
       code: APP_ERROR_CODES.NON_SNAKE_CASE_KEY,
       details: offending.map((field) => ({
-        field,
+        field: shorten(field),
         verbatimField: true,
         message: I18N_MESSAGES.NON_SNAKE_CASE_KEY_DETAIL,
       })),
@@ -82,8 +92,8 @@ export const validate = (schemas: ValidationSchemas): MiddlewareHandler => {
       await next();
     } catch (error: unknown) {
       if (error instanceof z.ZodError) {
-        const errorMessages = error.issues.map((err) => ({
-          field: err.path.join('.'),
+        const errorMessages = error.issues.slice(0, MAX_DETAILS).map((err) => ({
+          field: shorten(err.path.join('.')),
           message: err.message,
         }));
         throw new ValidationError(I18N_MESSAGES.VALIDATION_FAILED, { details: errorMessages });
