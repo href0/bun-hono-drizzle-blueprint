@@ -86,6 +86,25 @@ describe('isSnakeCaseKey / findNonSnakeCaseKeys', () => {
     expect(findNonSnakeCaseKeys({ myMetadata: {} }, ['myMetadata'])).toEqual(['myMetadata']);
   });
 
+  it('should stop at the limit, in the order sent', () => {
+    const payload = { aB: { cD: 1 }, items: [{ eF: 1 }, { gH: 1 }], iJ: 1 };
+
+    expect(findNonSnakeCaseKeys(payload)).toEqual([
+      'aB',
+      'aB.cD',
+      'items.0.eF',
+      'items.1.gH',
+      'iJ',
+    ]);
+    expect(findNonSnakeCaseKeys(payload, [], 3)).toEqual(['aB', 'aB.cD', 'items.0.eF']);
+  });
+
+  it('should not walk past the limit into a payload nested too deeply to walk', () => {
+    const deep = JSON.parse('{"A":'.repeat(50_000) + '1' + '}'.repeat(50_000)) as unknown;
+
+    expect(findNonSnakeCaseKeys(deep, [], 2)).toEqual(['A', 'A.A']);
+  });
+
   it('should ignore primitives and top-level arrays of primitives', () => {
     expect(findNonSnakeCaseKeys('text')).toEqual([]);
     expect(findNonSnakeCaseKeys([1, 'a', null])).toEqual([]);

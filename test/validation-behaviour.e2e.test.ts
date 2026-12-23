@@ -4,13 +4,14 @@ import { z } from 'zod';
 import { uuidChildParamSchema, uuidParamSchema } from '../src/core/dto/common.dto';
 import { globalErrorHandler } from '../src/core/middlewares/error-handler';
 import { getValidatedParams, validate } from '../src/core/middlewares/validate';
+import { createTestApp } from './helpers/authorized-app';
 import { idSetField } from '../src/modules/rbac/rbac-replace.dto';
 import { userListQuerySchema } from '../src/modules/users/users.dto';
 
 /**
  * What a client sees of the validation library: the built-in messages in `details[]`, which UUIDs
  * are accepted and how many errors one answer reports. Clients may rely on these, and an upgrade of
- * the library can change them without any type error (D92, D93).
+ * the library can change them without any type error (D92, D93, D96).
  */
 
 interface Detail {
@@ -146,5 +147,54 @@ describe('a list query with several mistakes', () => {
       { field: 'sotr', message: 'Unknown query parameter' },
       { field: 'page', message: 'Number must be greater than 0' },
     ]);
+  });
+});
+
+describe('the size of an answer (D96)', () => {
+  /** What anyone can send without logging in, each refused for its keys. */
+  const REFUSED: readonly (readonly [string, string])[] = [
+    [
+      'thousands of wrong keys',
+      JSON.stringify(
+        Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`aB${String(i)}`, 1])),
+      ),
+    ],
+    ['wrong keys nested in each other', '{"A":'.repeat(2000) + '1' + '}'.repeat(2000)],
+    [
+      'wrong keys under a very long one',
+      JSON.stringify({
+        ['a'.repeat(20_000)]: Object.fromEntries(
+          Array.from({ length: 200 }, (_, i) => [`B${String(i)}`, 1]),
+        ),
+      }),
+    ],
+  ];
+
+  it.each(REFUSED)('%s: 100 details, each naming a short field', async (_name, body) => {
+    const res = await createTestApp().request('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    const details = await detailsOf(res);
+
+    expect(details).toHaveLength(100);
+    expect(Math.max(...details.map(({ field }) => field.length))).toBeLessThanOrEqual(201);
+  });
+
+  it('a dictionary with thousands of wrong values: the first 100, named as sent', async () => {
+    const values = Object.fromEntries(
+      Array.from({ length: 5000 }, (_, i) => [`k${String(i)}`, 'x']),
+    );
+    const details = await refuse(z.record(z.string(), z.number()), values);
+
+    expect(details).toHaveLength(100);
+    expect(details[0]).toEqual({ field: 'f.k0', message: 'Expected number, received string' });
+  });
+
+  it('a field name over 200 characters is cut and marked', async () => {
+    const [detail] = await refuse(z.record(z.string(), z.number()), { ['a'.repeat(300)]: 'x' });
+
+    expect(detail.field).toBe(`f.${'a'.repeat(198)}…`);
   });
 });

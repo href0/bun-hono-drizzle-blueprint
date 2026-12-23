@@ -40,13 +40,14 @@ userRoutes.get('/:id', describeEndpoint({ … }), validate({ params: uuidParamSc
 - **An id field** is `z.guid()`, never `z.uuid()` (R96, D93): PostgreSQL also stores UUIDs without an RFC 9562 version, and `z.uuid()` would make such rows unreachable.
 - **Built-in messages** keep the wording of Zod 3 (D92): `builtInMessage` (`src/config/validation-messages.ts`), given to every parse by `validate()` and `parseEnv()`. A message in the schema wins; on a format (`z.guid('…')`, `z.email('…')`) it also replaces *Required*, so write one there only when it fits a missing value too.
 - **Arrays in a request** always carry `.max()` (R95), vendor payloads included: validation collects an issue per wrong element, so an array without a bound lets one request take the memory of the process. `test/openapi.e2e.test.ts` fails with the endpoint and the field when `maxItems` is missing from the document.
+- **Dictionaries with checked values** (`z.record(z.string(), z.number())`) have the same weakness, and neither Zod nor R95 bounds them: the answer stays small (§4), the memory validation takes does not. Prefer a `{ key, value }` array with `.max()`; where a dictionary is unavoidable, count its keys before its values are read: `z.record(z.string(), z.unknown()).refine((all) => Object.keys(all).length <= 100, { error: '…' }).pipe(z.record(z.string(), z.number()))`.
 - **Free-form dictionaries**: `validate({ body, preserveKeys: ['metadata'] })` — the listed top-level fields are neither checked for casing nor converted. In public contracts prefer `{ key, value }` arrays.
 - **Vendor payloads**: `validate({ body, bodyKeys: 'verbatim' })` keeps the vendor's casing — only in `*.webhook.*` files ([auth-and-inbound.md](auth-and-inbound.md) §5).
 
 ## 3. snake_case in both directions
 
 - **Responses**: every key is snake_case — converted by `ApiResponse.toJSON()` and `globalErrorHandler`. Never convert casing by hand.
-- **Requests (body & query)**: clients send snake_case. Any other casing (`fullName`, `full-name`) is rejected with 400 `ERR_NON_SNAKE_CASE_KEY`, `details` listing each key exactly as sent. Accepted payloads are converted to camelCase before Zod, so DTOs stay camelCase. Route params are not converted.
+- **Requests (body & query)**: clients send snake_case. Any other casing (`fullName`, `full-name`) is rejected with 400 `ERR_NON_SNAKE_CASE_KEY`, `details` naming each key as sent (within the bounds of §4). Accepted payloads are converted to camelCase before Zod, so DTOs stay camelCase. Route params are not converted.
 - **Known limitation — response dictionaries**: `preserveKeys` applies to requests only; a dictionary echoed in a response is converted too (`{ someKey: 1 }` → `{ some_key: 1 }`). A response-side opt-out is added only when a real need appears.
 - **TypeScript**: no snake_case identifiers anywhere (ESLint `@typescript-eslint/naming-convention`); only SQL names in Drizzle schemas are snake_case ([naming.md](naming.md)).
 
@@ -88,6 +89,7 @@ Built in one place (`buildErrorBody()` in `src/core/response/error-response.ts`,
 - `error.code` only from `APP_ERROR_CODES` (`src/core/errors/error-codes.ts`): an `'ERR_*'` literal or a dynamically built code anywhere else in `src/` is rejected by ESLint `ERROR_CODE_SYNTAX_RULES`.
 - `error.origin` is `APP`, or the integration code for an external failure; `EXTERNAL_SERVICE_ERROR` also carries `error.vendor_name` (from `INTEGRATION_REGISTRY`).
 - `details[].field` is always snake_case (`address.postal_code`); Zod field messages are not translated (known limitation).
+- A validation error lists at most the first 100 problems, and a field name over 200 characters is cut and ends in `…` (D96, `validate()`): every entry repeats the whole path, so without a bound a request of 29 KB took an answer of 24 MB, and as much in the log. A client that shows every mistake of a longer list validates it itself first.
 - A 500 (`InternalServerError` or an unknown error) never exposes its message or details — they are logged only.
 - A 429 with `retryAfterSeconds` sends `Retry-After`.
 
