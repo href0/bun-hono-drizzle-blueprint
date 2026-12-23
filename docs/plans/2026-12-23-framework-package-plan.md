@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: butir 1–5 selesai (butir 5 menunggu review dan commit); berikutnya acceptance kombinasi 1–4 dan checkpoint nilai ulang (D97) |
+| Status | IN PROGRESS — Langkah 2: butir 1–5 selesai dan di-commit, acceptance kombinasi 1–4 lulus; berikutnya checkpoint 🔍 dan nilai ulang (D97) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–4 Langkah 2 di-commit (butir 4 = `9ba3199`), belum di-push, belum ada PR. Butir 5 selesai di working tree, belum di-commit.
+**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR.
 **Sudah diputuskan — jangan tanya lagi**: D97–D105 dan isi Langkah 2 (disetujui 2026-12-23).
-**Berikutnya**: minta izin commit butir 5, usulan pesan `refactor(database/schema): let a project check the conventions of its own tables`. Setelah itu acceptance kombinasi 1–4 pada commit itu (sekitar 11 menit, minta izin), lalu checkpoint 🔍: nilai ulang D97, temuan T1, lalu STOP.
+**Berikutnya**: checkpoint 🔍 Langkah 2: daftar periksa `docs/plans/README.md` untuk butir 1–5, nilai ulang D97, dan temuan T1. Laporkan, lalu STOP.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 **Konteks untuk sesi baru**:
@@ -119,7 +119,7 @@ Pertanyaan yang harus terjawab:
 - [x] Sebuah test mendaftarkan kode error, grup konfigurasi, rute publik, dan tabel milik "proyek" tanpa menyunting `src/core`
 - [x] `git grep "partner:start" -- src/core` kosong; proyek `setup --no-partner` tetap tanpa jejak partner
 - [x] Dua grup konfigurasi yang salah, satu platform dan satu proyek, muncul dalam satu laporan
-- [ ] Kontrak API tidak berubah; `validate:full`, `build`, `test:int`, `verify:scaffold` hijau; acceptance kombinasi 1–4 pada commit terakhir
+- [x] Kontrak API tidak berubah; `validate:full`, `build`, `test:int`, `verify:scaffold` hijau; acceptance kombinasi 1–4 pada commit terakhir
 - [ ] Checkpoint 🔍 dan nilai ulang D97 dilaporkan, lalu STOP
 
 **Temuan**:
@@ -153,3 +153,4 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | 2 | D103 dan D104 disetujui, keduanya (a). Butir 3: `src/core/partner`, `InboundChannel` + `INBOUND_CHANNELS`, `defineCachePrefix()`, `src/config/partner.ts`, rule `core-without-partner`; pengecualian di `platform-config-only` dihapus. Contract guard: kode partner tidak lagi diizinkan di semua route; `documentsForbidden()` mengizinkan kodenya di route-nya sendiri. 1.614 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau. `openapi:update` dijalankan user: hanya urutan enam kode partner di `openapi.json` yang berubah, tidak ada perubahan kontrak. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` (tanpa jejak partner di `src/` dan `test/`, semua gate dan 1.108 test) hijau. Chaos test: sembilan kerusakan tertangkap. Penyimpangan: kode error dan prefix cache mendaftar sendiri, sedangkan rute, autentikasi, dan dokumen API lewat daftar eksplisit (D103) |
 | 2026-12-23 | 2 | Butir 3 di-commit (`9472336`). D105 disetujui (a). Butir 4: `PUBLIC_ROUTES` di `src/app.ts` memuat `AUTH_PUBLIC_ROUTES` milik modul `auth`; `authenticate({ publicRoutes })` menggantikan `isPublic` dan tidak punya daftar bawaan; proyek contoh mendapat rute publik sendiri. 1.619 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` hijau. Chaos test: tujuh kerusakan tertangkap. Penyimpangan: dua daftar tabel pindah ke butir 5 (disetujui) |
 | 2026-12-23 | 2 | Butir 4 di-commit (`9ba3199`). Butir 5: `schemaViolations(schema, { appendOnlyTables, permanentUniqueIndexes })` di `test/helpers/table-conventions.ts`, `PLATFORM_APPEND_ONLY_TABLES` di file sendiri, dua tabel milik proyek di proyek contoh. Penjagaan baru: skema tanpa tabel dan pengecualian tanpa alasan ditolak. 1.620 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau; tabel, migrasi, dan kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` hijau. Chaos test: dua belas kerusakan tertangkap. Penyimpangan: tidak ada |
+| 2026-12-23 | 2 | Butir 5 di-commit (`e04b5ca`). Acceptance kombinasi 1–4 pada commit itu dijalankan user dengan `bun run env dev`: tahap A, B, dan C lulus di keempatnya (2m31s, 2m59s, 4m19s, 3m54s). Tahap D dilewati karena Docker tidak berjalan; dibuktikan job `docker` di CI setelah push |
