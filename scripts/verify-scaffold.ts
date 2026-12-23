@@ -324,7 +324,7 @@ const { token } = await signAccessToken({ userId: '0192f1d0-0000-7000-8000-00000
 // partner:start
 // Partner routes need a signed request: a probe credential behind the real partnerAuth() lookup.
 const { partnerCredentialsService } = await import('./src/modules/partner-credentials/partner-credentials.service.ts');
-const { hashPartnerApiKey, partnerSecretCipher } = await import('./src/core/security/partner-credentials.ts');
+const { hashPartnerApiKey, partnerSecretCipher } = await import('./src/core/partner/index.ts');
 const { partnerSignatureHeaders } = await import('./src/utils/partner-signature.util.ts');
 const probeKey = 'pk_verify_scaffold_probe';
 const probeSecret = 'verify-scaffold-probe-secret';

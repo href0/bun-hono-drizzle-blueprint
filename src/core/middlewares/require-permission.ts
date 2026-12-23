@@ -3,6 +3,7 @@ import { uniqueSymbol } from 'hono-openapi';
 import { getRequestContext } from '../context/request-context';
 import { APP_ERROR_CODES, ForbiddenError, type AppErrorCode } from '../errors';
 import { I18N_MESSAGES } from '../i18n/messages';
+import { allowDocumentedError, CONTRACT_CHECKS } from '../openapi/contract-guard';
 import { documentErrors } from '../openapi/describe-endpoint';
 import type { PermissionEndpointsSource, PermissionLookup } from '../security/rbac';
 import { currentUser } from './authenticate';
@@ -23,14 +24,19 @@ const permissionForbidden = (): ForbiddenError =>
 
 /**
  * Documents the 403 (with `code`) in OpenAPI from the middleware itself, like `validate()` documents
- * 400, plus who is allowed: arrays of several middlewares on one route are concatenated.
+ * 400, plus who is allowed: arrays of several middlewares on one route are concatenated. What it
+ * documents it may send: the contract guard is told so when testing.
  */
 export const documentsForbidden = (
   middleware: MiddlewareHandler,
   code: AppErrorCode,
   allowedCallers: readonly string[] = [],
-): MiddlewareHandler =>
-  Object.assign(middleware, {
+): MiddlewareHandler => {
+  const checked: MiddlewareHandler = (c, next) => {
+    allowDocumentedError(403, code);
+    return middleware(c, next);
+  };
+  return Object.assign(CONTRACT_CHECKS ? checked : middleware, {
     [uniqueSymbol]: {
       spec: {
         ...documentErrors([{ status: 403, codes: [code] }]),
@@ -38,6 +44,7 @@ export const documentsForbidden = (
       },
     },
   });
+};
 
 /**
  * Makes the signed-in user's effective permissions available to the guards below (D49, D53):

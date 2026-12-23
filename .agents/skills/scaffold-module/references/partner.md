@@ -203,12 +203,8 @@ export const <camelPlural>Service = new <PascalPlural>Service();
 ### Step 7: Create Partner Controller (`src/modules/<name>/<name>.partner.controller.ts`)
 
 ```typescript
-import {
-  asyncHandler,
-  currentPartner,
-  getValidatedBody,
-  getValidatedParams,
-} from '../../core/middlewares';
+import { asyncHandler, getValidatedBody, getValidatedParams } from '../../core/middlewares';
+import { currentPartner } from '../../core/partner';
 import { ApiResponse } from '../../core/response';
 import type { Create<PascalSingular>Dto, <PascalSingular>ReferenceParamDto } from './<name>.dto';
 import { <UPPER_SINGULAR>_MESSAGES } from './<name>.messages';
@@ -412,14 +408,14 @@ describe('to<PascalSingular>Response', () => {
 
 ### Step 13: Create Partner Controller Test (`src/modules/<name>/<name>.partner.controller.test.ts`)
 
-The controller is tested behind a stand-in for `partnerAuth()` that marks the request as coming from a verified partner; signing itself is tested in `src/core/middlewares/partner-auth.test.ts` and end to end in `test/partner-gateway.e2e.test.ts` (signed requests through `createApp()`).
+The controller is tested behind a stand-in for `partnerAuth()` that marks the request as coming from a verified partner; signing itself is tested in `src/core/partner/partner-auth.test.ts` and end to end in `test/partner-gateway.e2e.test.ts` (signed requests through `createApp()`).
 
 ```typescript
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { Hono } from 'hono';
 import { Temporal } from 'temporal-polyfill';
-import { setAuthenticatedPartner } from '../../core/context/request-context';
 import { globalErrorHandler, requestContextMiddleware } from '../../core/middlewares';
+import { setAuthenticatedPartner } from '../../core/partner';
 import type { <PascalSingular> } from '../../database/schema';
 import { <camelPlural>PartnerRoutes } from './<name>.partner.routes';
 import { <camelPlural>Service } from './<name>.service';

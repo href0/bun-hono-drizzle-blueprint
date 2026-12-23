@@ -1,29 +1,32 @@
 import type { MiddlewareHandler } from 'hono';
-import { partnerConfig } from '../../config';
+import { partnerConfig } from '../../config/partner';
 import { nowInstant } from '../../utils/datetime.util';
 import { matchesAnyIpRule } from '../../utils/ip-match.util';
 import { PARTNER_HEADERS, verifyV1 } from '../../utils/partner-signature.util';
 import { matchRoutePattern } from '../../utils/route-match.util';
 import type { SecretCipher } from '../../utils/secret-cipher.util';
 import { CACHE_KEYS, cacheService, type CacheService } from '../cache';
-import {
-  getAuthenticatedPartner,
-  getClientIp,
-  setAuthenticatedPartner,
-  type AuthenticatedPartner,
-} from '../context/request-context';
+import { getClientIp } from '../context/request-context';
 import {
   ApiError,
-  APP_ERROR_CODES,
   ForbiddenError,
   InternalServerError,
   TooManyRequestsError,
   UnauthorizedError,
+  type AppErrorCode,
 } from '../errors';
-import { I18N_MESSAGES } from '../i18n/messages';
+import type { LocalizedMessage } from '../i18n/translate';
 import { logger } from '../logger';
-import { hashPartnerApiKey, partnerSecretCipher } from '../security/partner-credentials';
-import { UNKNOWN_CLIENT_IP } from './client-ip';
+import { UNKNOWN_CLIENT_IP } from '../middlewares/client-ip';
+import { PARTNER_CACHE_KEYS } from './partner-cache';
+import {
+  getAuthenticatedPartner,
+  setAuthenticatedPartner,
+  type AuthenticatedPartner,
+} from './partner-context';
+import { hashPartnerApiKey, partnerSecretCipher } from './partner-credentials';
+import { PARTNER_ERRORS } from './partner.errors';
+import { PARTNER_MESSAGES } from './partner.messages';
 
 const API_KEY_PATTERN = /^[\x21-\x7e]{1,256}$/;
 /** Unix epoch milliseconds. */
@@ -85,8 +88,8 @@ class PartnerRejection extends Error {
 
 const unauthorized = (
   reason: PartnerRejectionReason,
-  message: (typeof I18N_MESSAGES)[keyof typeof I18N_MESSAGES],
-  code: (typeof APP_ERROR_CODES)[keyof typeof APP_ERROR_CODES],
+  message: LocalizedMessage,
+  code: AppErrorCode,
 ): PartnerRejection => new PartnerRejection(reason, new UnauthorizedError(message, { code }));
 
 /**
@@ -138,16 +141,16 @@ export const partnerAuth = ({
       ) {
         throw unauthorized(
           'headers_missing',
-          I18N_MESSAGES.PARTNER_HEADERS_MISSING,
-          APP_ERROR_CODES.PARTNER_HEADERS_MISSING,
+          PARTNER_MESSAGES.HEADERS_MISSING,
+          PARTNER_ERRORS.PARTNER_HEADERS_MISSING,
         );
       }
 
       if (Math.abs(nowMs() - Number(timestamp)) > toleranceMs) {
         throw unauthorized(
           'timestamp_out_of_window',
-          I18N_MESSAGES.PARTNER_REPLAY_REJECTED,
-          APP_ERROR_CODES.PARTNER_REPLAY_REJECTED,
+          PARTNER_MESSAGES.REPLAY_REJECTED,
+          PARTNER_ERRORS.PARTNER_REPLAY_REJECTED,
         );
       }
 
@@ -155,8 +158,8 @@ export const partnerAuth = ({
       if (!credential) {
         throw unauthorized(
           'invalid_key',
-          I18N_MESSAGES.PARTNER_INVALID_KEY,
-          APP_ERROR_CODES.PARTNER_INVALID_KEY,
+          PARTNER_MESSAGES.INVALID_KEY,
+          PARTNER_ERRORS.PARTNER_INVALID_KEY,
         );
       }
       partnerCode = credential.partnerCode;
@@ -164,8 +167,8 @@ export const partnerAuth = ({
       if (!credential.isActive) {
         throw unauthorized(
           'inactive',
-          I18N_MESSAGES.PARTNER_INVALID_KEY,
-          APP_ERROR_CODES.PARTNER_INVALID_KEY,
+          PARTNER_MESSAGES.INVALID_KEY,
+          PARTNER_ERRORS.PARTNER_INVALID_KEY,
         );
       }
 
@@ -175,8 +178,8 @@ export const partnerAuth = ({
       ) {
         throw new PartnerRejection(
           'ip_forbidden',
-          new ForbiddenError(I18N_MESSAGES.PARTNER_IP_FORBIDDEN, {
-            code: APP_ERROR_CODES.PARTNER_IP_FORBIDDEN,
+          new ForbiddenError(PARTNER_MESSAGES.IP_FORBIDDEN, {
+            code: PARTNER_ERRORS.PARTNER_IP_FORBIDDEN,
           }),
         );
       }
@@ -187,8 +190,8 @@ export const partnerAuth = ({
       ) {
         throw new PartnerRejection(
           'route_forbidden',
-          new ForbiddenError(I18N_MESSAGES.PARTNER_ROUTE_FORBIDDEN, {
-            code: APP_ERROR_CODES.PARTNER_ROUTE_FORBIDDEN,
+          new ForbiddenError(PARTNER_MESSAGES.ROUTE_FORBIDDEN, {
+            code: PARTNER_ERRORS.PARTNER_ROUTE_FORBIDDEN,
           }),
         );
       }
@@ -219,19 +222,19 @@ export const partnerAuth = ({
       if (!signed) {
         throw unauthorized(
           'signature_invalid',
-          I18N_MESSAGES.PARTNER_SIGNATURE_INVALID,
-          APP_ERROR_CODES.PARTNER_SIGNATURE_INVALID,
+          PARTNER_MESSAGES.SIGNATURE_INVALID,
+          PARTNER_ERRORS.PARTNER_SIGNATURE_INVALID,
         );
       }
 
       // After the signature: an unsigned request cannot burn a partner's nonces.
       if (
-        !(await cache.setIfAbsent(CACHE_KEYS.partnerNonce(partnerCode, nonce), 1, nonceTtlSeconds))
+        !(await cache.setIfAbsent(PARTNER_CACHE_KEYS.nonce(partnerCode, nonce), 1, nonceTtlSeconds))
       ) {
         throw unauthorized(
           'nonce_reused',
-          I18N_MESSAGES.PARTNER_REPLAY_REJECTED,
-          APP_ERROR_CODES.PARTNER_REPLAY_REJECTED,
+          PARTNER_MESSAGES.REPLAY_REJECTED,
+          PARTNER_ERRORS.PARTNER_REPLAY_REJECTED,
         );
       }
 

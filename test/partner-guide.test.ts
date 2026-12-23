@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import packageJson from '../package.json';
-import { APP_ERROR_CODES } from '../src/core/errors/error-codes';
+import { PARTNER_ERRORS } from '../src/core/partner';
 import { canonicalQuery, PARTNER_HEADERS } from '../src/utils/partner-signature.util';
 import { PARTNER_SIGNING_VECTORS, PARTNER_TEST_SECRET } from './helpers/partner-signing-vectors';
 
@@ -35,9 +35,7 @@ describe('partner integration guide (docs/partner-integration-guide.md)', () => 
   });
 
   it('documents every ERR_PARTNER_* code', () => {
-    const partnerCodes = Object.values(APP_ERROR_CODES).filter((code) =>
-      code.startsWith('ERR_PARTNER_'),
-    );
+    const partnerCodes = Object.values(PARTNER_ERRORS);
     expect(partnerCodes.length).toBe(6);
     for (const code of partnerCodes) expect(guide).toContain(`\`${code}\``);
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
-import { setAuthenticatedPartner } from '../../core/context/request-context';
 import { globalErrorHandler, requestContextMiddleware } from '../../core/middlewares';
+import { setAuthenticatedPartner } from '../../core/partner';
 import { partnerGatewayRoutes } from './partner-gateway.partner.routes';
 
 /** The routes behind a stand-in for partnerAuth() (signing itself: partner-auth.test.ts). */

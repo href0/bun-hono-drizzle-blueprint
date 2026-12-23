@@ -72,26 +72,36 @@ module.exports = {
       name: 'config-through-barrel',
       severity: 'error',
       comment:
-        'Import configuration from src/config (the barrel; src/core and src/database: src/config/platform): only a barrel checks that every group is valid (D88). A group file imported directly could hand out a stand-in of an invalid config.',
+        'Import configuration from src/config (the barrel; src/core and src/database: src/config/platform; an optional feature: its own src/config/<feature>.ts): only a barrel checks that every group is valid (D88). A group file imported directly could hand out a stand-in of an invalid config.',
       from: { path: '^src/', pathNot: '^src/config/' },
-      to: { path: '^src/config/', pathNot: '^src/config/(index|platform)\\.ts$' },
+      to: {
+        path: '^src/config/',
+        pathNot: [
+          '^src/config/(index|platform)\\.ts$',
+          // partner:start
+          '^src/config/partner\\.ts$',
+          // partner:end
+        ],
+      },
     },
     {
       name: 'platform-config-only',
       severity: 'error',
       comment:
         'The platform (src/core, src/database) reads its own configuration groups from src/config/platform, never the barrel of the project (D102): it must not know what a project configures.',
-      from: {
-        path: '^src/(core|database|utils)/',
-        pathNot: [
-          // partner:start
-          // Until the partner gateway is a feature of its own.
-          '^src/core/(middlewares/partner-auth|security/partner-credentials)\\.ts$',
-          // partner:end
-        ],
-      },
+      from: { path: '^src/(core|database|utils)/' },
       to: { path: '^src/config/index\\.ts$' },
     },
+    // partner:start
+    {
+      name: 'core-without-partner',
+      severity: 'error',
+      comment:
+        'The partner gateway is an optional feature of its own (D104): only src/app.ts and the partner modules import src/core/partner and its configuration, so an application that does not use it neither loads it nor is asked for its keys.',
+      from: { path: '^src/(core|database|utils|integrations)/', pathNot: '^src/core/partner/' },
+      to: { path: '^src/(core/partner/|config/partner)' },
+    },
+    // partner:end
     {
       name: 'strict-core-isolation',
       severity: 'error',

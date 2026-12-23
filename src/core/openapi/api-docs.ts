@@ -5,6 +5,7 @@ import { toSnakeCaseOpenApi } from '../../utils/openapi-case.util';
 import { addCommonHeaders } from './common-headers';
 import { APP_ERROR_CODES } from '../errors/error-codes';
 import { errorRegistry } from '../errors/error-registry';
+import { inboundChannelOf, type InboundChannel } from '../security/inbound-channel';
 import {
   ERROR_CODE_LIST,
   ERROR_CODES_KEY,
@@ -52,23 +53,6 @@ const BEARER_ERRORS: readonly ErrorSpec[] = [
     ],
   },
 ];
-// partner:start
-const PARTNER_ERRORS: readonly ErrorSpec[] = [
-  {
-    status: 401,
-    codes: [
-      APP_ERROR_CODES.PARTNER_HEADERS_MISSING,
-      APP_ERROR_CODES.PARTNER_INVALID_KEY,
-      APP_ERROR_CODES.PARTNER_REPLAY_REJECTED,
-      APP_ERROR_CODES.PARTNER_SIGNATURE_INVALID,
-    ],
-  },
-  {
-    status: 403,
-    codes: [APP_ERROR_CODES.PARTNER_IP_FORBIDDEN, APP_ERROR_CODES.PARTNER_ROUTE_FORBIDDEN],
-  },
-];
-// partner:end
 const WEBHOOK_ERRORS: readonly ErrorSpec[] = [
   { status: 401, codes: [APP_ERROR_CODES.WEBHOOK_SIGNATURE_INVALID] },
 ];
@@ -77,34 +61,11 @@ const addErrorCodes = (operation: SecuredOperation, specs: readonly ErrorSpec[])
   operation[ERROR_CODE_LIST] = [...(operation[ERROR_CODE_LIST] ?? []), ...errorCodeEntries(specs)];
 };
 
-// partner:start
-/** The four signing headers of a partner request (spec v1), all required together. */
-const PARTNER_SECURITY_SCHEMES = {
-  partnerKey: { type: 'apiKey', in: 'header', name: 'x-partner-key' },
-  partnerTimestamp: {
-    type: 'apiKey',
-    in: 'header',
-    name: 'x-partner-timestamp',
-    description: 'Unix epoch milliseconds',
-  },
-  partnerNonce: {
-    type: 'apiKey',
-    in: 'header',
-    name: 'x-partner-nonce',
-    description: '16-64 of [A-Za-z0-9_-], single use',
-  },
-  partnerSignature: {
-    type: 'apiKey',
-    in: 'header',
-    name: 'x-partner-signature',
-    description: 'HMAC-SHA256 hex of the canonical request (signing spec v1)',
-  },
-} as const;
-
-const PARTNER_REQUIREMENT = Object.fromEntries(
-  Object.keys(PARTNER_SECURITY_SCHEMES).map((name) => [name, []]),
-);
-// partner:end
+/** The inbound channels of the versioned API (`<base>/v1`), each with its own guard. */
+export interface ChannelDocs {
+  basePath: string;
+  channels: readonly InboundChannel[];
+}
 
 /** Vendor webhooks under one prefix (`<base>/webhooks`), each verified by its own signature header. */
 export interface WebhookDocs {
@@ -115,10 +76,8 @@ export interface WebhookDocs {
 /** How `createApp()` authenticates each operation; the document marks them the same way. */
 export interface SecurityRules {
   requiresAuthentication?: RequiresAuthentication;
-  // partner:start
-  /** Operations behind `partnerAuth()`: documented with the partner signing headers instead. */
-  requiresPartnerSignature?: RequiresAuthentication;
-  // partner:end
+  /** Operations behind the guard of an inbound channel: documented with its headers and errors. */
+  inbound?: ChannelDocs;
   /** Operations behind a vendor's `webhookAuth()`: documented with that vendor's signature header. */
   webhooks?: WebhookDocs;
 }
@@ -148,35 +107,41 @@ const webhookVendorOf = (webhooks: WebhookDocs | undefined, path: string): strin
   return webhooks.vendors.find((entry) => entry.vendor === segment)?.vendor;
 };
 
+/** The inbound channel of an operation (`<base>/v1<prefix>/…`), if the path is one. */
+const channelOf = (inbound: ChannelDocs | undefined, path: string): InboundChannel | undefined =>
+  inbound && path.startsWith(`${inbound.basePath}/`)
+    ? inboundChannelOf(inbound.channels, path.slice(inbound.basePath.length))
+    : undefined;
+
 /**
- * Marks every operation that `authenticate()` protects (`bearerAuth` + 401) and every vendor
- * webhook (the vendor's signature header + 401).
+ * Marks every operation that `authenticate()` protects (`bearerAuth` + 401), every one of an
+ * inbound channel (its headers + the statuses its guard sends) and every vendor webhook (the
+ * vendor's signature header + 401).
  */
-// partner:start
-// Operations behind `partnerAuth()` get the partner signing headers + 401, 403.
-// partner:end
 const addSecurity = (document: OpenApiDocument, rules: SecurityRules): OpenApiDocument => {
   const requiresAuthentication = rules.requiresAuthentication ?? ((): boolean => false);
-  // partner:start
-  const requiresPartnerSignature = rules.requiresPartnerSignature ?? ((): boolean => false);
-  // partner:end
   for (const [path, item] of Object.entries(document.paths)) {
     for (const [method, operation] of Object.entries(item as Record<string, SecuredOperation>)) {
       const webhookVendor = webhookVendorOf(rules.webhooks, path);
+      const channel = channelOf(rules.inbound, path);
       if (webhookVendor !== undefined) {
         operation.security = [{ [webhookSchemeName(webhookVendor)]: [] }];
         operation.responses = { ...operation.responses, 401: errorResponseObject(401) };
         addErrorCodes(operation, WEBHOOK_ERRORS);
-        // partner:start
-      } else if (requiresPartnerSignature(method.toUpperCase(), path)) {
-        operation.security = [PARTNER_REQUIREMENT];
+      } else if (channel !== undefined) {
+        operation.security = [
+          Object.fromEntries(Object.keys(channel.securitySchemes).map((name) => [name, []])),
+        ];
         operation.responses = {
           ...operation.responses,
-          401: errorResponseObject(401),
-          403: errorResponseObject(403),
+          ...Object.fromEntries(
+            channel.errors.map((spec) => {
+              const status = typeof spec === 'number' ? spec : spec.status;
+              return [String(status), errorResponseObject(status)];
+            }),
+          ),
         };
-        addErrorCodes(operation, PARTNER_ERRORS);
-        // partner:end
+        addErrorCodes(operation, channel.errors);
       } else if (requiresAuthentication(method.toUpperCase(), path)) {
         operation.security = [{ bearerAuth: [] }];
         operation.responses = { ...operation.responses, 401: errorResponseObject(401) };
@@ -238,9 +203,11 @@ export const buildOpenApiDocument = async (
       components: {
         securitySchemes: {
           bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-          // partner:start
-          ...PARTNER_SECURITY_SCHEMES,
-          // partner:end
+          ...Object.fromEntries(
+            (security.inbound?.channels ?? []).flatMap((channel) =>
+              Object.entries(channel.securitySchemes),
+            ),
+          ),
           ...webhookSecuritySchemes(security.webhooks),
         },
       },

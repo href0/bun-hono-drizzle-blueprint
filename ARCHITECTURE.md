@@ -97,8 +97,9 @@ One factory serves `src/index.ts` and every e2e test, so tests run the productio
     rejectionLimit()      on the self-authenticated prefixes: per IP only 401/403 answers count
  7. health                public, outside /v1
  8. webhookAuth(vendor)   per WEBHOOK_VENDORS, then requireVerifiedWebhook() → fail-closed
- 9. partnerAuth()         <base>/v1/partner/* (signing v1) <!-- partner -->
-10. authenticate()        <base>/v1/* default-deny, except PUBLIC_ROUTES and routes a guard above verified
+ 9. channel guards        per INBOUND_CHANNELS, <base>/v1<prefix>/*
+    partnerAuth()         <base>/v1/partner/* (signing v1) <!-- partner -->
+10. authenticate()        <base>/v1/* default-deny, except PUBLIC_ROUTES and callers a channel guard above verified
 11. v1 router             modules (requirePermission / allowAnyUser per route); mountApiDocs() (off in production)
 12. onError / notFound    globalErrorHandler, notFoundHandler (error envelope)
 ```
@@ -295,11 +296,11 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 
 | ID | Rule | Enforcer |
 |---|---|---|
-| R38 | Default-deny `<base>/v1/*`; public only through `PUBLIC_ROUTES` | [test:default-deny.e2e] [test:public-routes] [test:authenticate] |
+| R38 | Default-deny `<base>/v1/*`; public only through `PUBLIC_ROUTES`; a route of an inbound channel (`INBOUND_CHANNELS`, D103) only for a caller its guard verified | [test:default-deny.e2e] [test:public-routes] [test:authenticate] [test:inbound-channel] [test:extension-points] |
 | R39 | Per-route authorization by permission (D47–D53): `requirePermission` / `requireSelfOrPermission` → 403 `ERR_PERMISSION_FORBIDDEN`, `allowAnyUser` for every signed-in user, documented in OpenAPI (`x-allowed-callers`); permissions resolved per request, never from the token; whoever changes access gives only permissions they hold (403 `ERR_PERMISSION_ESCALATION_FORBIDDEN`, super admin excepted); `super_admin` is given and taken only by a super admin, never from oneself or from the last active holder; another user's account (email, password, active flag, delete, restore) is changed only by someone holding every permission it holds, and the last active super admin is never deleted or deactivated | [test:require-permission] [test:openapi.e2e] [test:rbac] [test:rbac-grant-guard.util] [test:account-access] [test:users.service] |
 | R40 | Refresh token only in an HttpOnly cookie, rotated; reuse revokes the whole family | [test:auth.service] [test:auth.e2e] [test:auth] |
 | R41 | Cookie endpoints use `csrfProtection()` | [test:csrf] [test:auth.e2e] |
-| R42 | Partner routes only through `partnerAuth()` (signing v1, IP, `allowed_routes`, nonce, rate limit), also with a bearer token | [test:partner-auth] [test:default-deny.e2e] [test:partner] | <!-- partner -->
+| R42 | Partner routes only through `partnerAuth()` (signing v1, IP, `allowed_routes`, nonce, rate limit), also with a bearer token; the gateway is an optional feature of its own (`src/core/partner`, D104) that nothing else in `src/core` imports | [test:partner-auth] [test:partner-channel] [test:default-deny.e2e] [test:partner] [depcruise:core-without-partner] | <!-- partner -->
 <!-- no-partner: | R42 | Partner gateway: removed by `bun run setup --no-partner` (D39) — no partner routes | [review-only] | -->
 | R43 | Helpers per channel: a channel's helpers only in its files (`*.<channel>.*`), `requirePermission` / `requireSelfOrPermission` / `allowAnyUser` / `currentUser` never there (`*.webhook.*`, …) | [eslint:local/inbound-channel] |
 | R44 | Channel routers only under their prefix (`*.webhook.routes.ts` under `/webhooks`, …) | [test:structure] |
@@ -325,7 +326,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 |---|---|---|
 | R54 | Redis only through `CacheService` (`redis.client` / `ioredis` banned in modules & integrations) | [eslint:CACHE_CLIENT_IMPORT_PATTERN] [depcruise:redis-client-only-in-cache] |
 | R55 | Fail-open, automatic prefix, `FLUSHALL` / `FLUSHDB` / `KEYS` blocked, atomic `increment` / `setIfAbsent` | [test:cache.service] [test:redis.client] [test:redis] |
-| R56 | Keys from `CACHE_KEYS` — an AST cannot tell a key string from any other string | [review-only] |
+| R56 | Keys from `CACHE_KEYS`, or built on a prefix of `defineCachePrefix()`, which refuses one that exists (D103) — an AST cannot tell a key string from any other string | [test:cache-keys] [review-only] |
 
 ### Configuration & platform
 

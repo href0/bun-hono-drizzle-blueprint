@@ -1,12 +1,14 @@
 import { z } from 'zod';
-import { CACHE_KEYS, CACHE_TTL, cacheService, type CacheService } from '../../core/cache';
+import { cacheService, type CacheService } from '../../core/cache';
 import { ConflictError, NotFoundError } from '../../core/errors';
-import type { PartnerGatewayCredential } from '../../core/middlewares/partner-auth';
 import {
   issuePartnerApiKey,
   issuePartnerSecret,
+  PARTNER_CACHE_KEYS,
+  PARTNER_CACHE_TTL,
   partnerSecretCipher,
-} from '../../core/security/partner-credentials';
+  type PartnerGatewayCredential,
+} from '../../core/partner';
 import { isUniqueViolation } from '../../database/unique-violation';
 import { afterCommit } from '../../database/transactional.decorator';
 import type { PartnerCredential } from '../../database/schema';
@@ -65,19 +67,19 @@ export class PartnerCredentialsService {
 
   /**
    * The partner gateway lookup (`partnerAuth()`): the live credential for an API key hash, cached
-   * (`CACHE_TTL.PARTNER_CREDENTIAL`), unknown keys too (`PARTNER_CREDENTIAL_MISS`) so a flood of
+   * (`PARTNER_CACHE_TTL.CREDENTIAL`), unknown keys too (`CREDENTIAL_MISS`) so a flood of
    * bad keys does not reach the database. Every change below drops the entry at once.
    */
   async findForGateway(apiKeyHash: string): Promise<PartnerGatewayCredential | null> {
     return this.cache.getOrSet(
-      CACHE_KEYS.partnerCredential(apiKeyHash),
-      CACHE_TTL.PARTNER_CREDENTIAL,
+      PARTNER_CACHE_KEYS.credential(apiKeyHash),
+      PARTNER_CACHE_TTL.CREDENTIAL,
       async () => {
         const credential = await this.repo.findByApiKeyHash(apiKeyHash);
         return credential ? toGatewayCredential(credential) : null;
       },
       {
-        negativeTtl: CACHE_TTL.PARTNER_CREDENTIAL_MISS,
+        negativeTtl: PARTNER_CACHE_TTL.CREDENTIAL_MISS,
         revive: (raw) => gatewayCredentialSchema.parse(raw),
       },
     );
@@ -174,7 +176,7 @@ export class PartnerCredentialsService {
 
   /** Drops the gateway's cached view of a credential, so a change applies to the next request. */
   private async forget(apiKeyHash: string): Promise<void> {
-    await afterCommit(() => this.cache.del(CACHE_KEYS.partnerCredential(apiKeyHash)));
+    await afterCommit(() => this.cache.del(PARTNER_CACHE_KEYS.credential(apiKeyHash)));
   }
 }
 

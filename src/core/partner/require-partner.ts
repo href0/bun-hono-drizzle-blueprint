@@ -1,8 +1,9 @@
 import type { MiddlewareHandler } from 'hono';
-import { APP_ERROR_CODES, ForbiddenError } from '../errors';
-import { I18N_MESSAGES } from '../i18n/messages';
+import { ForbiddenError } from '../errors';
+import { documentsForbidden } from '../middlewares/require-permission';
 import { currentPartner } from './partner-auth';
-import { documentsForbidden } from './require-permission';
+import { PARTNER_ERRORS } from './partner.errors';
+import { PARTNER_MESSAGES } from './partner.messages';
 
 /**
  * Allows a partner route only to the given partner codes (D27), on top of the credential's
@@ -14,12 +15,12 @@ export const requirePartner = (...codes: [string, ...string[]]): MiddlewareHandl
   documentsForbidden(
     async (_c, next) => {
       if (!codes.includes(currentPartner().code)) {
-        throw new ForbiddenError(I18N_MESSAGES.PARTNER_ROUTE_FORBIDDEN, {
-          code: APP_ERROR_CODES.PARTNER_ROUTE_FORBIDDEN,
+        throw new ForbiddenError(PARTNER_MESSAGES.ROUTE_FORBIDDEN, {
+          code: PARTNER_ERRORS.PARTNER_ROUTE_FORBIDDEN,
         });
       }
       await next();
     },
-    APP_ERROR_CODES.PARTNER_ROUTE_FORBIDDEN,
+    PARTNER_ERRORS.PARTNER_ROUTE_FORBIDDEN,
     codes.map((code) => `partner:${code}`),
   );

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { Temporal } from 'temporal-polyfill';
-import { CACHE_KEYS, CACHE_TTL, type CacheService } from '../../core/cache';
+import type { CacheService } from '../../core/cache';
 import { ConflictError, NotFoundError } from '../../core/errors';
-import { hashPartnerApiKey } from '../../core/security/partner-credentials';
+import { hashPartnerApiKey, PARTNER_CACHE_KEYS, PARTNER_CACHE_TTL } from '../../core/partner';
 import type { NewPartnerCredential, PartnerCredential } from '../../database/schema';
 import { createSecretCipher } from '../../utils/secret-cipher.util';
 import type { PartnerCredentialsRepository } from './partner-credentials.repository';
@@ -212,7 +212,7 @@ describe('PartnerCredentialsService — gateway lookup cache', () => {
       calls,
     };
   };
-  const keyOf = (hash: string): string => CACHE_KEYS.partnerCredential(hash);
+  const keyOf = (hash: string): string => PARTNER_CACHE_KEYS.credential(hash);
 
   it('returns the gateway view of a live credential, cached, unknown keys negatively cached', async () => {
     const { service, calls } = serviceWith();
@@ -229,13 +229,13 @@ describe('PartnerCredentialsService — gateway lookup cache', () => {
     expect(calls.getOrSet).toEqual([
       {
         key: keyOf(stored.apiKeyHash),
-        ttl: CACHE_TTL.PARTNER_CREDENTIAL,
-        negativeTtl: CACHE_TTL.PARTNER_CREDENTIAL_MISS,
+        ttl: PARTNER_CACHE_TTL.CREDENTIAL,
+        negativeTtl: PARTNER_CACHE_TTL.CREDENTIAL_MISS,
       },
       {
         key: keyOf('f'.repeat(64)),
-        ttl: CACHE_TTL.PARTNER_CREDENTIAL,
-        negativeTtl: CACHE_TTL.PARTNER_CREDENTIAL_MISS,
+        ttl: PARTNER_CACHE_TTL.CREDENTIAL,
+        negativeTtl: PARTNER_CACHE_TTL.CREDENTIAL_MISS,
       },
     ]);
   });
