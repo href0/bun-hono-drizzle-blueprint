@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   existsSync,
   mkdirSync,
@@ -53,6 +53,10 @@ const migrated = (schema: string): string => {
 
 const migrationFiles = (root: string): string[] =>
   readdirSync(join(root, 'drizzle'), { recursive: true }).map(String).sort();
+
+// Each test starts drizzle-kit once or twice: about 2 s alone, more than the default limit of 5 s
+// when the machine runs other suites too (`bun run acceptance` runs four at once).
+setDefaultTimeout(30_000);
 
 describe('schemaDrift', () => {
   it('is in step right after db:generate, and leaves nothing behind', () => {

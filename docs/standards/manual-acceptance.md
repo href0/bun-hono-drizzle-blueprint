@@ -13,8 +13,9 @@ When: before every release (`git-workflow.md` §1.1), and after a change to `scr
 ## 2. How to run it
 
 ```bash
-bun run acceptance                         # terminal: environment, what this machine runs, tick the combinations, plan, confirm
+bun run acceptance                         # terminal: environment, what this machine runs, tick the combinations, how many at once, plan, confirm
 bun run env dev acceptance --combo 1,3     # no questions (an AI agent, automation); a = all
+bun run env dev acceptance --combo a --jobs 2   # two combinations at once (default 4; 1 = one after another)
 bun run acceptance --combo 1 --plan        # only the steps and the estimate
 bun run acceptance --clean                 # remove work folders and databases of earlier runs
 ```
@@ -32,6 +33,7 @@ Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acce
 
 - **The environment** (a terminal, no `--combo` / `--no-db`): when no PostgreSQL is configured the menu first asks which one provides PostgreSQL and Redis — dev (the first choice), test, or none (skip stage C); only environments whose file exists, never stg / demo / prod — and runs itself again through `bun run env <environment> acceptance`. It asks and never assumes: a local command names its environment ([configuration.md](configuration.md), D62). With `--combo` nothing is asked: name it yourself.
 - **The menu** (a terminal, no `--combo`): first the stages and what this machine can run — stage C with the PostgreSQL / Redis it would use, or `skipped: <reason>`; stage D `Docker is running`, or skipped —, then the combinations, all ticked (Space toggles one), the plan, and `Start the run?` (default No). Without a terminal nothing is asked: `--combo` is required.
+- **Several at once** (`--jobs <n>`, or the menu; default 4): each combination has its own work folder, port, database and Redis prefix, and needs about 1.6 GB of memory; on a smaller or busy machine choose fewer. Every line starts with its combination (`c1` … `c4`), with one live line per running one; image builds (stage D) wait for each other. A failing combination does not stop the others; Ctrl+C releases all of them. The table shows the time of each combination, `Elapsed` the time of the run.
 - **What it tests**: the commit `--ref` (default the last commit), cloned into a work folder `_acceptance/acceptance-<date>-<time>/` **next to** this repository — never the working tree; it says so when there are uncommitted changes.
 - **While it runs**: one line per step; on a terminal a spinner and a timer that keeps counting, then `✓ 1m52s` / `✗` / `-` (skipped, with the reason). In a pipe or a log file: one line per finished step plus a heartbeat every minute. At the end, a table: one row per combination, one column per stage, and the verdict: `All passed`, or `Passed, but not tested: stage C (<reason>)` when a stage was skipped — a release needs C.
 - **Output**: every command writes to the step's log (`combo-<n>/logs/<nn>-<stage>.log`), never to the screen. A failing step shows the expected and the actual result, the last 30 lines of its log and the log's path; the remaining steps of that combination are shown as skipped, and the next combination still runs. A command still running after 15 minutes is killed and reported as `timed out after 15 min`, not as an ordinary failure.

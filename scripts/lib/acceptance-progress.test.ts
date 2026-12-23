@@ -3,6 +3,7 @@ import {
   finishedLine,
   formatDuration,
   passedText,
+  ParallelProgress,
   ProgressReporter,
   summaryTable,
   type Clock,
@@ -144,5 +145,73 @@ describe('summaryTable', () => {
       '1 — new project  ✓ 1m30s  ✗ 30s    -          2m00s',
       '2 — keep         ✓ 1m00s  -        - skipped  1m00s',
     ]);
+  });
+});
+
+describe('ParallelProgress', () => {
+  const step = (title: string): { index: number; total: number; stage: string; title: string } => ({
+    index: 1,
+    total: 9,
+    stage: 'A',
+    title,
+  });
+  const setup = (isTTY: boolean) => {
+    const written: string[] = [];
+    const ticks: (() => void)[] = [];
+    let now = 0;
+    const clock = {
+      now: () => now,
+      every: (_ms: number, fn: () => void) => {
+        ticks.push(fn);
+        return () => ticks.splice(0);
+      },
+    };
+    const progress = new ParallelProgress(
+      { write: (text) => written.push(text), isTTY, columns: 60 },
+      clock,
+    );
+    const advance = (ms: number): void => {
+      now += ms;
+      for (const tick of ticks) tick();
+    };
+    return { progress, written, ticks, advance };
+  };
+
+  it('keeps one live line per running combination below the finished ones', () => {
+    const { progress, written, ticks } = setup(true);
+    const [one, two] = [progress.reporterFor('c1'), progress.reporterFor('c2')];
+    one.begin(step('Clone'));
+    two.begin(step('Install'));
+    written.length = 0;
+    one.end('ok');
+    const text = written.join('');
+    // Two live lines are taken away, the finished one is written, the other is drawn again.
+    expect(text).toStartWith('\u001b[2A\r\u001b[J');
+    const lines = text.slice(text.indexOf('J') + 1).split('\n');
+    expect(lines[0]).toStartWith('c1 ');
+    expect(lines[0]).toContain('✓');
+    expect(lines[1]).toStartWith('c2 ');
+    expect(lines[1]?.length).toBeLessThan(60);
+    expect(lines).toHaveLength(3);
+    progress.close();
+    expect(ticks).toEqual([]);
+  });
+
+  it('without a terminal: finished lines, and a heartbeat that names what runs', () => {
+    const { progress, written, advance } = setup(false);
+    const [one, two] = [progress.reporterFor('c1'), progress.reporterFor('c2')];
+    advance(60_000);
+    expect(written).toEqual([]);
+    one.begin(step('Clone'));
+    two.begin(step('Install'));
+    advance(60_000);
+    expect(written.join('')).toContain('still running: c1 Clone (1m00s), c2 Install (1m00s)');
+    written.length = 0;
+    two.skipped(step('Docker'), 'no Docker');
+    one.line('\nfailed\nlog');
+    expect(written.at(0)).toStartWith('c2 ');
+    expect(written.at(1)).toBe('\nc1 failed\nc1 log\n');
+    expect(one.end('failed')).toBe(60_000);
+    expect(one.end('failed')).toBe(0);
   });
 });
