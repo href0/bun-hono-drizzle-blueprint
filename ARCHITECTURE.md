@@ -395,7 +395,7 @@ Tooling configuration is **not** copied here; the files at the repository root a
 | `commitlint.config.ts` | Conventional Commits (types, header length) | commit-msg, CI |
 | `.validate-branch-namerc.json` | `<type>/<slug>` + environment branches | `bun run lint:branch`, CI |
 | `.prettierrc`, `.prettierignore` | Format `*.ts` (Markdown excluded) | `bun run format:check` |
-| `.github/workflows/ci.yml` | Jobs `verify`, `integration`, `docker`, `docs` | GitHub Actions |
+| `.github/workflows/ci.yml` | Jobs `verify`, `audit`, `integration`, `docker`, `docs` | GitHub Actions |
 | `drizzle.config.ts` | Migrations from the `public` schema | `bun run db:generate` |
 | `Dockerfile` | Production image (runner) and the `tools` image (migrations, `seed:admin`, `auth:purge-tokens`); installs without lifecycle scripts | `docker build`, CI job `docker` ([docs/deployment.md](docs/deployment.md)) |
 | `docs-site/sidebar.mjs` | Every synced document is in the portal menu | `bun run docs:build`, CI job `docs` |
