@@ -59,7 +59,7 @@
   },
   "dependencies": {
     "@hono/bun": "^1.0.2",
-    "@scalar/hono-api-reference": "^0.12.32",
+    "@scalar/hono-api-reference": "^0.12.34",
     "axios": "^1.22.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.27",
@@ -88,7 +88,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "knip": "^6.56.0",
+    "knip": "^6.57.0",
     "lint-staged": "^17.7.0",
     "prettier": "^3.10.3",
     "typescript": "^5.8.2",
