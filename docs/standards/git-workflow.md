@@ -88,4 +88,4 @@ Examples: `feat(users): add user registration endpoint with password hashing` ·
 
 ### 3.3 Merging into `main` (this boilerplate)
 
-`main` is protected by a repository ruleset: a pull request is required, the CI checks `verify`, `integration`, `docker` and `docs` must pass on an up-to-date branch, the history stays linear, force pushes and deletion are blocked. Merge with **Rebase and merge** — each commit lands on `main` as reviewed, with a new hash — then update the local branch with `git pull --ff-only` and delete the merged branch (`git branch -d`, and on GitHub). A derived project sets up its own protection.
+`main` is protected by a repository ruleset: a pull request is required, the CI checks `verify`, `audit`, `integration`, `docker` and `docs` must pass on an up-to-date branch, the history stays linear, force pushes and deletion are blocked. Merge with **Rebase and merge** — each commit lands on `main` as reviewed, with a new hash — then update the local branch with `git pull --ff-only` and delete the merged branch (`git branch -d`, and on GitHub). A derived project sets up its own protection.
