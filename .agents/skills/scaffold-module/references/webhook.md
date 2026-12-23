@@ -23,7 +23,7 @@ Placeholders added to `SKILL.md`'s: `<vendor>` (kebab-case URL segment, e.g. `ac
 
 ```typescript
 import { z } from 'zod';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { parseEnv, type EnvSource } from './parse-env';
 
 /** `<VENDOR>_*` — webhook secret from the vendor dashboard. Empty = webhooks disabled (all 401). */
@@ -37,7 +37,7 @@ export type <VendorPascal>Config = z.infer<typeof <vendorCamel>Schema>;
 export const build<VendorPascal>Config = (source: EnvSource): <VendorPascal>Config =>
   parseEnv('<vendor>', <vendorCamel>Schema, source);
 
-export const <vendorCamel>Config = build<VendorPascal>Config(envSource);
+export const <vendorCamel>Config = configLoader.load(build<VendorPascal>Config);
 ```
 
 Export it from `src/config/index.ts` (`export * from './<vendor>.config';`), add both variables to `.env.example`, and register the vendor in `src/integrations/registry.ts`:

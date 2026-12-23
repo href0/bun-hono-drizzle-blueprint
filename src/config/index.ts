@@ -1,3 +1,5 @@
+import { configLoader } from './load-config';
+
 export * from './app.config';
 export * from './auth.config';
 export { hostTimeZone } from './env-source';
@@ -9,3 +11,6 @@ export * from './jsonplaceholder.config';
 export * from './partner.config';
 // partner:end
 export * from './redis.config';
+
+// Runs after every group above and below: imports and re-exports are evaluated first.
+configLoader.assertValid();

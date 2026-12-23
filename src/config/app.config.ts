@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { parseEnv, type EnvSource } from './parse-env';
 
 /** Languages the API can answer in (`Accept-Language`); messages are written for each. */
@@ -39,4 +39,4 @@ export const buildAppConfig = (source: EnvSource): AppConfig => {
   };
 };
 
-export const appConfig = buildAppConfig(envSource);
+export const appConfig = configLoader.load(buildAppConfig);

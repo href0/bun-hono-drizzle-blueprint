@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appConfig, type AppConfig } from './app.config';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 
 /** `segment(:segment)*` — ioredis appends the final `:` itself. */
@@ -44,4 +44,4 @@ export const buildRedisConfig = (
   };
 };
 
-export const redisConfig = buildRedisConfig(envSource, appConfig);
+export const redisConfig = configLoader.load((source) => buildRedisConfig(source, appConfig));

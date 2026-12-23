@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appConfig, type AppConfig } from './app.config';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 
 /** Browsers drop cookies with a longer Max-Age; Hono refuses to set them (500 on login). */
@@ -69,4 +69,4 @@ export const buildAuthConfig = (
   };
 };
 
-export const authConfig = buildAuthConfig(envSource, appConfig);
+export const authConfig = configLoader.load((source) => buildAuthConfig(source, appConfig));

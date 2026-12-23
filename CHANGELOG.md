@@ -14,6 +14,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 - **RBAC service split**: `rbac.service.ts` keeps the effective permissions, their cache and `forget`; every change of access moves to `RbacAccessService` (`rbac-access.service.ts`) — no behaviour change. A project that imported `rbacService.assignRole` and the like imports them from `rbacAccessService` now.
 - **API contract documents** (D77): a module with several routers gets an index file and one file per router — `docs/api/rbac.md` becomes an index with `docs/api/rbac/{me,permissions,roles,user-access}.md`; file titles name every tag they cover. Run `bun run openapi:update` after porting the generator.
+- **Every configuration error in one report** (R58, D88): the app used to stop at the first invalid group, so a new deployment was fixed one restart at a time. A project with its own `src/config/<group>.config.ts` changes its last line to `configLoader.load(build<Group>Config)` (`load-config.ts`) and imports configuration only from `src/config`; `load-config.test.ts` and `lint:arch` name what is left.
 
 ### Fixed
 

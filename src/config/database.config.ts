@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 
 const databaseSchema = z.object({
@@ -22,4 +22,4 @@ export const buildDatabaseConfig = (source: EnvSource): DatabaseConfig =>
     isTestEnvironment(source) ? { ...TEST_DEFAULTS, ...source } : source,
   );
 
-export const databaseConfig = buildDatabaseConfig(envSource);
+export const databaseConfig = configLoader.load(buildDatabaseConfig);

@@ -69,6 +69,14 @@ module.exports = {
       to: { path: '^src/(core|database|modules|integrations|utils)/' },
     },
     {
+      name: 'config-through-barrel',
+      severity: 'error',
+      comment:
+        'Import configuration from src/config (the barrel): only the barrel checks that every group is valid (D88). A group file imported directly could hand out a stand-in of an invalid config.',
+      from: { path: '^src/', pathNot: '^src/config/' },
+      to: { path: '^src/config/', pathNot: '^src/config/index\\.ts$' },
+    },
+    {
       name: 'strict-core-isolation',
       severity: 'error',
       comment: 'Core layer must not import from domain modules, database, or integration layers.',

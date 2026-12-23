@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { parseEnv, type EnvSource } from './parse-env';
 
 /**
@@ -19,4 +19,4 @@ export type DemoPayConfig = z.infer<typeof demoPaySchema>;
 export const buildDemoPayConfig = (source: EnvSource): DemoPayConfig =>
   parseEnv('demo-pay', demoPaySchema, source);
 
-export const demoPayConfig = buildDemoPayConfig(envSource);
+export const demoPayConfig = configLoader.load(buildDemoPayConfig);

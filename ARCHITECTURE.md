@@ -169,7 +169,7 @@ Redis only through `CacheService` (R54), keys from `CACHE_KEYS` (R56). **Fail-op
 
 - **Logging**: no `console.*`; Pino with `requestId` and `actor` added from the request context, sensitive keys redacted, query values removed from errors (R59). Detail: [logging.md](docs/standards/logging.md).
 - **Request ID** (D9): an inbound `X-Request-ID` is accepted only in a safe format (prevents log injection), otherwise a UUID v7; it appears in logs, error envelopes, `record_changes` and outbound calls (R60).
-- **Configuration**: `process.env` read in one file (R57); every group validated with Zod at start, naming wrong variables without values; renamed variables refused so a rename never switches a feature off silently (R58). Detail: [configuration.md](docs/standards/configuration.md).
+- **Configuration**: `process.env` read in one file (R57); every group validated with Zod at start, naming the wrong variables of all groups at once, without values; renamed variables refused so a rename never switches a feature off silently (R58). Detail: [configuration.md](docs/standards/configuration.md).
 - **Platform security**: security headers, CORS allowlist (empty = off), client IP through `TRUST_PROXY_HOPS` (never raw `X-Forwarded-For`), body limit, global per-IP rate limit in Redis (valid across instances; D18, D29). Agents never read active env files (R70).
 - **Health**: `<base>/health` always 200 with `UP` / `DEGRADED` (Redis down) / `DOWN` (DB down); readiness 503 only when the database is down; liveness without dependency checks; DB probe capped at 2 s (R62).
 - **Container & identity**: multi-stage Bun Alpine image, non-root, `TZ=UTC`; compose for local PostgreSQL 16 + Redis 7 (optional — native services work too). Values carrying the project name are `IDENTITY_RULES`, so `bun run setup <name>` rewrites them all and fails when one stops matching (R61).
@@ -332,7 +332,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | ID | Rule | Enforcer |
 |---|---|---|
 | R57 | `process.env` in `src/` only in `env-source.ts` | [eslint:no-process-env] |
-| R58 | Every config group validated with Zod at start (failure = variable names, no values); old names in `RENAMED_ENV_VARS` refused | [test:config] [test:parse-env] |
+| R58 | Every config group validated with Zod at start (failure = variable names, no values), all groups in one report (D88): each group is built through `configLoader.load()` and exported from the barrel, the only file the application imports; old names in `RENAMED_ENV_VARS` refused | [test:config] [test:parse-env] [test:load-config] [depcruise:config-through-barrel] |
 | R59 | No `console.*`; structured logs with redaction; a logged error never carries the values of a query (D86, `logging.md` §1.1) | [eslint:no-console] [test:logger] [test:error-serializer] [test:transaction-host] |
 | R60 | `X-Request-ID` accepted only in a safe format; a request context per request | [test:request-id.util] [test:request-context] |
 | R61 | Values carrying the project name are in `IDENTITY_RULES`; example registrations in `EXAMPLE_MODULES`; the setup wizard (D38) only fills in the same arguments as the command it prints | [script:lint:setup] [test:setup-wizard] |

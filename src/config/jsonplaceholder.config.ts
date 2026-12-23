@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { envSource } from './env-source';
+import { configLoader } from './load-config';
 import { parseEnv, type EnvSource } from './parse-env';
 
 /** One config group per vendor (`src/config/<vendor>.config.ts`): `JSONPLACEHOLDER_*`. */
@@ -13,4 +13,4 @@ export type JsonPlaceholderConfig = z.infer<typeof jsonPlaceholderSchema>;
 export const buildJsonPlaceholderConfig = (source: EnvSource): JsonPlaceholderConfig =>
   parseEnv('jsonplaceholder', jsonPlaceholderSchema, source);
 
-export const jsonPlaceholderConfig = buildJsonPlaceholderConfig(envSource);
+export const jsonPlaceholderConfig = configLoader.load(buildJsonPlaceholderConfig);

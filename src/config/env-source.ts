@@ -1,16 +1,11 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  assertEnvironmentLoaded,
-  assertNoAutoLoadedEnvFiles,
-  assertNoRenamedVariables,
-  type EnvSource,
-} from './parse-env';
+import { assertNoAutoLoadedEnvFiles, type EnvSource } from './parse-env';
 
 /**
  * The only place that reads `process.env`: filled from the chosen `.env.<environment>`
  * (`bun run start:<environment>`, `bun run env …`) or by the platform; every `*.config.ts`
- * validates its own group from this source.
+ * validates its own group from this source, through `load-config.ts`.
  */
 export const envSource: EnvSource = process.env;
 
@@ -28,5 +23,3 @@ export const hostTimeZone: string = Intl.DateTimeFormat().resolvedOptions().time
 process.env.TZ = 'UTC';
 
 assertNoAutoLoadedEnvFiles(envSource, (file) => existsSync(resolve(process.cwd(), file)));
-assertEnvironmentLoaded(envSource);
-assertNoRenamedVariables(envSource);
