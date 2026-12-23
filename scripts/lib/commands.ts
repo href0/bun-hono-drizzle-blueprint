@@ -140,6 +140,11 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
         summary: 'Imports between layers follow the boundaries (dependency-cruiser)',
       },
       { script: 'lint:deps', summary: 'No unused files, exports or dependencies (knip)' },
+      {
+        script: 'deps:audit',
+        summary:
+          'Fail on a high or critical vulnerability in a production dependency (asks the registry; CI)',
+      },
       { script: 'lint:branch', summary: 'The branch name is <type>/<slug>' },
       { script: 'format', summary: 'Prettier writes src, test and scripts (*.ts only)' },
       { script: 'format:check', summary: 'Prettier checks src, test and scripts without writing' },
@@ -305,6 +310,10 @@ export const SCRIPT_USAGE: Scripts = {
   Compares the schema files with the migrations in drizzle/ (offline, writes nothing) and fails with
   the missing SQL when a change has no migration. Then: bun run db:generate. A renamed column or
   table fails too, until db:generate is run in a terminal and its question answered.`,
+  'deps-audit.ts': `Usage: bun run deps:audit
+  Asks the npm registry (bun audit --prod) for known vulnerabilities in the production dependencies
+  and fails on a high or critical one, unless AUDIT_EXCEPTIONS (scripts/lib/dependency-audit.ts)
+  accepts it with a reason and a review date that has not passed. Also fails without an answer.`,
   'sync-permissions.ts': `Usage: bun run db:sync-permissions
   Brings the permissions table of DATABASE_URL in step with the code (src/permissions.ts): adds new
   keys, updates labels and groups, retires API permissions the code no longer declares (never

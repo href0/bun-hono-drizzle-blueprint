@@ -9,6 +9,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **`bun run feature:enable <feature>`** (D78–D82, D84): brings back a feature `bun run setup` pruned — first `partner` — from the boilerplate release the project started from. It replays setup without and with the feature and merges the difference three ways into the project's files; modules added with `bun run scaffold` do not conflict with it, and documentation the project rewrote is left alone and listed; it writes nothing on a conflict in the code, on uncommitted changes or with `--dry-run` ([project-setup.md](docs/standards/project-setup.md) §4.3). `package.json` → `boilerplate` now records `features` and the answers of `setup`; the older `partner` boolean is still read.
 - **Acceptance combination 4**: `setup --no-partner`, a module of its own, then `feature:enable partner` — the same files as a project that kept the gateway, its gates pass and it answers signed calls over HTTP.
 - **`bun run db:check`** (R92, D89), part of `validate` and CI: fails when a schema file has a change without a migration, showing the missing SQL. A project that ports it runs `bun run db:generate` first if it fails.
+- **`bun run deps:audit`** (R94, D87) and the CI job `audit`: fail on a known high or critical vulnerability in a production dependency. Exceptions are written in `AUDIT_EXCEPTIONS` with a reason and a review date; the first one is `zod` (GHSA-mrhx-c7xc-m3w5), fixed only in Zod 4.
 
 ### Changed
 
@@ -22,6 +23,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Security
 
+- **Dependencies**: `axios` 1.22.0 with `follow-redirects` 1.16.3 (three high advisories: custom credential headers could follow a redirect to another host), `hono` 4.13.27, and 13 more minor and patch updates. `typescript-eslint` 8.76 refuses a fake cast straight to a class (`{} as CacheService`): a project's own tests may need `as unknown as <Class>`.
 - **Query values stay out of the log** (R59, D86): a failed query was logged with its parameters (an email, a password hash). The logger now writes errors with the SQL text, the SQLSTATE, the constraint and the stack, never the values; `err.postgres` holds the PostgreSQL fields. Code that logs only the text of an error uses `safeErrorMessage()` ([logging.md](docs/standards/logging.md) §1.1). `seed:admin`, `db:sync-permissions` and `auth:purge-tokens` print a failed query the same way (`safeErrorReport()`). Alerts that matched the parameters or `detail` in `err` need changing.
 
 ## [2.1.0] - 2026-11-08

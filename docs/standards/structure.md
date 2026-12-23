@@ -125,7 +125,7 @@ test/
 ├── docs-sync.test.ts            # This tree and the command table name everything; rule-index labels; links; docs SSOT
 ├── agent-skills.test.ts         # Every .agents skill has a .claude wrapper with the same name + description
 ├── cli-help.test.ts             # Every scripts/*.ts answers --help with its usage and exit 0 without side effects, and refuses an unknown option (R83)
-├── ci-gates.test.ts             # Every gate of validate:full is its own step of the CI job verify
+├── ci-gates.test.ts             # Every gate of validate:full is its own step of the CI job verify; deps:audit has its own job
 ├── docs-portal.test.ts          # The portal keeps its layout and identity: custom.css loaded, content wider than Starlight's 45rem on large screens, table code wraps, self-hosted fonts, version badge + logo, page dates and "Edit page" links from the sources (R86)
 ├── toolchain.test.ts            # One Bun version: packageManager = Docker base images = @types/bun; CI reads package.json (R84)
 ├── protect-env-hook.test.ts     # The Claude Code hook refuses active env files and the stg / demo / prod environments (R70)
@@ -151,6 +151,7 @@ scripts/
 ├── seed-admin.ts                # `bun run seed:admin --email <email>`
 ├── sync-permissions.ts          # `bun run db:sync-permissions`: the permission registry into the database (also the second half of `db:migrate`)
 ├── db-check.ts                  # `bun run db:check`: every schema change has its migration (R92)
+├── deps-audit.ts                # `bun run deps:audit`: no high or critical vulnerability in production dependencies (R94)
 ├── partner-sign.ts              # `bun run partner:sign`: signs a partner request for manual testing <!-- partner -->
 ├── openapi.ts                   # `bun run openapi:check` / `openapi:update`: the API contract snapshot (docs/api/openapi.json)
 ├── lib/acceptance.ts            # The acceptance stages A–D as data, the wizard driver, the run of a combination (+ lib/acceptance.test.ts)
@@ -173,6 +174,7 @@ scripts/
 ├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
 ├── lib/feature-enable.ts       # feature:enable (D78–D82): two replays of setup at the pinned release (without / with the feature) as base and theirs, a three-way merge with the project's files, the `boilerplate.setup` record; the command's guards and writes (+ lib/feature-enable.test.ts, end to end on a clone)
 ├── lib/schema-drift.ts         # db:check: drizzle-kit generate on a copy of drizzle/, passing only on its "No schema changes" (D89; + lib/schema-drift.test.ts, the real drizzle-kit)
+├── lib/dependency-audit.ts     # deps:audit: which advisories count, AUDIT_EXCEPTIONS with reason and review date (D87; + lib/dependency-audit.test.ts)
 ├── lib/env-secrets.ts          # The secrets the app refuses to start without, generated into the local env file when missing — setup and feature:enable (D82; + lib/env-secrets.test.ts)
 ├── lib/scaffold-wizard.ts       # The scaffold wizard (D36): questions per shape → the same flags, @clack/prompts (+ lib/scaffold-wizard.test.ts)
 └── purge-refresh-tokens.ts      # `bun run auth:purge-tokens [--days N]`

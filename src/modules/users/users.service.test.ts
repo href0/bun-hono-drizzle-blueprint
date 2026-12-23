@@ -206,7 +206,7 @@ describe('UsersService (Unit)', () => {
       findByEmail: async () => null,
       create: async () => Promise.reject(uniqueViolation),
     };
-    const service = new TestUsersService(mockRepo as UsersRepository, {} as CacheService);
+    const service = new TestUsersService(mockRepo as UsersRepository, cacheSpy().cache);
 
     await runInFakeTransaction(mockTx, async () => {
       expect(
@@ -221,7 +221,7 @@ describe('UsersService (Unit)', () => {
       findByEmail: async () => null,
       create: async () => Promise.reject(failure),
     };
-    const service = new TestUsersService(mockRepo as UsersRepository, {} as CacheService);
+    const service = new TestUsersService(mockRepo as UsersRepository, cacheSpy().cache);
 
     await runInFakeTransaction(mockTx, async () => {
       expect(
