@@ -22,7 +22,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Security
 
-- **Query values stay out of the log** (R59, D86): a failed query was logged with its parameters (an email, a password hash). The logger now writes errors with the SQL text, the SQLSTATE, the constraint and the stack, never the values; `err.postgres` holds the PostgreSQL fields. Code that logs only the text of an error uses `safeErrorMessage()` ([logging.md](docs/standards/logging.md) §1.1). Alerts that matched the parameters or `detail` in `err` need changing.
+- **Query values stay out of the log** (R59, D86): a failed query was logged with its parameters (an email, a password hash). The logger now writes errors with the SQL text, the SQLSTATE, the constraint and the stack, never the values; `err.postgres` holds the PostgreSQL fields. Code that logs only the text of an error uses `safeErrorMessage()` ([logging.md](docs/standards/logging.md) §1.1). `seed:admin`, `db:sync-permissions` and `auth:purge-tokens` print a failed query the same way (`safeErrorReport()`). Alerts that matched the parameters or `detail` in `err` need changing.
 
 ## [2.1.0] - 2026-11-08
 

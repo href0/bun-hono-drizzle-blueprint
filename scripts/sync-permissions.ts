@@ -11,6 +11,7 @@
  */
 import { readCli } from './lib/cli-args';
 import { usageOf } from './lib/commands';
+import { safeErrorReport } from './lib/safe-error';
 
 readCli(process.argv.slice(2), usageOf('sync-permissions.ts'), {});
 
@@ -20,8 +21,9 @@ const { PERMISSION_REGISTRY } = await import('../src/permissions');
 try {
   console.log(sync.syncSummary(await sync.syncPermissions(PERMISSION_REGISTRY)));
 } catch (error) {
-  if (!(error instanceof sync.PermissionRegistryError)) throw error;
-  console.error(error.message);
+  console.error(
+    error instanceof sync.PermissionRegistryError ? error.message : safeErrorReport(error),
+  );
   process.exitCode = 1;
 } finally {
   await sqlClient.end();
