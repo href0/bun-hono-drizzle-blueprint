@@ -2,6 +2,64 @@
 
 All notable changes to this boilerplate are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) — what MAJOR, MINOR and PATCH mean for a project created from it: [git-workflow.md](docs/standards/git-workflow.md) §1.1. A project created from the boilerplate takes a release by porting it (§1.2). The IDs (`D13`) point to [docs/decisions.md](docs/decisions.md).
 
+## [Unreleased]
+
+**Breaking (MAJOR, D95).** The boilerplate moves to Zod 4 (D90–D95), which closes the high advisory GHSA-mrhx-c7xc-m3w5 in `zod`. The API contract, the validation messages clients see and the ids they may send stay as they were; the schemas a project wrote itself need the edits of *Upgrading a project* below.
+
+### Added
+
+- **Every array a client can send has a `.max()`** (R95, D94): `test/openapi.e2e.test.ts` names each one without. Zod 4 is safe only then: an array without a bound still collects an issue per wrong element.
+- **ESLint refuses `z.uuid()`** (R96, D93): ids are `z.guid()`, which accepts every UUID PostgreSQL stores.
+- `test/validation-behaviour.e2e.test.ts` locks what a client sees of the validation library.
+
+### Changed
+
+- `zod` 4.6, `hono-openapi` 1.7. OpenAPI hints are written with Zod's own `.meta()` instead of `.openapi()` (D91).
+- The built-in validation messages keep the wording of Zod 3 (D92, `src/config/validation-messages.ts`), with two differences: a refused enum value is no longer quoted in `details[].message`, and a wrong number reports one problem where it could report two.
+- `.int()` refuses numbers outside the safe integer range (±(2^53 − 1)) with a 400; before, they reached the database.
+
+### Removed
+
+- `zod-openapi`, and with it `import 'zod-openapi/extend'` and `.openapi()`.
+
+### Security
+
+- `zod` 4.6.7 closes GHSA-mrhx-c7xc-m3w5 for arrays with a `.max()`; its entry in `AUDIT_EXCEPTIONS` is gone.
+
+### Upgrading a project
+
+On a branch, with every gate green before you start:
+
+1. **Port the commits** of this release outside the example modules ([git-workflow.md](docs/standards/git-workflow.md) §1.2). Its warning about renames applies here: this release edits the example modules `orders` and `projects`. Then `bun install`.
+2. **Read your schemas for these five changes first — no compiler or lint rule finds them:**
+   - `z.unknown()` and `z.any()` fields are now required: add `.optional()` where the field may be absent.
+   - `.default()` after a `.transform()` is now the finished value, not an input to transform. Where both have the same type (`z.string().transform(clean).default(' X ')`) nothing complains: write `.prefault()` to keep the old meaning.
+   - `.default()` followed by `.optional()` now fills the default in; before, an absent field stayed absent.
+   - `z.iso.datetime()` needs the seconds: `2026-01-01T00:00Z` passed before (`instantField` is not affected).
+   - A message on a format (`z.guid('Bad id')`) also answers for a missing value: `z.guid({ error: (issue) => (issue.input === undefined ? 'Required' : 'Bad id') })` keeps both.
+3. **Replace the old forms.** `bun run typecheck` and `bun run lint` name every one that is left:
+
+   | Zod 3 | Zod 4 |
+   |---|---|
+   | `z.string().uuid()` | `z.guid()` — not `z.uuid()`, although the deprecation notice says so |
+   | `z.string().email()` · `.url()` · `.datetime()` | `z.email()` · `z.url()` · `z.iso.datetime()` |
+   | `z.string().trim().email('…')` | `z.string().trim().check(z.email('…'))` |
+   | `.openapi({ … })` · `.openapi({ ref: 'X' })` | `.meta({ … })` · `.meta({ id: 'X' })`; drop `import 'zod-openapi/extend'` |
+   | `createSchema(schema, { schemaType: 'input' })` | `z.toJSONSchema(schema, jsonSchemaOptions('input'))` |
+   | `z.record(value)` | `z.record(z.string(), value)` |
+   | `z.nativeEnum(E)` · `a.merge(b)` | `z.enum(E)` · `a.extend(b.shape)` |
+   | `.passthrough()` · `.strict()` on a new object | `.loose()` · `z.strictObject({ … })` |
+   | `{ message: '…' }` in `.refine()` | `{ error: '…' }` (`ctx.addIssue({ message })` stays) |
+   | `{ required_error, invalid_type_error }` | `{ error: (issue) => (issue.input === undefined ? '…' : '…') }` |
+   | `z.ZodIssueCode.custom` · `error.errors` | `'custom'` · `error.issues` |
+   | types `ZodTypeAny` · `ZodEffects<S, Out, In>` | `ZodType` · `ZodPipe<S, ZodTransform<Out, In>>`, or no annotation |
+   | `.optional().transform(f)` | the key is now required in the output type; `.transform(f).optional()` when `f` does nothing with `undefined` |
+
+   The mechanical ones at once (Perl comes with Git): `git ls-files -z 'src/**/*.ts' 'test/**/*.ts' | xargs -0 perl -pi -e 's/z\.string\(\)\.uuid\(/z.guid(/g; s/z\.string\(\)\.(email|url)\(/z.$1(/g; s/\.passthrough\(\)/.loose()/g; s/z\.ZodTypeAny/z.ZodType/g; s/z\.ZodIssueCode\.custom/'"'custom'"'/g; s/\.openapi\(\{ ref:/.meta({ id:/g; s/\.openapi\(/.meta(/g; s/z\.nativeEnum\(/z.enum(/g; s/^import .zod-openapi\/extend.;\n//'`, then `bun run format`.
+4. **Bound your request arrays**: `bun test test/openapi.e2e.test.ts` lists those without `.max()`. A maximum narrows the contract (`BREAKING` in step 5): choose one above what your clients send.
+5. `bun run openapi:check`: apart from the maximums of step 4, any `BREAKING` line is a schema that changed its meaning — go back to step 2. Then `bun run openapi:update` (`--allow-breaking` for the maximums).
+6. `bun run validate:full`, `bun run build`, `bun run env dev test:int`.
+
 ## [2.2.0] - 2026-12-23
 
 **MINOR.** A project can bring back a feature it was set up without (`feature:enable`), and five weaknesses are fixed, each with a gate or test that keeps it fixed: requests cut by a shutdown, query values in the log, configuration errors reported one group at a time, schema changes without a migration, and vulnerable dependencies (D78–D90). The API contract is unchanged. When porting: new variable `SHUTDOWN_TIMEOUT_SECONDS` (optional); a project's own config groups and calls to `rbacService` that change access need a small edit, described below. Known: the high `zod` advisory stays open until Zod 4 (D90).

@@ -23,7 +23,7 @@ Read this file when: creating a branch, writing a commit message, or preparing a
 A derived project keeps the boilerplate as the remote `upstream` (skill `init-project`, step 7). A full `git merge upstream/main` conflicts by design: `bun run setup` regenerated the migrations and removed the example modules. Instead:
 
 1. `git fetch upstream --tags`, then read `CHANGELOG.md` of the new tag (`git show vX.Y.Z:CHANGELOG.md`).
-2. Port each change you want on a branch of your own: `git cherry-pick <commit>` for platform changes (`src/core`, `src/database` bases, `scripts/`, `docs/standards/`), resolving conflicts in files you changed; never take the example modules or `drizzle/` of the boilerplate — generate your own migration (`bun run db:generate`) when a platform table changed.
+2. Port each change you want on a branch of your own: `git cherry-pick <commit>` for platform changes (`src/core`, `src/database` bases, `scripts/`, `docs/standards/`), resolving conflicts in files you changed; never take the example modules or `drizzle/` of the boilerplate — generate your own migration (`bun run db:generate`) when a platform table changed. Git may take an example module you removed for a renamed module of your own (`orders` for your `invoices`) and edit yours: before `git cherry-pick --continue`, run `git checkout HEAD -- src/modules/<yours>` for each of your modules, and `git rm` the example files it lists as *deleted by us*.
 3. Run the gates (`bun run validate:full`, `bun run build`, `bun run test:int`) before merging.
 
 Bringing back a feature `bun run setup` removed is not an update: `bun run feature:enable <feature>` takes it from the release the project started from ([project-setup.md](project-setup.md) §4.3).
