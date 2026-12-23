@@ -30,7 +30,7 @@ Re-export it in `src/database/schema/domain/index.ts` (`export * from './<name>.
 
 ```text
 export const APPEND_ONLY_TABLES: Readonly<Record<string, string>> = {
-  record_changes: '…',
+  ...PLATFORM_APPEND_ONLY_TABLES,
   <snake_plural>: '<why: append-only, high volume, never addressed by id>',
 };
 ```

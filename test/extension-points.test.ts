@@ -70,6 +70,18 @@ describe('a public route a project adds (D105)', () => {
   });
 });
 
+describe('tables a project adds (D105)', () => {
+  it('are held to the conventions of the platform, with exceptions of their own', () => {
+    expect(report.tables.valid).toEqual([]);
+    expect(report.tables.broken).toEqual([
+      'unindexed_parcels.owner_id: foreign key without an index starting with it',
+    ]);
+    expect(report.tables.unlisted).toEqual([
+      'parcel_scans: sequential id but not listed in APPEND_ONLY_TABLES',
+    ]);
+  });
+});
+
 describe('a cache prefix a project adds (D103)', () => {
   it('is its own', () => {
     expect(report.cachePrefix).toBe('parcel:');
