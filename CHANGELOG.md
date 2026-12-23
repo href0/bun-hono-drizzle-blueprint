@@ -2,7 +2,9 @@
 
 All notable changes to this boilerplate are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) — what MAJOR, MINOR and PATCH mean for a project created from it: [git-workflow.md](docs/standards/git-workflow.md) §1.1. A project created from the boilerplate takes a release by porting it (§1.2). The IDs (`D13`) point to [docs/decisions.md](docs/decisions.md).
 
-## [Unreleased]
+## [2.2.0] - 2026-12-23
+
+**MINOR.** A project can bring back a feature it was set up without (`feature:enable`), and five weaknesses are fixed, each with a gate or test that keeps it fixed: requests cut by a shutdown, query values in the log, configuration errors reported one group at a time, schema changes without a migration, and vulnerable dependencies (D78–D90). The API contract is unchanged. When porting: new variable `SHUTDOWN_TIMEOUT_SECONDS` (optional); a project's own config groups and calls to `rbacService` that change access need a small edit, described below. Known: the high `zod` advisory stays open until Zod 4 (D90).
 
 ### Added
 
