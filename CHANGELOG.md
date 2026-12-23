@@ -2,9 +2,9 @@
 
 All notable changes to this boilerplate are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) — what MAJOR, MINOR and PATCH mean for a project created from it: [git-workflow.md](docs/standards/git-workflow.md) §1.1. A project created from the boilerplate takes a release by porting it (§1.2). The IDs (`D13`) point to [docs/decisions.md](docs/decisions.md).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-23
 
-**Breaking (MAJOR, D95).** The boilerplate moves to Zod 4 (D90–D95), which closes the high advisory GHSA-mrhx-c7xc-m3w5 in `zod`. The API contract, the validation messages clients see and the ids they may send stay as they were; the schemas a project wrote itself need the edits of *Upgrading a project* below.
+**Breaking (MAJOR, D95).** The boilerplate moves to Zod 4 (D90–D95), which closes the high advisory GHSA-mrhx-c7xc-m3w5 in `zod`, and bounds the answer to a refused request (D96, *Security*: every earlier release is affected). The API contract, the validation messages clients see and the ids they may send stay as they were; the schemas a project wrote itself need the edits of *Upgrading a project* below.
 
 ### Added
 
