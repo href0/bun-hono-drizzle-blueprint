@@ -45,6 +45,35 @@ const propertyNames = (node: unknown, at = '$'): { name: string; at: string }[] 
   });
 };
 
+/** Every array inside a schema (`$ref`s followed once each), with where it was found. */
+const arraysIn = (
+  doc: Document,
+  node: unknown,
+  at: string,
+  seen: readonly string[] = [],
+): { at: string; bounded: boolean }[] => {
+  if (Array.isArray(node)) return node.flatMap((item) => arraysIn(doc, item, at, seen));
+  if (typeof node !== 'object' || node === null) return [];
+  const schema = new Map(Object.entries(node));
+  const ref: unknown = schema.get('$ref');
+  if (typeof ref === 'string') {
+    if (seen.includes(ref)) return [];
+    const schemas = new Map(Object.entries(doc.components.schemas ?? {}));
+    return arraysIn(doc, schemas.get(ref.split('/').at(-1) ?? ''), at, [...seen, ref]);
+  }
+  const own = [schema.get('type')].flat().includes('array')
+    ? [{ at, bounded: typeof schema.get('maxItems') === 'number' }]
+    : [];
+  const properties = Object.entries((schema.get('properties') ?? {}) as object);
+  return [
+    ...own,
+    ...properties.flatMap(([name, value]) => arraysIn(doc, value, `${at}.${name}`, seen)),
+    ...arraysIn(doc, schema.get('items'), `${at}[]`, seen),
+    ...arraysIn(doc, schema.get('additionalProperties'), `${at}{*}`, seen),
+    ...['anyOf', 'oneOf', 'allOf'].flatMap((key) => arraysIn(doc, schema.get(key), at, seen)),
+  ];
+};
+
 describe('OpenAPI document (createApp)', () => {
   it('documents every route of the app except the docs routes themselves', async () => {
     const doc = await loadDocument();
@@ -150,6 +179,23 @@ describe('OpenAPI document (createApp)', () => {
         .map(([method]) => `${method.toUpperCase()} ${path}`),
     );
     expect(missing).toEqual([]);
+  });
+
+  it('bounds every array a client can send (R95)', async () => {
+    const doc = await loadDocument();
+    const arrays = Object.entries(doc.paths).flatMap(([path, item]) =>
+      Object.entries(item).flatMap(([method, op]) => {
+        const { content = {} } = (op.requestBody ?? {}) as {
+          content?: Record<string, { schema?: unknown }>;
+        };
+        return Object.values(content).flatMap((media) =>
+          arraysIn(doc, media.schema, `${method.toUpperCase()} ${path} body`),
+        );
+      }),
+    );
+    // Guards the search itself: the RBAC lists are in every project.
+    expect(arrays.length).toBeGreaterThan(0);
+    expect(arrays.filter(({ bounded }) => !bounded).map(({ at }) => at)).toEqual([]);
   });
 
   it('documents the common headers on every operation and response', async () => {

@@ -98,6 +98,7 @@ export type ProductResponse = z.infer<typeof productResponseSchema>;
 - an operation has no `summary` or no 2xx response — i.e. it has `validate()` but no `describeEndpoint()`;
 - a schema property or query parameter is not snake_case;
 - a route that validates input does not document 400;
+- an array in a request body has no `maxItems` (R95, [http-contract.md](http-contract.md) §2);
 - an operation or response lacks the common headers;
 - a `$ref` does not resolve, or a raw Zod object leaked into the document (a schema added after generation must be plain OpenAPI — `errorResponseObject()`);
 - a success response has no `x-success-messages`, or an error response no `x-error-codes` whose codes belong to its status (`ERROR_CATALOG`).
