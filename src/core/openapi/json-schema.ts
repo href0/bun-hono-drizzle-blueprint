@@ -10,6 +10,66 @@ const SAFE_INTEGERS: ReadonlySet<unknown> = new Set([
 const isAnyString = (schema: z.core.JSONSchema._JSONSchema | undefined): boolean =>
   typeof schema === 'object' && schema.type === 'string' && Object.keys(schema).length === 1;
 
+/** String checks that are a pattern, not a format; every other one names a format (`email`, `guid`). */
+const PATTERN_CHECKS: ReadonlySet<string> = new Set([
+  'regex',
+  'includes',
+  'starts_with',
+  'ends_with',
+  'lowercase',
+  'uppercase',
+]);
+
+/** Formats whose JSON Schema keyword is not their Zod name. */
+const FORMAT_KEYWORDS: ReadonlyMap<string, string> = new Map([
+  ['guid', 'uuid'],
+  ['url', 'uri'],
+  ['datetime', 'date-time'],
+]);
+
+type StringFormat = z.core.$ZodCheckStringFormatDef & {
+  local?: boolean;
+  precision?: number | null;
+};
+
+const isStringFormat = (def: object): def is StringFormat =>
+  'check' in def && def.check === 'string_format';
+
+/** Times whose text is wider or narrower than the keyword: Zod states them by their pattern only. */
+const hasNoKeyword = ({ format, local, precision }: StringFormat): boolean =>
+  format === 'time' || local === true || precision === -1;
+
+/**
+ * A format keeps its name and only the patterns the schema adds to it. Zod writes the last check as
+ * the format, so `z.email().regex(…)` would lose `email` and show the pattern Zod checks it with.
+ */
+const describeString = (def: z.core.$ZodStringDef, json: z.core.JSONSchema.BaseSchema): void => {
+  const checks = [def, ...(def.checks ?? []).map((check) => check._zod.def)].filter(isStringFormat);
+  if (json.format !== undefined && PATTERN_CHECKS.has(json.format)) delete json.format;
+
+  const named = checks.find(({ format }) => !PATTERN_CHECKS.has(format));
+  if (named === undefined || hasNoKeyword(named)) return;
+  json.format ??= FORMAT_KEYWORDS.get(named.format) ?? named.format;
+  delete json.pattern;
+
+  const own = checks.flatMap(({ format, pattern }) =>
+    PATTERN_CHECKS.has(format) && pattern ? [{ pattern: pattern.source }] : [],
+  );
+  if (own.length === 0) return;
+  delete json.allOf;
+  Object.assign(json, own.length === 1 ? own[0] : { allOf: own });
+};
+
+/** `X | null` as one schema: two types, and `null` among the values when they are listed. */
+const describeNullable = (json: z.core.JSONSchema.BaseSchema): void => {
+  const value = json.anyOf?.at(0);
+  if (typeof value?.type !== 'string') return;
+  const { const: only, enum: listed = only === undefined ? undefined : [only], ...rest } = value;
+  delete json.anyOf;
+  Object.assign(json, rest, { type: [value.type, 'null'] });
+  if (listed !== undefined) json.enum = [...listed, null];
+};
+
 type Override = NonNullable<z.core.ToJSONSchemaParams['override']>;
 
 /**
@@ -18,7 +78,7 @@ type Override = NonNullable<z.core.ToJSONSchemaParams['override']>;
  *
  * - objects say `additionalProperties` only when the schema decides about unknown keys;
  * - a dictionary does not repeat that its keys are strings (every JSON key is);
- * - a `format` stands alone, without the pattern Zod checks it with;
+ * - a `format` stands without the pattern Zod checks it with, next to the patterns of the schema;
  * - `X | null` is one schema with two types, not a union.
  */
 const asContract: Override = ({ zodSchema, jsonSchema }) => {
@@ -30,16 +90,10 @@ const asContract: Override = ({ zodSchema, jsonSchema }) => {
   if (def.type === 'record' && isAnyString(jsonSchema.propertyNames)) {
     delete jsonSchema.propertyNames;
   }
-  if (jsonSchema.format !== undefined) delete jsonSchema.pattern;
+  if (def.type === 'string') describeString(def, jsonSchema);
   if (SAFE_INTEGERS.has(jsonSchema.minimum)) delete jsonSchema.minimum;
   if (SAFE_INTEGERS.has(jsonSchema.maximum)) delete jsonSchema.maximum;
-  if (def.type === 'nullable') {
-    const value = jsonSchema.anyOf?.at(0);
-    if (typeof value?.type === 'string') {
-      delete jsonSchema.anyOf;
-      Object.assign(jsonSchema, value, { type: [value.type, 'null'] });
-    }
-  }
+  if (def.type === 'nullable') describeNullable(jsonSchema);
 };
 
 /**
