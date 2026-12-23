@@ -35,9 +35,17 @@ export async function bootstrap(): Promise<Server<unknown>> {
   }
 
   // 1b. Every permission the code checks is in the database (D49): synced by `bun run db:migrate`
-  const unsynced = await findUnsyncedPermissions(PERMISSION_REGISTRY);
-  if (unsynced.length > 0) {
-    logger.fatal({ permissions: unsynced }, unsyncedPermissionsMessage(unsynced));
+  try {
+    const unsynced = await findUnsyncedPermissions(PERMISSION_REGISTRY);
+    if (unsynced.length > 0) {
+      logger.fatal({ permissions: unsynced }, unsyncedPermissionsMessage(unsynced));
+      process.exit(1);
+    }
+  } catch (err: unknown) {
+    logger.fatal(
+      { err: safeErrorMessage(err) },
+      'FATAL: The permissions in the database could not be read (is the database migrated? "bun run db:migrate"). Server startup aborted.',
+    );
     process.exit(1);
   }
 
