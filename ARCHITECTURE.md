@@ -333,7 +333,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 |---|---|---|
 | R57 | `process.env` in `src/` only in `env-source.ts` | [eslint:no-process-env] |
 | R58 | Every config group validated with Zod at start (failure = variable names, no values), all groups in one report (D88): each group is built through `configLoader.load()` and exported from the barrel, the only file the application imports; old names in `RENAMED_ENV_VARS` refused | [test:config] [test:parse-env] [test:load-config] [depcruise:config-through-barrel] |
-| R59 | No `console.*`; structured logs with redaction; a logged error never carries the values of a query (D86, `logging.md` §1.1) | [eslint:no-console] [test:logger] [test:error-serializer] [test:transaction-host] |
+| R59 | No `console.*`; structured logs with redaction; an error that is logged, or printed by a script, never carries the values of a query (D86, `logging.md` §1.1) | [eslint:no-console] [test:logger] [test:error-serializer] [test:transaction-host] [test:safe-error] |
 | R60 | `X-Request-ID` accepted only in a safe format; a request context per request | [test:request-id.util] [test:request-context] |
 | R61 | Values carrying the project name are in `IDENTITY_RULES`; example registrations in `EXAMPLE_MODULES`; the setup wizard (D38) only fills in the same arguments as the command it prints | [script:lint:setup] [test:setup-wizard] |
 | R62 | Health `UP` / `DEGRADED` / `DOWN`; readiness 503 only when the DB is down | [test:health.e2e] [test:health.service] |

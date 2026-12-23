@@ -17,6 +17,7 @@ import { exitWithUsage, readCli } from './lib/cli-args';
 import { usageOf } from './lib/commands';
 import { CancelledError, terminalPrompter } from './lib/prompter';
 import { readPipedLine } from './lib/read-secret';
+import { safeErrorReport } from './lib/safe-error';
 
 const usage = usageOf('seed-admin.ts');
 const cli = readCli(process.argv.slice(2), usage, {
@@ -75,8 +76,7 @@ const main = async (): Promise<void> => {
     if (terminal) terminalPrompter.outro(done);
     else console.log(done);
   } catch (error) {
-    if (!(error instanceof seeds.SeedAdminError)) throw error;
-    console.error(error.message);
+    console.error(error instanceof seeds.SeedAdminError ? error.message : safeErrorReport(error));
     process.exitCode = 1;
   } finally {
     await Promise.all([sqlClient.end(), closeRedisClient(redisClient)]);

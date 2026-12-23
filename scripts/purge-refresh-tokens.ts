@@ -13,6 +13,7 @@ import { exitWithUsage, readCli } from './lib/cli-args';
 import { usageOf } from './lib/commands';
 import { purgeAfterConfirmation } from './lib/confirmations';
 import { CancelledError, terminalPrompter } from './lib/prompter';
+import { safeErrorReport } from './lib/safe-error';
 
 const usage = usageOf('purge-refresh-tokens.ts');
 const cli = readCli(process.argv.slice(2), usage, { values: ['--days'] });
@@ -40,8 +41,7 @@ try {
     );
   }
 } catch (error) {
-  if (!(error instanceof CancelledError)) throw error;
-  console.error(error.message);
+  console.error(error instanceof CancelledError ? error.message : safeErrorReport(error));
   process.exitCode = 1;
 } finally {
   await sqlClient.end();

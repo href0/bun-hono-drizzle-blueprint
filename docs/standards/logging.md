@@ -37,6 +37,7 @@ A failed query holds its parameters in the error text (`params: …`, also in th
 
 - Pass the error itself: `logger.error({ err: error }, 'Sync failed')`.
 - Only the text is wanted: `safeErrorMessage(error)` from `src/core/logger`, never `error.message`, wherever the error may come from the database [review-only: a linter cannot tell where an error comes from].
+- A script has no logger: one that opens the database prints an unexpected error with `safeErrorReport()` (`scripts/lib/safe-error.ts`) and never rethrows it — Bun prints an uncaught query error with its parameters.
 - The SQL text is logged as written: a value put into it with `sql.raw()` is not removed ([raw-queries.md](raw-queries.md)).
 - Do not copy the message of a caught database error into a new error; pass it as `cause`.
 

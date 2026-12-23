@@ -116,7 +116,7 @@ test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
 ├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), integration.ts (asActor, rejectionOf, unique for test:int)
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
-├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, shutdown, redis, auth, rbac, … (*.int.ts)
+├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, redis, auth, rbac, … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), …
 ├── hermetic-env.test.ts         # Guards the hermetic preload
@@ -158,6 +158,7 @@ scripts/
 ├── lib/api-contract/            # Contract engine: document.ts (generation with a fixed config + module of each route), flatten.ts, compare.ts (labels; + compare.test.ts), report.ts, markdown.ts (docs/api/*.md; + markdown.test.ts)
 ├── lib/git-hooks.ts             # Are the Husky hooks active (core.hooksPath)? bun run setup warns when not (+ lib/git-hooks.test.ts)
 ├── lib/read-secret.ts           # CLI secrets: masked through the Prompter or the first line of piped stdin, never argv or env
+├── lib/safe-error.ts            # What scripts that open the database print for an unexpected error: no query values (D86; + lib/safe-error.test.ts)
 ├── lib/admin-questions.ts       # What bun run seed:admin asks in a terminal: email, name, password twice (+ lib/admin-questions.test.ts)
 ├── lib/cli-args.ts              # The command line of every script: --help / -h → usage, exit 0, before any work; unknown option → exit 1 (+ lib/cli-args.test.ts)
 ├── lib/confirmations.ts         # What openapi:update and auth:purge-tokens show and ask in a terminal before they write (+ lib/confirmations.test.ts)
