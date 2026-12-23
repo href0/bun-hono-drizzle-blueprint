@@ -1,4 +1,3 @@
-import 'zod-openapi/extend';
 import { z } from 'zod';
 import type { Temporal } from 'temporal-polyfill';
 import {
@@ -22,7 +21,7 @@ const parseWith =
       return parse(text);
     } catch (error: unknown) {
       if (!(error instanceof DateTimeError)) throw error;
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+      ctx.addIssue({ code: 'custom', message });
       return z.NEVER;
     }
   };
@@ -36,7 +35,7 @@ export const instantField = z
       `Must be an ISO 8601 date-time with a UTC offset, e.g. ${INSTANT_EXAMPLE}`,
     ),
   )
-  .openapi({ type: 'string', format: 'date-time', example: INSTANT_EXAMPLE });
+  .meta({ type: 'string', format: 'date-time', example: INSTANT_EXAMPLE });
 
 /** `*_date`: exactly `YYYY-MM-DD` → `Temporal.PlainDate`. */
 export const calendarDateField = z
@@ -44,10 +43,10 @@ export const calendarDateField = z
   .transform(
     parseWith<Temporal.PlainDate>(parseCalendarDate, 'Must be a calendar date as YYYY-MM-DD'),
   )
-  .openapi({ type: 'string', format: 'date', example: '2026-10-05' });
+  .meta({ type: 'string', format: 'date', example: '2026-10-05' });
 
 /** `*_timezone`: an IANA zone name (`Asia/Jakarta`, `UTC`); fixed offsets are rejected. */
 export const timeZoneField = z
   .string()
   .refine(isValidTimeZone, 'Must be an IANA time zone, e.g. Asia/Jakarta')
-  .openapi({ example: 'Asia/Jakarta' });
+  .meta({ example: 'Asia/Jakarta' });

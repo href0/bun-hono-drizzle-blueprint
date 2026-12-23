@@ -1,16 +1,19 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { uniqueSymbol } from 'hono-openapi';
 import { z } from 'zod';
+import { builtInMessage } from '../../config';
 import { findNonSnakeCaseKeys, snakeToCamelCasePreserving } from '../../utils/case-converter.util';
 import { APP_ERROR_CODES } from '../errors/error-codes';
 import { ValidationError } from '../errors/validation.error';
 import { I18N_MESSAGES } from '../i18n/messages';
 import { describeRequest } from '../openapi/request-spec';
 
+const MESSAGES = { error: builtInMessage };
+
 export interface ValidationSchemas {
-  body?: z.ZodTypeAny;
-  query?: z.ZodTypeAny;
-  params?: z.ZodTypeAny;
+  body?: z.ZodType;
+  query?: z.ZodType;
+  params?: z.ZodType;
   /**
    * Top-level body fields (snake_case names) holding free-form dictionaries: their content keeps
    * its keys as sent and is not checked for snake_case. Prefer `{ key, value }` arrays in public
@@ -60,26 +63,26 @@ export const validate = (schemas: ValidationSchemas): MiddlewareHandler => {
           schemas.bodyKeys === 'verbatim'
             ? parsedBody
             : toCamelCasePayload(parsedBody, preserveKeys);
-        const validatedBody: unknown = await schemas.body.parseAsync(rawBody);
+        const validatedBody: unknown = await schemas.body.parseAsync(rawBody, MESSAGES);
         c.set('validatedBody', validatedBody);
       }
 
       if (schemas.query) {
         const rawQuery = toCamelCasePayload(c.req.query(), []);
-        const validatedQuery: unknown = await schemas.query.parseAsync(rawQuery);
+        const validatedQuery: unknown = await schemas.query.parseAsync(rawQuery, MESSAGES);
         c.set('validatedQuery', validatedQuery);
       }
 
       if (schemas.params) {
         const rawParams = c.req.param();
-        const validatedParams: unknown = await schemas.params.parseAsync(rawParams);
+        const validatedParams: unknown = await schemas.params.parseAsync(rawParams, MESSAGES);
         c.set('validatedParams', validatedParams);
       }
 
       await next();
     } catch (error: unknown) {
       if (error instanceof z.ZodError) {
-        const errorMessages = error.errors.map((err) => ({
+        const errorMessages = error.issues.map((err) => ({
           field: err.path.join('.'),
           message: err.message,
         }));

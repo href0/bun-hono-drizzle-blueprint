@@ -38,9 +38,9 @@ export interface SignedAccessToken {
  * only when present in the token, so a validly signed token without `exp` would never expire.
  */
 const claimsSchema = z.object({
-  sub: z.string().uuid(),
+  sub: z.guid(),
   // A `role` claim of tokens issued before the permission RBAC is ignored (stripped), not refused.
-  jti: z.string().uuid(),
+  jti: z.guid(),
   iat: z.number().int(),
   exp: z.number().int(),
 });

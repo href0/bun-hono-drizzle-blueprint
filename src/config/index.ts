@@ -11,6 +11,7 @@ export * from './jsonplaceholder.config';
 export * from './partner.config';
 // partner:end
 export * from './redis.config';
+export { builtInMessage } from './validation-messages';
 
 // Runs after every group above and below: imports and re-exports are evaluated first.
 configLoader.assertValid();

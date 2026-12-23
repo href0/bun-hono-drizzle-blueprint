@@ -32,7 +32,7 @@ export const updateRoleSchema = z
   .object({ name: roleNameField, description: roleDescriptionField })
   .partial()
   .refine((dto) => Object.keys(dto).length > 0, {
-    message: 'At least one field must be provided',
+    error: 'At least one field must be provided',
   });
 
 export type UpdateRoleDto = z.infer<typeof updateRoleSchema>;
@@ -51,7 +51,7 @@ export type RoleListQueryDto = z.infer<typeof roleListQuerySchema>;
 
 /** Response shape (camelCase here; snake_case on the wire). */
 export const roleResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   key: z.string(),
   name: z.string(),
   description: z.string().nullable(),
@@ -71,7 +71,7 @@ export interface RoleOption {
 
 /** One box of the role checklist of a user (D73). */
 export const roleOptionSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   key: z.string(),
   name: z.string(),
   isSystem: z.boolean(),

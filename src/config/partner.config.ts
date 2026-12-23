@@ -55,7 +55,7 @@ const partnerSchema = z
   })
   .refine((config) => config.PARTNER_SECRET_ACTIVE_KEY_ID in config.PARTNER_SECRET_KEYS, {
     path: ['PARTNER_SECRET_ACTIVE_KEY_ID'],
-    message: 'must name a key in PARTNER_SECRET_KEYS',
+    error: 'must name a key in PARTNER_SECRET_KEYS',
   });
 
 /** Tests never use a real key; outside tests a missing keyring stops the startup. */

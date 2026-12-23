@@ -1,19 +1,16 @@
 import { resolver, type DescribeRouteOptions } from 'hono-openapi';
-import type { z } from 'zod';
-import { createSchema } from 'zod-openapi';
+import { z } from 'zod';
+import { jsonSchemaOptions } from './json-schema';
 import { APP_ERROR_CODES, type AppErrorCode } from '../errors/error-codes';
 import { ERROR_CODE_LIST, errorCodeEntries, errorResponse } from './describe-endpoint';
 
 type Parameter = NonNullable<DescribeRouteOptions['parameters']>[number];
 type ParameterSchema = Extract<Parameter, { in: string }>['schema'];
 
-const toParameters = (
-  location: 'query' | 'path',
-  schema: z.ZodTypeAny | undefined,
-): Parameter[] => {
+const toParameters = (location: 'query' | 'path', schema: z.ZodType | undefined): Parameter[] => {
   if (!schema) return [];
-  const { schema: json } = createSchema(schema as z.ZodType, { schemaType: 'input' });
-  if (!('properties' in json) || json.properties === undefined) return [];
+  const json = z.toJSONSchema(schema, jsonSchemaOptions('input'));
+  if (json.properties === undefined) return [];
 
   const required = new Set(json.required ?? []);
   return Object.entries(json.properties).map(([name, property]) => ({
@@ -32,9 +29,9 @@ const toParameters = (
  * names are kept: they must match the route path).
  */
 export const describeRequest = (schemas: {
-  body?: z.ZodTypeAny;
-  query?: z.ZodTypeAny;
-  params?: z.ZodTypeAny;
+  body?: z.ZodType;
+  query?: z.ZodType;
+  params?: z.ZodType;
 }): DescribeRouteOptions => {
   const parameters = [
     ...toParameters('query', schemas.query),
@@ -60,7 +57,11 @@ export const describeRequest = (schemas: {
       ? {
           requestBody: {
             required: true,
-            content: { 'application/json': { schema: resolver(schemas.body) } },
+            content: {
+              'application/json': {
+                schema: resolver(schemas.body, { options: jsonSchemaOptions('input') }),
+              },
+            },
           },
         }
       : {}),

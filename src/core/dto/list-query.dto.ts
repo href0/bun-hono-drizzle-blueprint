@@ -1,4 +1,3 @@
-import 'zod-openapi/extend';
 import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
 import { toSnakeCase } from '../../utils/case-converter.util';
@@ -29,10 +28,8 @@ export interface ListQuery<TField extends string = string> extends PaginationQue
 }
 
 /** The `sort` parameter: wire text in, parsed sort keys out. */
-export type SortQueryField<TField extends string> = z.ZodEffects<
-  z.ZodOptional<z.ZodString>,
-  SortKey<TField>[] | undefined,
-  string | undefined
+export type SortQueryField<TField extends string> = z.ZodOptional<
+  z.ZodPipe<z.ZodString, z.ZodTransform<SortKey<TField>[], string>>
 >;
 
 /** Pagination + `sort`: the shape every list query starts from. */
@@ -57,13 +54,11 @@ export const sortQueryField = <TField extends string>(
   const allowed = [...byWire.keys()].join(', ');
   return z
     .string()
-    .optional()
-    .transform((raw, ctx): SortKey<TField>[] | undefined => {
-      if (raw === undefined) return undefined;
+    .transform((raw, ctx): SortKey<TField>[] => {
       const parts = raw.split(',').map((part) => part.trim());
       if (parts.length > MAX_SORT_KEYS) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `At most ${String(MAX_SORT_KEYS)} sort keys`,
         });
         return z.NEVER;
@@ -75,20 +70,21 @@ export const sortQueryField = <TField extends string>(
         const field = byWire.get(name);
         if (field === undefined) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             message: `Unknown sort field "${name}"; allowed: ${allowed}`,
           });
           return z.NEVER;
         }
         if (keys.some((key) => key.field === field)) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Sort field "${name}" repeated` });
+          ctx.addIssue({ code: 'custom', message: `Sort field "${name}" repeated` });
           return z.NEVER;
         }
         keys.push({ field, direction: descending ? 'desc' : 'asc' });
       }
       return keys;
     })
-    .openapi({
+    .optional()
+    .meta({
       type: 'string',
       description: `Comma-separated, \`-\` = descending, at most ${String(MAX_SORT_KEYS)}; allowed: ${allowed}. Default: newest first`,
       example: `-${toSnakeCase(sortable[0])}`,
@@ -102,14 +98,14 @@ export const searchQueryField = z
   .min(1, 'Must not be empty')
   .max(MAX_SEARCH_LENGTH)
   .optional()
-  .openapi({ description: 'Text searched in the listed columns (case-insensitive, substring)' });
+  .meta({ description: 'Text searched in the listed columns (case-insensitive, substring)' });
 
 /** A boolean filter: exactly `true` or `false` on the wire (a query string has no booleans). */
 export const booleanQueryField = z
   .enum(['true', 'false'])
   .transform((value) => value === 'true')
   .optional()
-  .openapi({ type: 'boolean' });
+  .meta({ type: 'boolean', enum: undefined });
 
 /** The base of a list query: pagination + `sort` over `sortable`. Extend it with `q` and filters. */
 export const listQuerySchema = <TField extends string>(
@@ -137,36 +133,35 @@ export type RangePrefix<TShape extends z.ZodRawShape> = {
 }[keyof TShape & string];
 
 /** A finished list query: its output is exactly the declared fields (no index signature). */
-export type StrictListQuery<TShape extends z.ZodRawShape> = z.ZodEffects<
-  z.ZodEffects<z.ZodObject<TShape>, z.output<z.ZodObject<TShape>>, unknown>
+export type StrictListQuery<TShape extends z.ZodRawShape> = z.ZodType<
+  z.output<z.ZodObject<TShape>>
 >;
 
 /**
  * Finishes a list query: an unknown parameter is a 400 naming it (a typo such as `sotr`, or `q` on
  * a list without search, would otherwise be dropped silently and return unfiltered rows), and each
- * `<prefix>_from` must not be after its `<prefix>_to`. The unknown keys are checked on the input,
- * before the object schema strips them, so the DTO type keeps only the declared fields — a
- * misspelled filter in a repository does not compile.
+ * `<prefix>_from` must not be after its `<prefix>_to`. The object is loose only to see the unknown
+ * keys: a query that passes has none, so the DTO type keeps only the declared fields — a misspelled
+ * filter in a repository does not compile.
  */
 export const strictListQuery = <TShape extends z.ZodRawShape>(
   schema: z.ZodObject<TShape>,
   { ranges = [] }: { ranges?: readonly RangePrefix<TShape>[] } = {},
 ): StrictListQuery<TShape> => {
   const known = new Set(Object.keys(schema.shape));
-  const refusingUnknownKeys = z.preprocess((input, ctx) => {
-    if (typeof input === 'object' && input !== null) {
-      for (const key of Object.keys(input)) {
+  const refusingUnknownKeys = schema.loose().superRefine(
+    (value, ctx) => {
+      const others = ctx.issues.splice(0);
+      for (const key of Object.keys(value)) {
         if (!known.has(key)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [key],
-            message: 'Unknown query parameter',
-          });
+          ctx.addIssue({ code: 'custom', path: [key], message: 'Unknown query parameter' });
         }
       }
-    }
-    return input;
-  }, schema);
+      ctx.issues.push(...others);
+    },
+    // Also when a declared field is wrong: one answer names every mistake.
+    { when: ({ value }) => typeof value === 'object' && value !== null },
+  );
   return refusingUnknownKeys.superRefine((value, ctx) => {
     const fields = value as Record<string, unknown>;
     for (const prefix of ranges) {
@@ -178,7 +173,7 @@ export const strictListQuery = <TShape extends z.ZodRawShape>(
         Temporal.Instant.compare(from, to) > 0
       ) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: [`${prefix}To`],
           message: `Must not be before ${toSnakeCase(prefix)}_from`,
         });

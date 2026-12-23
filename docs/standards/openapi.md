@@ -19,7 +19,7 @@ Read this file when: adding or changing a route, a request/response schema, or a
 | Headers: `Accept-Language`, `X-Request-ID` in; `X-Request-ID`, `Content-Language`, `RateLimit-*` out; `Retry-After` on 429 | `addCommonHeaders()` in the document builder | No |
 | snake_case names | `toSnakeCaseOpenApi()` (`src/utils/openapi-case.util.ts`) | No — write camelCase like the DTOs |
 
-The same Zod schema validates the request and documents it, so docs and behaviour cannot drift. Library: `hono-openapi` + `zod-openapi` v4 (works on Zod 3); UI: Scalar (bundle pinned in `SCALAR_BUNDLE_URL`).
+The same Zod schema validates the request and documents it, so docs and behaviour cannot drift. Library: `hono-openapi` over the JSON Schema that Zod itself generates (D91); `src/core/openapi/json-schema.ts` holds the options of every conversion and writes it the way the contract states it, so a new version of Zod does not show up as a change of the API; UI: Scalar (bundle pinned in `SCALAR_BUNDLE_URL`).
 
 ---
 
@@ -66,7 +66,7 @@ productRoutes.post(
 import { isoInstant } from '../../core/openapi';
 
 export const productResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string(),
   createdAt: isoInstant(), // Temporal.Instant in TypeScript, ISO 8601 UTC string on the wire
 });
@@ -77,7 +77,8 @@ export type ProductResponse = z.infer<typeof productResponseSchema>;
 - The transformer returns `ProductResponse` (`z.infer`), so changing one without the other fails `tsc`.
 - Time: `isoInstant()` for `Temporal.Instant` (instant columns), `isoCalendarDate()` for `Temporal.PlainDate`, `isoDateTimeString()` for values already serialized (`nowIsoUtc()`). Request-side time fields (`instantField`, `calendarDateField`, `timeZoneField`) document themselves — see [datetime.md](datetime.md).
 - Free-form dictionaries: `z.record(...)`; prefer `{ key, value }` arrays (see `validate()` `preserveKeys`).
-- Extra OpenAPI hints: `.openapi({ description, example })` (available on every Zod schema through `zod-openapi/extend`, loaded by `src/core/openapi`).
+- Extra OpenAPI hints: `.meta({ description, example })` (built into Zod). `.meta({ id: 'Name' })` makes the schema a shared component; a type without a JSON form states its own (`.meta({ type: 'string', format: 'date-time' })`).
+- Whole numbers: `.int()` also refuses values outside the safe integer range (±(2^53 − 1)); the document does not state that bound.
 
 ---
 

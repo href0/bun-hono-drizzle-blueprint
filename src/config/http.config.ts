@@ -22,7 +22,7 @@ const corsOriginsSchema = z
       .filter(Boolean),
   )
   .refine((origins) => origins.every((origin) => origin === '*' || isOrigin(origin)), {
-    message: 'must be a comma-separated list of origins like https://app.example.com (no path)',
+    error: 'must be a comma-separated list of origins like https://app.example.com (no path)',
   });
 
 const httpSchema = z.object({
@@ -48,7 +48,7 @@ export type HttpConfig = z.infer<typeof httpSchema>;
 
 const productionSchema = httpSchema.refine((config) => !config.CORS_ORIGINS.includes('*'), {
   path: ['CORS_ORIGINS'],
-  message: '"*" is not allowed in production; list the allowed origins',
+  error: '"*" is not allowed in production; list the allowed origins',
 });
 
 export const buildHttpConfig = (source: EnvSource, app: Pick<AppConfig, 'NODE_ENV'>): HttpConfig =>

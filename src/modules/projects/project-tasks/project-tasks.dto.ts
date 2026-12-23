@@ -9,7 +9,7 @@ import { isoInstant } from '../../../core/openapi';
 
 /** The parent in the path: `/projects/:projectId/tasks`. */
 export const projectTaskParentParamSchema = z.object({
-  projectId: z.string().uuid(),
+  projectId: z.guid(),
 });
 
 export type ProjectTaskParentParamDto = z.infer<typeof projectTaskParentParamSchema>;
@@ -23,7 +23,7 @@ export type CreateProjectTaskDto = z.infer<typeof createProjectTaskSchema>;
 /** Partial update: only the given fields change. */
 export const updateProjectTaskSchema = createProjectTaskSchema
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type UpdateProjectTaskDto = z.infer<typeof updateProjectTaskSchema>;
 
@@ -44,8 +44,8 @@ export const projectTaskListQuerySchema = strictListQuery(
 export type ProjectTaskListQueryDto = z.infer<typeof projectTaskListQuerySchema>;
 
 export const projectTaskResponseSchema = z.object({
-  id: z.string().uuid(),
-  projectId: z.string().uuid(),
+  id: z.guid(),
+  projectId: z.guid(),
   name: z.string(),
   createdAt: isoInstant(),
   updatedAt: isoInstant(),

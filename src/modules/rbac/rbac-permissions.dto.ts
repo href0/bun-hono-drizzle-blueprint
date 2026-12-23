@@ -40,7 +40,7 @@ export const updateMenuPermissionSchema = z
   .object({ label: labelField, group: groupField })
   .partial()
   .refine((dto) => Object.keys(dto).length > 0, {
-    message: 'At least one field must be provided',
+    error: 'At least one field must be provided',
   });
 
 export type UpdateMenuPermissionDto = z.infer<typeof updateMenuPermissionSchema>;
@@ -72,7 +72,7 @@ export const permissionEndpointSchema = z.object({
 
 /** Response shape (camelCase here; snake_case on the wire). */
 export const permissionResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   key: z.string(),
   label: z.string(),
   group: z.string(),
@@ -95,7 +95,7 @@ export interface PermissionOption {
 
 /** One box of the checklist (D73). */
 export const permissionOptionSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   key: z.string(),
   label: z.string(),
   source: z.enum(PERMISSION_SOURCES),

@@ -134,12 +134,22 @@ const OUTBOUND_HTTP_IMPORT_PATTERN = {
   message: OUTBOUND_HTTP_MESSAGE,
 };
 
+/** An id is any UUID PostgreSQL stores (D93); Zod's own deprecation notice points at the strict one. */
+const UUID_SYNTAX_RULES = [
+  {
+    selector: 'CallExpression[callee.property.name=/^uuid(v\\d)?$/]',
+    message:
+      'z.uuid() refuses UUIDs without an RFC 9562 version, which PostgreSQL stores and older rows may have: they would become unreachable. Use z.guid().',
+  },
+];
+
 const SOURCE_SYNTAX_RULES = [
   ...ERROR_CODE_SYNTAX_RULES,
   ...DATETIME_SYNTAX_RULES,
   ...SCHEMA_DECLARATION_RULES,
   ...SQL_RAW_RULES,
   ...OUTBOUND_HTTP_SYNTAX_RULES,
+  ...UUID_SYNTAX_RULES,
 ];
 
 /*

@@ -22,9 +22,9 @@ export interface GrantWithPermission {
 
 /** One extra permission of a user, with the permission it gives. */
 export const userGrantResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   permission: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
     key: z.string(),
     label: z.string(),
     group: z.string(),

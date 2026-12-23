@@ -91,7 +91,7 @@ A vendor that **calls us** (payment status, delivery receipts, incoming messages
 | Piece | Where |
 |---|---|
 | Verifier (`WebhookVendor`: `vendor`, `signatureHeader`, `verify()`) — exactly the vendor's documented scheme, constant-time comparison, bad input → `false` | `src/integrations/<vendor>/<vendor>.webhook.ts` |
-| Payload schema (the vendor's casing, `.passthrough()` so `webhook_events.payload` keeps the whole event) | `src/integrations/<vendor>/<vendor>.webhook.dto.ts`, exported from `index.ts` |
+| Payload schema (the vendor's casing, `.loose()` so `webhook_events.payload` keeps the whole event) | `src/integrations/<vendor>/<vendor>.webhook.dto.ts`, exported from `index.ts` |
 | Secret (`<VENDOR>_WEBHOOK_SECRET`; empty = disabled, every call 401) | `src/config/<vendor>.config.ts` |
 | Registration: `WEBHOOK_VENDORS` + `app.route(\`${webhooksPath}/<vendor>\`, …)` | `src/app.ts` only (dependency-cruiser `webhook-verifier-only-in-app`) |
 | Receiver: `<module>.webhook.routes.ts` / `.webhook.controller.ts`, `validate({ body, bodyKeys: 'verbatim' })`, `currentWebhook()` | the **domain** module (D26) |

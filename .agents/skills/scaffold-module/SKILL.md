@@ -115,7 +115,7 @@ export const update<PascalSingular>Schema = z
     isActive: z.boolean(),
   })
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type Update<PascalSingular>Dto = z.infer<typeof update<PascalSingular>Schema>;
 
@@ -137,7 +137,7 @@ export const <camelSingular>ListQuerySchema = strictListQuery(
 export type <PascalSingular>ListQueryDto = z.infer<typeof <camelSingular>ListQuerySchema>;
 
 export const <camelSingular>ResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string(),
   isActive: z.boolean(),
   createdAt: isoInstant(),

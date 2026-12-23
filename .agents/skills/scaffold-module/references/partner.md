@@ -75,7 +75,7 @@ export const <camelSingular>ReferenceParamSchema = z.object({ reference: partner
 export type <PascalSingular>ReferenceParamDto = z.infer<typeof <camelSingular>ReferenceParamSchema>;
 
 export const <camelSingular>ResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   partnerReference: z.string(),
   description: z.string(),
   createdAt: isoInstant(),

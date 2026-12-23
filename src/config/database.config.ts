@@ -3,7 +3,7 @@ import { configLoader } from './load-config';
 import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 
 const databaseSchema = z.object({
-  DATABASE_URL: z.string().url(),
+  DATABASE_URL: z.url(),
   DB_MAX_CONNECTIONS: z.coerce.number().int().positive().default(20),
   DB_IDLE_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(30),
 });

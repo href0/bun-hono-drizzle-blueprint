@@ -24,7 +24,7 @@ const MAX_LIST_ENTRIES = 100;
 const unique = <T>(values: T[]): T[] => [...new Set(values)];
 
 const ipRuleField = z.string().trim().toLowerCase().refine(isValidIpRule, {
-  message: 'Must be an IPv4/IPv6 address or CIDR block without host bits (e.g. 203.0.113.0/24)',
+  error: 'Must be an IPv4/IPv6 address or CIDR block without host bits (e.g. 203.0.113.0/24)',
 });
 
 const routePatternField = z
@@ -49,7 +49,7 @@ export const createPartnerCredentialSchema = z.object({
     .regex(PARTNER_CODE_PATTERN, 'Must be 3-50 lowercase letters, digits or inner hyphens'),
   partnerName: partnerNameField,
   /** Empty or absent = any address. */
-  ipWhitelist: ipWhitelistField.default([]),
+  ipWhitelist: ipWhitelistField.prefault([]),
   allowedRoutes: allowedRoutesField,
   /** Requests per minute for this partner (default 60). */
   rateLimitRpm: rateLimitRpmField.default(60),
@@ -67,7 +67,7 @@ export const updatePartnerCredentialSchema = z
   })
   .partial()
   .refine((dto) => Object.keys(dto).length > 0, {
-    message: 'At least one field must be provided',
+    error: 'At least one field must be provided',
   });
 
 export type UpdatePartnerCredentialDto = z.infer<typeof updatePartnerCredentialSchema>;
@@ -96,7 +96,7 @@ export type PartnerCredentialListQueryDto = z.infer<typeof partnerCredentialList
 
 /** Response shape: never the API key hash or the encrypted secret. */
 export const partnerCredentialResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   partnerCode: z.string(),
   partnerName: z.string(),
   /** First characters of the API key, to recognize which key a partner holds. */
