@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { describeRoute, resolver, uniqueSymbol, type DescribeRouteOptions } from 'hono-openapi';
+import { describeRoute, resolver, uniqueSymbol } from 'hono-openapi';
 import type { z } from 'zod';
 import { setEndpointContract, type EndpointContract } from '../context/request-context';
 import { APP_ERROR_CODES, type AppErrorCode } from '../errors/error-codes';
@@ -176,7 +176,6 @@ export const describeEndpoint = (doc: EndpointDoc): MiddlewareHandler => {
   const errors: readonly ErrorSpec[] = [...(doc.errors ?? []), ...ALWAYS_POSSIBLE];
   const documented = documentErrors(errors);
 
-  // `x-*` extensions are valid OpenAPI, but not in hono-openapi's types: the spec is cast once here.
   const middleware = describeRoute({
     tags: doc.tags,
     summary: doc.summary,
@@ -195,7 +194,7 @@ export const describeEndpoint = (doc: EndpointDoc): MiddlewareHandler => {
       ),
     },
     [ERROR_CODE_LIST]: documented[ERROR_CODE_LIST],
-  } as DescribeRouteOptions);
+  });
   if (!CONTRACT_CHECKS) return middleware;
 
   const contract = contractOf(doc, errors);

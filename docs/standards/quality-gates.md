@@ -26,6 +26,7 @@ Read this file when: running checks before finishing a change (definition of don
       ├─ job verify       → branch name + commitlint (PR) → typecheck → lint → ls-lint → format:check
       │                     → depcruise → knip → lint:setup → db:check → openapi:check → unit + e2e tests + coverage gate → build
       │                     → verify:scaffold
+      ├─ job audit        → bun run deps:audit (known vulnerabilities, R94)
       ├─ job integration  → bun run test:int (PostgreSQL 16 + Redis 7 service containers)
       ├─ job docker       → build runner + tools images → migrate with tools → runner healthy (R79)
       └─ job docs         → bun run docs:build (sidebar, astro build, link check) (R80)
@@ -58,6 +59,11 @@ Hermetic tests, `mock.module()` ban and the integration suite: [testing.md](test
 
 **One Bun version** (R84): `packageManager` in `package.json` (`bun@<x.y.z>`) is the single source. CI reads it (`oven-sh/setup-bun` with `bun-version-file: package.json`, never `bun-version:`); the base images of `Dockerfile` / `Dockerfile.dev` (`oven/bun:<x.y.z>-alpine`) and the `@types/bun` pin repeat it exactly, so typecheck cannot accept an API the runtime lacks (`test/toolchain.test.ts`). Upgrading Bun = change all four in one commit, then run the gates on the new version.
 
+**Dependency audit** (R94): `bun run deps:audit` fails on a known **high** or **critical** vulnerability in a **production** dependency (`bun audit --prod`), and when the registry gives no answer. Developer tools are not in the image and are left to the weekly Dependabot pull request. It needs the network, so it is a CI job of its own (`audit`), not part of `validate` or the pre-push hook. A new advisory turns it red without a change in the code; then, in this order:
+
+1. Update the package: `bun update <name>` (`bun pm why <name>` shows which dependency brings it in).
+2. No fix yet, or the fix is a migration of its own: an entry in `AUDIT_EXCEPTIONS` (`scripts/lib/dependency-audit.ts`) with the advisory ID, the reason — what limits the damage meanwhile — and a review date. The gate fails again after that date, and for any other advisory of the same package.
+
 ## 3. Commands
 
 | Command | What it does | When |
@@ -70,7 +76,7 @@ Hermetic tests, `mock.module()` ban and the integration suite: [testing.md](test
 | `bun run start:prod` | Server with `.env.prod`, no watch — run by a developer, never an AI agent | A production server without containers |
 | `bun run start` | Server with the variables the platform injects (`bun src/index.ts`, no env file) — the production image's command | Containers and servers |
 | `bun run env <environment> <command>` | Runs a `package.json` script with `.env.<environment>` only (the API: `start:<environment>`), after printing the target database without credentials (`scripts/with-env.ts`); refuses while `.env`, `.env.local` or another file Bun loads by itself exists. AI agents: dev and test only | Any local command that needs configuration: `bun run env dev db:migrate`, `bun run env test test:int` |
-| `bun run build` | Bundles `src/index.ts` into `dist/` (`--target bun`); run by CI | Before a release / to prove the bundle builds |
+| `bun run build` | Bundles `src/index.ts` into `dist/` (`--target bun`); run by CI. `--external zod-to-json-schema`: an optional package `hono-openapi` tries to load and does without; the bundler would refuse the missing import | Before a release / to prove the bundle builds |
 | `bun run typecheck` | TypeScript compiler (`tsc --noEmit`) | After changing types, DTOs, interfaces |
 | `bun run lint` | ESLint 9 flat config (`strictTypeChecked` + project rules) | Before committing |
 | `bun run lint:fix` | ESLint autofix | On fixable lint errors |
@@ -95,6 +101,7 @@ Hermetic tests, `mock.module()` ban and the integration suite: [testing.md](test
 | **`bun run validate:full`** | **Every gate in order** (`validate` + `test:cov`; also the pre-push hook) | **Required before a pull request** |
 | `bun run db:generate` / `bun run db:migrate` / `bun run db:studio` | drizzle-kit: generate a migration from the schema, apply migrations to `DATABASE_URL` and then sync the permission registry, open Drizzle Studio | After changing the schema (`db:generate`); applying migrations to your own database (`db:migrate`) |
 | `bun run db:check` | Compares the schema files with the migrations in `drizzle/`, offline and without writing: fails with the missing SQL when a schema change has no migration, and when drizzle-kit cannot tell (a rename it would ask about, a schema file that does not load) (R92) | Part of `validate` (pre-push, CI) |
+| `bun run deps:audit` | Asks the npm registry for known vulnerabilities in the production dependencies: fails on a high or critical one without an entry in `AUDIT_EXCEPTIONS`, on an exception past its review date, and without an answer (R94, §2) | CI job `audit`; after updating dependencies |
 | `bun run db:sync-permissions` | Syncs the permission registry (`src/permissions.ts`) into `DATABASE_URL` and creates missing system roles: adds, relabels, retires, restores API permissions; never touches menu permissions; idempotent (`scripts/sync-permissions.ts`) | After adding or changing a `<module>.permissions.ts` without a new migration — `db:migrate` already runs it; the server refuses to start while a key is missing |
 | `bun run setup` (in a terminal: the wizard) · `bun run setup <name> [--title "…"] [--description "…"] [--keep-examples] [--dry-run]` | Initializes a fresh clone as a named project (identity and title, examples removed, migrations and the API contract baseline regenerated). Without a name and in a terminal it asks — name, title, description, keep the examples? — shows the plan, confirms, and prints the equivalent command; without a terminal and without a name it only prepares the local env file ([project-setup.md](project-setup.md); skill `init-project`) | Once per new project |
 | `bun run feature:enable <feature> [--dry-run]` | Brings back a feature setup removed (`partner`): replays setup at the boilerplate release the project started from, without and with the feature, and merges the difference into the project's files; stops before writing on a conflict, a changed feature file or uncommitted changes; fills the feature's secrets in the local env file ([project-setup.md](project-setup.md) §4.3, D78–D82) | When a project needs a feature it started without; then `db:generate`, `openapi:update`, `validate:full` |

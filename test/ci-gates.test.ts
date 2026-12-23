@@ -31,7 +31,7 @@ const gatesOf = (name: string): string[] => {
 /** The `run:` lines of the CI job `verify` (up to the next job). */
 const verifyJobRuns = (): string[] => {
   const ci = read('.github/workflows/ci.yml');
-  const job = ci.slice(ci.indexOf('\n  verify:'), ci.indexOf('\n  integration:'));
+  const job = ci.slice(ci.indexOf('\n  verify:'), ci.indexOf('\n  audit:'));
   return [...job.matchAll(/^\s+run: (.+)$/gm)].map((m) => m[1].trim());
 };
 
@@ -47,5 +47,12 @@ describe('CI runs every local gate', () => {
       expect(gates).toContain(gate);
       expect(runs).toContain(replacement);
     }
+  });
+
+  it('the dependency audit runs in its own CI job, never before a push (it needs the network)', () => {
+    const ci = read('.github/workflows/ci.yml');
+    const job = ci.slice(ci.indexOf('\n  audit:'), ci.indexOf('\n  integration:'));
+    expect(job).toContain('run: bun run deps:audit');
+    expect(gatesOf('validate:full')).not.toContain('deps:audit');
   });
 });

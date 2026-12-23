@@ -146,7 +146,7 @@ describe('AuthService.login', () => {
     const locked = await rejection(attempt(PASSWORD));
     expect(locked).toBeInstanceOf(TooManyRequestsError);
     expect(locked.errorCode).toBe(APP_ERROR_CODES.AUTH_LOGIN_LOCKED);
-    expect((locked as TooManyRequestsError).retryAfterSeconds).toBe(600);
+    expect(locked).toMatchObject({ retryAfterSeconds: 600 });
   });
 
   it('counts per normalized email and resets the counter after a successful login', async () => {

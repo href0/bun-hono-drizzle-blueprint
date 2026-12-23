@@ -197,7 +197,7 @@ Hermetic by default — `bun test` never touches a developer's database or Redis
 
 ## 10. Quality Gates
 
-pre-commit (lint-staged, tsc, ls-lint) → commit-msg (commitlint) → pre-push (`validate:full`) → CI (job `verify`: everything again + build + `verify:scaffold`; job `integration`: `test:int`; job `docker`: images, migration, healthy container; job `docs`: the portal). Before a release, `bun run acceptance` takes a fresh clone through setup, every generator, a database, a running server and the images (R81). Local hooks can be skipped, CI cannot. New modules come from one generator, `bun run scaffold` (D31), which reads the `scaffold-module` templates — the only copy of template code; `verify:scaffold` runs that CLI for every variant and every gate, so neither the templates nor the CLI can fall behind the code (R67). Developers and agents use the same command: conventions hold without an AI agent, and an agent spends its effort on the domain, not on boilerplate. Detail: [quality-gates.md](docs/standards/quality-gates.md).
+pre-commit (lint-staged, tsc, ls-lint) → commit-msg (commitlint) → pre-push (`validate:full`) → CI (job `verify`: everything again + build + `verify:scaffold`; job `audit`: `deps:audit`; job `integration`: `test:int`; job `docker`: images, migration, healthy container; job `docs`: the portal). Before a release, `bun run acceptance` takes a fresh clone through setup, every generator, a database, a running server and the images (R81). Local hooks can be skipped, CI cannot. New modules come from one generator, `bun run scaffold` (D31), which reads the `scaffold-module` templates — the only copy of template code; `verify:scaffold` runs that CLI for every variant and every gate, so neither the templates nor the CLI can fall behind the code (R67). Developers and agents use the same command: conventions hold without an AI agent, and an agent spends its effort on the domain, not on boilerplate. Detail: [quality-gates.md](docs/standards/quality-gates.md).
 
 ---
 
@@ -373,6 +373,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R91 | Every `bun run setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`): one that changes what the project contains is chosen by at least one acceptance combination (`COMBOS`) and left out by another, so its effect and its default both run; one that changes no code states why it needs no combination | [test:acceptance] |
 | R92 | Every change of a schema file has its migration in `drizzle/`: `db:check` runs drizzle-kit on a copy of the migrations and passes only when it states that nothing changed ([docs/standards/database.md](docs/standards/database.md) §4) | [script:db:check] [test:schema-drift] [ci:verify] |
 | R93 | A shutdown lets running requests finish within `SHUTDOWN_TIMEOUT_SECONDS`, and closes the database and Redis only after that (D85, [docs/standards/bootstrap.md](docs/standards/bootstrap.md) §2) | [test:graceful-shutdown] [test:shutdown] |
+| R94 | No known high or critical vulnerability in a production dependency, except an advisory in `AUDIT_EXCEPTIONS` with a reason and a review date that has not passed (D87, [quality-gates.md](docs/standards/quality-gates.md) §2) | [ci:audit] [script:deps:audit] [test:dependency-audit] [test:ci-gates] |
 
 ---
 
