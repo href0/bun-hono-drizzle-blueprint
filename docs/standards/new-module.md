@@ -294,7 +294,7 @@ src/modules/projects/
 5. **Messages** `<name>.messages.ts` (`{ id, en }`) — [http-contract.md](http-contract.md) §6.
 6. **Repository** extending the base for the table kind — [database.md](database.md) §6.
 7. **Transformer** typed by the response schema — [http-contract.md](http-contract.md) §1.
-8. **Service** (`@Transactional()` on multi-step writes; `null` → `NotFoundError`, unique violation → `ConflictError`) — [transactions.md](transactions.md), [http-contract.md](http-contract.md) §5.
+8. **Service** (`@Transactional()` on multi-step writes; `null` → `NotFoundError`, unique violation → `ConflictError`; an error code of its own in `<name>.errors.ts`) — [transactions.md](transactions.md), [http-contract.md](http-contract.md) §5.
 9. **Controller** returning `ApiResponse` — [http-contract.md](http-contract.md) §1.
 10. **Routes**: `describeEndpoint()` → `requirePermission(<UPPER_SINGULAR>_PERMISSIONS.<action>)` (from `<module>.permissions.ts`, D47) → `validate()` → handler; protected by default — [openapi.md](openapi.md), [auth-and-inbound.md](auth-and-inbound.md).
 11. **Register** in `src/app.ts`: `v1.route('/<name>', router)` (channel routers: [auth-and-inbound.md](auth-and-inbound.md)).

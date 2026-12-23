@@ -35,6 +35,7 @@ const MODULE_ROLES = [
   'dto',
   'transformer',
   'messages',
+  'errors',
   'permissions',
   'util',
 ] as const;

@@ -31,13 +31,13 @@ const ERROR_CODE_SYNTAX_RULES = [
   {
     selector: 'Literal[value=/^ERR_/]',
     message:
-      'Error code literals are forbidden. Use APP_ERROR_CODES from src/core/errors/error-codes.ts (add new codes there).',
+      'Error code literals are forbidden. Use APP_ERROR_CODES, or the codes the module defines in <module>.errors.ts with defineErrorCodes().',
   },
   {
     // Catches codes built at runtime such as `ERR_EXT_${origin}`.
     selector: 'TemplateElement[value.raw=/^ERR_/]',
     message:
-      'Error codes must not be built dynamically. Use a fixed code from APP_ERROR_CODES (add new codes there).',
+      'Error codes must not be built dynamically. Use APP_ERROR_CODES, or the codes the module defines in <module>.errors.ts with defineErrorCodes().',
   },
 ];
 

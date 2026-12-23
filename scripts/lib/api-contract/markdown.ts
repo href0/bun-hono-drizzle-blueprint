@@ -8,8 +8,8 @@
  * same bytes, which `openapi:check` compares.
  */
 // Pure modules only (no configuration): this file is imported before the contract env is set.
-import { ERROR_CATALOG } from '../../../src/core/errors/error-catalog';
-import type { AppErrorCode } from '../../../src/core/errors/error-codes';
+import type { ErrorCodeEntry } from '../../../src/core/errors/error-catalog';
+import { errorRegistry } from '../../../src/core/errors/error-registry';
 import { camelToSnakeCase } from '../../../src/utils/case-converter.util';
 
 type Json = Record<string, unknown>;
@@ -30,6 +30,13 @@ const EXAMPLE_TIME = '2026-01-01T00:00:00.000Z';
 
 const GENERATED_NOTE =
   '> Di-generate dari kode oleh `bun run openapi:update` — jangan diedit manual (`bun run openapi:check` menolaknya).';
+
+/** A documented code nobody defined is a broken contract, never an empty cell. */
+const definitionOf = (code: string): ErrorCodeEntry => {
+  const entry = errorRegistry.entryOf(code);
+  if (entry === undefined) throw new Error(`Error code ${code} is documented but not defined`);
+  return entry;
+};
 
 interface Operation {
   method: string;
@@ -384,8 +391,8 @@ class ContractMarkdown {
     );
   }
 
-  private errorExample(status: string, code: AppErrorCode, op: Json): string {
-    const entry = ERROR_CATALOG[code];
+  private errorExample(status: string, code: string, op: Json): string {
+    const entry = definitionOf(code);
     const external = entry.type === 'EXTERNAL_SERVICE_ERROR';
     // The example names a real input of this endpoint: the first body field, else the first
     // query / path parameter.
@@ -464,9 +471,8 @@ class ContractMarkdown {
         for (const code of asArray(get(this.r.deref(responses[status]), 'x-error-codes')).map(
           String,
         )) {
-          const entry = new Map(Object.entries(ERROR_CATALOG)).get(code);
           lines.push(
-            `| ${status} | \`${code}\` | ${(entry?.meaning.id ?? '').replaceAll('|', '\\|')} |`,
+            `| ${status} | \`${code}\` | ${definitionOf(code).meaning.id.replaceAll('|', '\\|')} |`,
           );
         }
       }
@@ -479,7 +485,7 @@ class ContractMarkdown {
         lines.push(
           `<details><summary>Contoh ${status}</summary>`,
           '',
-          this.errorExample(status, first as AppErrorCode, op),
+          this.errorExample(status, first, op),
           '',
           '</details>',
           '',
@@ -650,9 +656,8 @@ class ContractMarkdown {
       '| Code | HTTP | `error.type` | Arti |',
       '|---|---|---|---|',
     );
-    for (const [code, entry] of Object.entries(ERROR_CATALOG).sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
+    for (const code of [...errorRegistry.codes()].sort((a, b) => a.localeCompare(b))) {
+      const entry = definitionOf(code);
       lines.push(
         `| \`${code}\` | ${String(entry.status)} | \`${entry.type}\` | ${entry.meaning.id.replaceAll('|', '\\|')} |`,
       );
