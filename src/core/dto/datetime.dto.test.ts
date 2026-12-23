@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Temporal } from 'temporal-polyfill';
 import { z } from 'zod';
-import { createSchema } from 'zod-openapi';
 import { calendarDateField, instantField, timeZoneField } from './datetime.dto';
 
 const schema = z.object({
@@ -42,7 +41,7 @@ describe('datetime DTO fields', () => {
   });
 
   it('are documented as strings with date-time / date formats', () => {
-    const { schema: json } = createSchema(schema, { schemaType: 'input' });
+    const json = z.toJSONSchema(schema, { io: 'input' });
     expect(json).toMatchObject({
       properties: {
         startsAt: { type: 'string', format: 'date-time' },

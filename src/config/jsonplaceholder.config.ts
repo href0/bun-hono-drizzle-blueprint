@@ -4,7 +4,7 @@ import { parseEnv, type EnvSource } from './parse-env';
 
 /** One config group per vendor (`src/config/<vendor>.config.ts`): `JSONPLACEHOLDER_*`. */
 const jsonPlaceholderSchema = z.object({
-  JSONPLACEHOLDER_BASE_URL: z.string().url().default('https://jsonplaceholder.typicode.com'),
+  JSONPLACEHOLDER_BASE_URL: z.url().default('https://jsonplaceholder.typicode.com'),
   JSONPLACEHOLDER_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
 });
 

@@ -2,15 +2,15 @@ import { z } from 'zod';
 
 /** `:id` route param holding a UUID; a malformed id is a 400, never a database error. */
 export const uuidParamSchema = z.object({
-  id: z.string().uuid('Invalid UUID format'),
+  id: z.guid('Invalid UUID format'),
 });
 
 export type UuidParamDto = z.infer<typeof uuidParamSchema>;
 
 /** `/:id/<details>/:childId` — a detail addressed through its header (both UUIDs). */
 export const uuidChildParamSchema = z.object({
-  id: z.string().uuid('Invalid UUID format'),
-  childId: z.string().uuid('Invalid UUID format'),
+  id: z.guid('Invalid UUID format'),
+  childId: z.guid('Invalid UUID format'),
 });
 
 export type UuidChildParamDto = z.infer<typeof uuidChildParamSchema>;
@@ -24,7 +24,7 @@ export const emailField = z
   .string()
   .trim()
   .toLowerCase()
-  .email('Invalid email address format')
+  .check(z.email('Invalid email address format'))
   .max(255);
 
 /** Upper bound for passwords: hashing is deliberately slow, so huge inputs would be a DoS lever. */

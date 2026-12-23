@@ -21,7 +21,7 @@ export const updateProjectSchema = z
     isActive: z.boolean(),
   })
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type UpdateProjectDto = z.infer<typeof updateProjectSchema>;
 
@@ -43,7 +43,7 @@ export const projectListQuerySchema = strictListQuery(
 export type ProjectListQueryDto = z.infer<typeof projectListQuerySchema>;
 
 export const projectResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string(),
   isActive: z.boolean(),
   createdAt: isoInstant(),

@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Demo Pay webhook payload, exactly as the vendor sends it (camelCase keys — the vendor's
  * contract, validated with `bodyKeys: 'verbatim'`). Fields we do not use are kept
- * (`.passthrough()`): the vendor can add fields without breaking us, and the stored event
+ * (`.loose()`): the vendor can add fields without breaking us, and the stored event
  * (`webhook_events.payload`) stays the whole event.
  */
 export const demoPayWebhookPayloadSchema = z
@@ -18,8 +18,8 @@ export const demoPayWebhookPayloadSchema = z
         amount: z.number().int().nonnegative(),
         currency: z.string().length(3),
       })
-      .passthrough(),
+      .loose(),
   })
-  .passthrough();
+  .loose();
 
 export type DemoPayWebhookPayload = z.infer<typeof demoPayWebhookPayloadSchema>;

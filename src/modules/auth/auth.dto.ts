@@ -26,8 +26,8 @@ export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 
 /** The signed-in user as the client sees it (login response, `GET /me`, registration). */
 export const authUserSchema = z.object({
-  id: z.string().uuid(),
-  email: z.string().email(),
+  id: z.guid(),
+  email: z.email(),
   fullName: z.string(),
 });
 

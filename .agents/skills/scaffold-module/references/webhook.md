@@ -55,7 +55,7 @@ import { z } from 'zod';
 
 /**
  * The vendor's webhook payload, exactly as sent (its casing). Fields we do not use are kept
- * (`.passthrough()`), so the stored event (`webhook_events.payload`) is the whole event and a new
+ * (`.loose()`), so the stored event (`webhook_events.payload`) is the whole event and a new
  * vendor field never breaks us.
  */
 export const <vendorCamel>WebhookPayloadSchema = z
@@ -65,7 +65,7 @@ export const <vendorCamel>WebhookPayloadSchema = z
     type: z.string().min(1).max(100),
     data: z.record(z.string(), z.unknown()),
   })
-  .passthrough();
+  .loose();
 
 export type <VendorPascal>WebhookPayload = z.infer<typeof <vendorCamel>WebhookPayloadSchema>;
 ```

@@ -33,7 +33,7 @@ export const updateUserSchema = z
   })
   .partial()
   .refine((dto) => Object.keys(dto).length > 0, {
-    message: 'At least one field must be provided',
+    error: 'At least one field must be provided',
   });
 
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
@@ -62,8 +62,8 @@ export type SetPasswordDto = z.infer<typeof setPasswordSchema>;
 
 /** Response shape (camelCase here; snake_case on the wire). The transformer's return type. */
 export const userResponseSchema = z.object({
-  id: z.string().uuid(),
-  email: z.string().email(),
+  id: z.guid(),
+  email: z.email(),
   fullName: z.string(),
   /** Keys of the user's live roles (`super_admin`, `user`, …), sorted; changed through the RBAC API. */
   roles: z.array(z.string()),

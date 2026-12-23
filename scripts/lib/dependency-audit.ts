@@ -15,14 +15,7 @@ export interface AuditException {
 }
 
 /** Accepted for now, each with a reason. Remove an entry as soon as the update is in. */
-export const AUDIT_EXCEPTIONS: readonly AuditException[] = [
-  {
-    id: 'GHSA-mrhx-c7xc-m3w5',
-    reason:
-      'zod < 4.6.6 collects an issue per invalid array element; fixed only in Zod 4, a migration of its own (D90). HTTP_BODY_LIMIT_BYTES bounds one request (measured: 1 MiB costs about 220 MB and 0.5 s), and no public route takes an array',
-    reviewBy: '2027-01-31',
-  },
-];
+export const AUDIT_EXCEPTIONS: readonly AuditException[] = [];
 
 const BLOCKING: ReadonlySet<string> = new Set(['high', 'critical']);
 

@@ -20,7 +20,7 @@ export const updateOrderSchema = z
     note: z.string().max(255).nullable(),
   })
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type UpdateOrderDto = z.infer<typeof updateOrderSchema>;
 
@@ -51,18 +51,18 @@ export type CreateOrderItemDto = z.infer<typeof createOrderItemSchema>;
 
 export const updateOrderItemSchema = orderItemFields
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type UpdateOrderItemDto = z.infer<typeof updateOrderItemSchema>;
 
 export const syncOrderItemsSchema = z.object({
-  items: z.array(orderItemFields.extend({ id: z.string().uuid().optional() })).max(500),
+  items: z.array(orderItemFields.extend({ id: z.guid().optional() })).max(500),
 });
 
 export type SyncOrderItemsDto = z.infer<typeof syncOrderItemsSchema>;
 
 export const orderResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   note: z.string().nullable(),
   createdAt: isoInstant(),
@@ -72,7 +72,7 @@ export const orderResponseSchema = z.object({
 export type OrderResponse = z.infer<typeof orderResponseSchema>;
 
 export const orderItemResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   description: z.string(),
   quantity: z.number().int(),
   createdAt: isoInstant(),

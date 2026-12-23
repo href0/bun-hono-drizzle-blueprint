@@ -1,19 +1,24 @@
 import type { z } from 'zod';
+import { builtInMessage, expectedType } from './validation-messages';
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
 
 /**
- * Describes a Zod issue without echoing the offending value: env vars may hold secrets,
- * and Zod's default messages for enums/types include what was received.
+ * Describes a Zod issue without echoing the offending value: env vars may hold secrets. A message
+ * written in the schema wins.
  */
-const describeIssue = (issue: z.ZodIssue): string => {
+const describeIssue = (issue: z.core.$ZodRawIssue): string | undefined => {
   switch (issue.code) {
     case 'invalid_type':
-      return issue.received === 'undefined' ? 'is required' : `must be a ${issue.expected}`;
-    case 'invalid_enum_value':
-      return `must be one of: ${issue.options.join(' | ')}`;
+      return issue.input === undefined
+        ? 'is required'
+        : `must be a ${expectedType(issue.expected)}`;
+    case 'invalid_value':
+      return issue.input === undefined
+        ? 'is required'
+        : `must be one of: ${issue.values.join(' | ')}`;
     default:
-      return issue.message;
+      return builtInMessage(issue);
   }
 };
 
@@ -32,18 +37,18 @@ export class EnvValidationError extends Error {
  * Validates one configuration group. On failure, throws a single error listing every
  * invalid variable of the group; `load-config.ts` joins the errors of all groups.
  */
-export const parseEnv = <TSchema extends z.ZodTypeAny>(
+export const parseEnv = <TSchema extends z.ZodType>(
   group: string,
   schema: TSchema,
   source: EnvSource,
 ): z.infer<TSchema> => {
-  const result = schema.safeParse(source);
+  const result = schema.safeParse(source, { error: describeIssue });
   if (result.success) {
-    return result.data as z.infer<TSchema>;
+    return result.data;
   }
 
   const lines = result.error.issues.map(
-    (issue) => `  - ${issue.path.join('.') || '(root)'}: ${describeIssue(issue)}`,
+    (issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`,
   );
   throw new EnvValidationError(
     `Invalid environment configuration (${group}):\n${lines.join('\n')}`,

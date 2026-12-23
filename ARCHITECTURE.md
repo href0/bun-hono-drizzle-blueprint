@@ -53,7 +53,7 @@ The principle behind all of them: **a rule that is only written down will be bro
 | Database | PostgreSQL ≥ 16 | Tables in `public`; optional read-only reference views |
 | Time | `temporal-polyfill` | Instant / calendar date / local schedule, never mixed |
 | Cache & locks | Redis ≥ 2.6 (`ioredis`) | Fail-open, automatic prefix, dangerous commands blocked |
-| Validation | Zod 3 | One schema validates and documents (OpenAPI) |
+| Validation | Zod 4 | One schema validates and documents (OpenAPI) |
 | API docs | OpenAPI 3.1 (`hono-openapi`) + Scalar | Generated from the code, tested |
 | Logs | Pino | JSON, redaction, `requestId` + `actor` on every line |
 | Outbound HTTP | `HttpClientService` (Axios) | Only in `src/integrations/`, required timeout, vendor errors masked |
@@ -375,6 +375,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R93 | A shutdown lets running requests finish within `SHUTDOWN_TIMEOUT_SECONDS`, and closes the database and Redis only after that (D85, [docs/standards/bootstrap.md](docs/standards/bootstrap.md) §2) | [test:graceful-shutdown] [test:shutdown] |
 | R94 | No known high or critical vulnerability in a production dependency, except an advisory in `AUDIT_EXCEPTIONS` with a reason and a review date that has not passed (D87, [quality-gates.md](docs/standards/quality-gates.md) §2) | [ci:audit] [script:deps:audit] [test:dependency-audit] [test:ci-gates] |
 | R95 | Every array a client can send has a `.max()`: without one, a single request makes validation collect an issue per wrong element (D94, [http-contract.md](docs/standards/http-contract.md) §2) | [test:openapi.e2e] |
+| R96 | An id is validated with `z.guid()`, never `z.uuid()` or `.uuid()`: PostgreSQL also stores UUIDs without an RFC 9562 version, and the strict check would make such rows unreachable (D93, [http-contract.md](docs/standards/http-contract.md) §2) | [eslint:UUID_SYNTAX_RULES] [test:validation-behaviour.e2e] |
 
 ---
 

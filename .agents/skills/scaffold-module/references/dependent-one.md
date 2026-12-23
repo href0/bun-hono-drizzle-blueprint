@@ -61,7 +61,7 @@ import { isoInstant } from '../../../core/openapi';
 
 /** The parent in the path: `/<parent-name>/:<parentCamelSingular>Id/<segment>`. */
 export const <camelSingular>ParentParamSchema = z.object({
-  <parentCamelSingular>Id: z.string().uuid(),
+  <parentCamelSingular>Id: z.guid(),
 });
 
 export type <PascalSingular>ParentParamDto = z.infer<typeof <camelSingular>ParentParamSchema>;
@@ -73,8 +73,8 @@ export const save<PascalSingular>Schema = z.object({
 export type Save<PascalSingular>Dto = z.infer<typeof save<PascalSingular>Schema>;
 
 export const <camelSingular>ResponseSchema = z.object({
-  id: z.string().uuid(),
-  <parentCamelSingular>Id: z.string().uuid(),
+  id: z.guid(),
+  <parentCamelSingular>Id: z.guid(),
   name: z.string(),
   createdAt: isoInstant(),
   updatedAt: isoInstant(),

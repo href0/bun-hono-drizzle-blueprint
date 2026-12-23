@@ -16,7 +16,7 @@ const redisSchema = z.object({
     .string()
     .default('')
     .refine((value) => value === '' || KEY_PREFIX_PATTERN.test(value), {
-      message: 'must look like "segment" or "segment:segment" (letters, digits, _ . -)',
+      error: 'must look like "segment" or "segment:segment" (letters, digits, _ . -)',
     }),
   /** A command slower than this fails (and the cache fails open) instead of stalling the request. */
   REDIS_COMMAND_TIMEOUT_MS: z.coerce.number().int().positive().default(1000),

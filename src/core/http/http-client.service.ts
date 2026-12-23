@@ -135,9 +135,9 @@ export class HttpClientService {
    * so schemas stay camelCase like DTOs). A body that does not match is the vendor's failure:
    * 502 `ERR_EXT_ERROR`, with only the issue paths and codes logged — never the values.
    */
-  parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
+  parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
     const parsed = schema.safeParse(snakeToCamelCase(body));
-    if (parsed.success) return parsed.data as z.infer<S>;
+    if (parsed.success) return parsed.data;
 
     logger.error(
       {

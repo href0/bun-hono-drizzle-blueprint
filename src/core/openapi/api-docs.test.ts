@@ -7,7 +7,6 @@ import { buildOpenApiDocument, mountApiDocs, SCALAR_BUNDLE_URL } from './api-doc
 import { describeEndpoint } from './describe-endpoint';
 import { describeRequest } from './request-spec';
 import { isoCalendarDate, isoInstant } from './schemas';
-import { createSchema } from 'zod-openapi';
 import { Temporal } from 'temporal-polyfill';
 
 const itemSchema = z.object({ itemCode: z.string(), createdAt: isoInstant() });
@@ -30,7 +29,7 @@ const buildApp = (): Hono => {
     validate({
       body: z.object({ itemCode: z.string(), note: z.string().optional() }),
       query: z.object({ dryRun: z.coerce.boolean().optional(), sortBy: z.string() }),
-      params: z.object({ parentId: z.string().uuid() }),
+      params: z.object({ parentId: z.guid() }),
     }),
     (c) => c.text('ok'),
   );
@@ -264,7 +263,7 @@ describe('mountApiDocs', () => {
 describe('Temporal response schemas', () => {
   it('document instants and calendar dates as ISO strings and accept only Temporal values', () => {
     const schema = z.object({ startsAt: isoInstant(), dueDate: isoCalendarDate() });
-    const { schema: json } = createSchema(schema, { schemaType: 'output' });
+    const json = z.toJSONSchema(schema, { io: 'output', unrepresentable: 'any' });
 
     expect(json).toMatchObject({
       properties: {

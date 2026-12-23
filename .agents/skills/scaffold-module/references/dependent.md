@@ -60,7 +60,7 @@ import { isoInstant } from '../../../core/openapi';
 
 /** The parent in the path: `/<parent-name>/:<parentCamelSingular>Id/<segment>`. */
 export const <camelSingular>ParentParamSchema = z.object({
-  <parentCamelSingular>Id: z.string().uuid(),
+  <parentCamelSingular>Id: z.guid(),
 });
 
 export type <PascalSingular>ParentParamDto = z.infer<typeof <camelSingular>ParentParamSchema>;
@@ -74,7 +74,7 @@ export type Create<PascalSingular>Dto = z.infer<typeof create<PascalSingular>Sch
 /** Partial update: only the given fields change. */
 export const update<PascalSingular>Schema = create<PascalSingular>Schema
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type Update<PascalSingular>Dto = z.infer<typeof update<PascalSingular>Schema>;
 
@@ -95,8 +95,8 @@ export const <camelSingular>ListQuerySchema = strictListQuery(
 export type <PascalSingular>ListQueryDto = z.infer<typeof <camelSingular>ListQuerySchema>;
 
 export const <camelSingular>ResponseSchema = z.object({
-  id: z.string().uuid(),
-  <parentCamelSingular>Id: z.string().uuid(),
+  id: z.guid(),
+  <parentCamelSingular>Id: z.guid(),
   name: z.string(),
   createdAt: isoInstant(),
   updatedAt: isoInstant(),

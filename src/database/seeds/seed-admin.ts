@@ -99,7 +99,7 @@ export const seedAdmin = async (
   /** Called after a promotion, so cached reads (`GET /users/:id`) do not show the old role. */
   onUserChanged: (userId: string) => Promise<void> = () => Promise.resolve(),
 ): Promise<SeedAdminResult> => {
-  if (!z.string().email().safeParse(input.email).success) {
+  if (!z.email().safeParse(input.email).success) {
     throw new SeedAdminError(`Not a valid email address: ${input.email}`);
   }
   const repository = new SeedUsersRepository(txHost);

@@ -3,6 +3,7 @@ import { describeRoute, resolver, uniqueSymbol } from 'hono-openapi';
 import type { z } from 'zod';
 import { setEndpointContract, type EndpointContract } from '../context/request-context';
 import { APP_ERROR_CODES, type AppErrorCode } from '../errors/error-codes';
+import { jsonSchemaOptions } from './json-schema';
 import type { LocalizedMessage } from '../i18n/translate';
 import { CONTRACT_CHECKS } from './contract-guard';
 import { errorEnvelopeSchema, paginatedEnvelope, successEnvelope } from './schemas';
@@ -75,7 +76,7 @@ export interface EndpointDoc {
   summary: string;
   description?: string;
   /** `data`: wrapped in the success envelope · `paginatedItem`: a page of items + `meta`. */
-  response: SuccessDoc & ({ data: z.ZodTypeAny } | { paginatedItem: z.ZodTypeAny });
+  response: SuccessDoc & ({ data: z.ZodType } | { paginatedItem: z.ZodType });
   /** Another success outcome with the same data (an upsert: 201 created or 200 updated). */
   alsoResponds?: readonly SuccessDoc[];
   /**
@@ -87,9 +88,9 @@ export interface EndpointDoc {
 }
 
 const json = (
-  schema: z.ZodTypeAny,
+  schema: z.ZodType,
 ): Record<'application/json', { schema: ReturnType<typeof resolver> }> => ({
-  'application/json': { schema: resolver(schema) },
+  'application/json': { schema: resolver(schema, { options: jsonSchemaOptions('output') }) },
 });
 
 /** One documented error response in the standard envelope (shared `ErrorEnvelope` component). */

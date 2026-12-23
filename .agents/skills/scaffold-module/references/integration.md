@@ -33,7 +33,7 @@ import { configLoader } from './load-config';
 import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 
 const <camelSingular>Schema = z.object({
-  <UPPER_SINGULAR>_BASE_URL: z.string().url(),
+  <UPPER_SINGULAR>_BASE_URL: z.url(),
   <UPPER_SINGULAR>_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
   <UPPER_SINGULAR>_CLIENT_ID: z.string().min(1),
   <UPPER_SINGULAR>_CLIENT_SECRET: z.string().min(1),

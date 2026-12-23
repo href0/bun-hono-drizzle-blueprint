@@ -78,7 +78,7 @@ export const update<PascalSingular>Schema = z
     note: z.string().max(255).nullable(),
   })
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type Update<PascalSingular>Dto = z.infer<typeof update<PascalSingular>Schema>;
 
@@ -109,18 +109,18 @@ export type Create<PascalSingular><DetailPascalSingular>Dto = z.infer<typeof cre
 
 export const update<PascalSingular><DetailPascalSingular>Schema = <camelSingular><DetailPascalSingular>Fields
   .partial()
-  .refine((dto) => Object.keys(dto).length > 0, { message: 'At least one field must be provided' });
+  .refine((dto) => Object.keys(dto).length > 0, { error: 'At least one field must be provided' });
 
 export type Update<PascalSingular><DetailPascalSingular>Dto = z.infer<typeof update<PascalSingular><DetailPascalSingular>Schema>;
 
 export const sync<PascalSingular><DetailPascalPlural>Schema = z.object({
-  <detailCamelPlural>: z.array(<camelSingular><DetailPascalSingular>Fields.extend({ id: z.string().uuid().optional() })).max(500),
+  <detailCamelPlural>: z.array(<camelSingular><DetailPascalSingular>Fields.extend({ id: z.guid().optional() })).max(500),
 });
 
 export type Sync<PascalSingular><DetailPascalPlural>Dto = z.infer<typeof sync<PascalSingular><DetailPascalPlural>Schema>;
 
 export const <camelSingular>ResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   note: z.string().nullable(),
   createdAt: isoInstant(),
@@ -130,7 +130,7 @@ export const <camelSingular>ResponseSchema = z.object({
 export type <PascalSingular>Response = z.infer<typeof <camelSingular>ResponseSchema>;
 
 export const <camelSingular><DetailPascalSingular>ResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   description: z.string(),
   quantity: z.number().int(),
   createdAt: isoInstant(),

@@ -6,7 +6,7 @@ import { isTestEnvironment, parseEnv, type EnvSource } from './parse-env';
 /** Browsers drop cookies with a longer Max-Age; Hono refuses to set them (500 on login). */
 const MAX_COOKIE_AGE_SECONDS = 400 * 24 * 60 * 60;
 
-const seconds = (fallback: number): z.ZodDefault<z.ZodNumber> =>
+const seconds = (fallback: number): z.ZodDefault<z.ZodCoercedNumber> =>
   z.coerce.number().int().positive().default(fallback);
 
 const authSchema = z
@@ -21,7 +21,7 @@ const authSchema = z
      * Max-Age, which browsers (and Hono) cap at 400 days. */
     REFRESH_TOKEN_TTL_SECONDS: seconds(7 * 24 * 60 * 60).refine(
       (value) => value <= MAX_COOKIE_AGE_SECONDS,
-      { message: 'must be at most 34560000 (400 days, the browser limit for cookies)' },
+      { error: 'must be at most 34560000 (400 days, the browser limit for cookies)' },
     ),
     /** Hard limit for a whole rotation chain (family): after it the user signs in again. */
     REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS: seconds(30 * 24 * 60 * 60),
@@ -39,7 +39,7 @@ const authSchema = z
     (config) => config.REFRESH_TOKEN_TTL_SECONDS <= config.REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS,
     {
       path: ['REFRESH_TOKEN_TTL_SECONDS'],
-      message: 'must not exceed REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS',
+      error: 'must not exceed REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS',
     },
   );
 

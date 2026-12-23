@@ -9,7 +9,7 @@ export const REPLACE_MAX_ITEMS = 1000;
  * duplicate is a 400 naming its index — the frontend sent something it did not mean.
  */
 export const idSetField = z
-  .array(z.string().uuid())
+  .array(z.guid())
   .max(REPLACE_MAX_ITEMS)
   .superRefine((ids, ctx) => {
     refuseRepeats(ids, ctx, (index) => [index]);
@@ -25,7 +25,7 @@ function refuseRepeats(
   ids.forEach((id, index) => {
     if (seen.has(id)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: pathOf(index),
         message: 'Listed more than once',
       });
@@ -45,7 +45,7 @@ export const replaceUserRolesSchema = z.object({ roleIds: idSetField });
 export type ReplaceUserRolesDto = z.infer<typeof replaceUserRolesSchema>;
 
 /** One grant of `PUT /users/:id/permissions`: the permission with its own expiry and note (absent = none). */
-export const grantItemSchema = putGrantSchema.extend({ permissionId: z.string().uuid() });
+export const grantItemSchema = putGrantSchema.extend({ permissionId: z.guid() });
 
 export type GrantItem = z.infer<typeof grantItemSchema>;
 
@@ -69,7 +69,7 @@ export const replaceUserPermissionsSchema = z.object({
 export type ReplaceUserPermissionsDto = z.infer<typeof replaceUserPermissionsSchema>;
 
 /** One permission or role a replace added, removed or kept. */
-export const changedItemSchema = z.object({ id: z.string().uuid(), key: z.string() });
+export const changedItemSchema = z.object({ id: z.guid(), key: z.string() });
 
 export type ChangedItem = z.infer<typeof changedItemSchema>;
 

@@ -14,7 +14,7 @@ interface ErrorBody {
 const bodySchema = z.object({
   fullName: z.string(),
   address: z.object({ postalCode: z.string().length(5) }).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 const buildApp = (): Hono => {

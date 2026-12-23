@@ -12,7 +12,7 @@ import {
 } from './list-query.dto';
 
 const sort = sortQueryField(['createdAt', 'email', 'fullName']);
-const messagesOf = (result: z.SafeParseReturnType<unknown, unknown>): string[] =>
+const messagesOf = (result: z.ZodSafeParseResult<unknown>): string[] =>
   result.success ? [] : result.error.issues.map((issue) => issue.message);
 
 describe('sort', () => {
