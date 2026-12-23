@@ -93,6 +93,12 @@ A changed decision keeps its ID: the row says what replaced what. **Numbering**:
 | D82 | `feature:enable` fills the settings the feature needs in the local development env file with the same function as `setup`: only keys that are missing, never reading or printing a value | Without the keys the application refuses to start; `setup` already does this at the start |
 | D83 | `feature:enable` and the template sync command are separate plans | The sync command would hold back a feature that is ready |
 | D84 | The feature registry (`FEATURES`, `scripts/lib/feature-prune.ts`) holds per feature: marker name, `only` paths, `scripts`, `envKeys` and an optional `afterEnable` hook; `package.json` → `boilerplate.features: { partner: true, … }` records what a project kept (the older boolean `partner` is still read) and `boilerplate.setup: { name, title, keepExamples }` the answers a replay of setup needs (D78; a project without it falls back to its package name, the derived title and whether `src/modules/orders` exists); regions of different features may sit side by side or inside each other, of the same feature never | `webhook`, `integration` and `tenancy` come later by adding an entry, not by rewriting the pruning; tenancy is more than files (a column on every table and a backfill migration), hence the hook |
+| D85 | A shutdown waits for running requests up to `SHUTDOWN_TIMEOUT_SECONDS` (default 5), then closes the database (at most 3 s) and Redis; a second signal ends the waiting | Cutting them reset the requests of every deployment. The total stays below the 10 s Docker waits before `SIGKILL`, and other platforms wait longer, hence a variable and not a constant |
+| D86 | The values of a query never reach a log or a terminal: the logger serializes every error without them, `safeErrorMessage()` gives the text alone, scripts print `safeErrorReport()` | Drizzle puts the parameters in the message, PostgreSQL quotes values in `detail` and some messages, and `redact` works on keys. Cleaning in one error handler would miss every other place that logs an error |
+| D87 | `deps:audit` stops CI for a known high or critical vulnerability in a production dependency; an exception is written with the advisory, the reason and a review date. A CI job of its own, not a pre-push gate | Counting developer tools and lower levels keeps a gate red for things that never ship, and a mere report is not read. It needs the network, and a new advisory must not hide the other gates |
+| D88 | Every configuration group is checked before the application uses one, and all errors come in one report (`configLoader`) | A new deployment was fixed one restart at a time. Building a group on first use would also let the migration job run with `DATABASE_URL` alone, but it changes how all configuration is imported: left to wave 1 (§3) |
+| D89 | A schema change without a migration fails `db:check`, a command of its own in `validate` and CI, not a test | The message can name the command to run, and a project gets it with its scripts |
+| D90 | Zod 4 is an upgrade of its own, after v2.2.0; until then the `zod` advisory is the one exception of `deps:audit` | 62 files import `zod` and `zod-openapi` has to move from 4 to 6 with it: the other fixes should not wait for that |
 
 ## 2. Approved exceptions
 
@@ -102,12 +108,10 @@ A changed decision keeps its ID: the row says what replaced what. **Numbering**:
 
 **Roadmap** (direction chosen 2026-12-22): the foundation becomes a versioned package, so that a project raises a version instead of copying `src/core` and `src/database`. In this order, each wave with its own plan; the items further down join the wave they belong to.
 
-- **Wave 0 — fixes**, released with `feature:enable`:
-  - graceful shutdown lets running requests finish within a time limit (`src/index.ts` calls `server.stop(true)`, which resets them — reproduced on Bun 1.3.0);
-  - a failed query no longer writes its parameters to the log (the message of `DrizzleQueryError` carries them past the redaction, `error-handler.ts`);
-  - vulnerable dependencies updated and a `bun audit` gate in CI (`zod` is fixed only from 4.6.6, so Zod 4 belongs here);
-  - an invalid environment reports every configuration group at once, not only the first;
-  - a gate that fails when the Drizzle schema has changes without a migration.
+- **Wave 0 — fixes**: released with `feature:enable` (D85–D89). Left: **Zod 4** (D90), its own plan and release.
+  - Start with a spike (`zod` 4, `zod-openapi` 6, the latest `hono-openapi`) that measures the effect on the API contract snapshot and on the DTOs of a project, and stop for review before the migration, which includes the scaffold templates.
+  - Known changes used here: `ZodTypeAny`, `.openapi()`, `ZodIssueCode`, `.passthrough()`, `ZodEffects`, `z.record` with one argument, `.uuid()` / `.email()` / `.url()` as methods; `parse-env.ts` reads the Zod 3 issue codes.
+  - Done when every change of `docs/api/openapi.json` is explained and none is an unintended BREAKING, the `id` / `en` validation messages are the same, the exception in `AUDIT_EXCEPTIONS` is gone, and the CHANGELOG guides a project through the move. The effect on projects decides the release class.
 - **Wave 1 — framework**: a workspace in this repository with a runtime package, a CLI + lint preset package and an example application; optional features become subpath exports instead of marked regions; migrations stay in the project; extension points from the start (configuration, cache prefixes, error codes, permissions); agent rules ship with the package; tried on a real project before 1.0.
 - **Wave 2 — data and API**: cursor pagination, bulk inserts, retry of generated unique numbers, exact decimals and CHECK constraints, a schema guard at start, row ownership (designed together with tenancy), status locks with a submission scaffold, details of one list page without N+1, lookup of many reference codes, field errors raised by services, localized labels inside `data`.
 - **Wave 3 — integration**: retry and circuit breaker, business refusals a vendor answers with 4xx, a log of the exchanges with other systems, a transactional outbox with a publisher, the Standard Webhooks scheme, single-flight cache loads, worker threads for CPU-bound work.
@@ -121,7 +125,7 @@ Deliberately left out, to add when a project needs it:
 - A per-user rate limit after login; a list of sessions per device with revocation.
 - Monthly partitions of `record_changes` with a retention runbook; OpenTelemetry tracing and `/metrics`; a job queue / scheduler with the actor `system`; outgoing webhooks (signing, retries, dead letters) and asynchronous processing of incoming ones.
 - Re-encrypting partner secrets with a new active key without rotating them; requiring an `ip_whitelist` for partners in production; the partner gateway in an external API gateway.
-- Zod 4; a header-detail with several details; dependent chains deeper than two levels; automatic document numbering.
+- A header-detail with several details; dependent chains deeper than two levels; automatic document numbering.
 - Large lists: cursor / keyset pagination, full-text search or `pg_trgm` indexes for `q`, lists across parents for dependents.
 - Documentation portal: versions per release tag; Starlight's interface labels ("Last updated", "On this page") in Indonesian like the guides; the partner card on the home page (MDX has no partner markers, `project-setup.md` §4.2).
 - `feature:enable` merges only `scripts` into `package.json`: a feature that brings its own dependencies needs them added too (and `bun install` among the next steps) — with the first such feature.

@@ -20,10 +20,11 @@ All notable changes to this boilerplate are documented in this file. The format 
 ### Fixed
 
 - **A shutdown no longer resets running requests** (D85): on `SIGTERM` / `SIGINT` they get up to `SHUTDOWN_TIMEOUT_SECONDS` (new, default 5) to finish before the database and Redis close; a second signal ends the waiting. Closing the database now takes at most 3 seconds, so the default stays below Docker's 10. A project with a longer limit raises the grace period of its platform too ([deployment.md](docs/deployment.md) §3).
+- **Starting on a database that was never migrated** ends with one `fatal` log line that names `bun run db:migrate`, not with an uncaught query error.
 
 ### Security
 
-- **Dependencies**: `axios` 1.22.0 with `follow-redirects` 1.16.3 (three high advisories: custom credential headers could follow a redirect to another host), `hono` 4.13.27, and 13 more minor and patch updates. `typescript-eslint` 8.76 refuses a fake cast straight to a class (`{} as CacheService`): a project's own tests may need `as unknown as <Class>`.
+- **Dependencies**: `axios` 1.22.0 with `follow-redirects` 1.16.3 (three high advisories: custom credential headers could follow a redirect to another host), `hono` 4.13.27, and 13 more minor and patch updates. The documentation portal has its own update pull requests now (`vite` 8.4.5 closes a critical advisory of its development server). `typescript-eslint` 8.76 refuses a fake cast straight to a class (`{} as CacheService`): a project's own tests may need `as unknown as <Class>`.
 - **Query values stay out of the log** (R59, D86): a failed query was logged with its parameters (an email, a password hash). The logger now writes errors with the SQL text, the SQLSTATE, the constraint and the stack, never the values; `err.postgres` holds the PostgreSQL fields. Code that logs only the text of an error uses `safeErrorMessage()` ([logging.md](docs/standards/logging.md) §1.1). `seed:admin`, `db:sync-permissions` and `auth:purge-tokens` print a failed query the same way (`safeErrorReport()`). Alerts that matched the parameters or `detail` in `err` need changing.
 
 ## [2.1.0] - 2026-11-08

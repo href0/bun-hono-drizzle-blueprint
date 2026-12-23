@@ -19,7 +19,7 @@ Source of truth: `src/app.ts` — read it rather than a copy. `createApp()` buil
 
 Source of truth: `src/index.ts`. `bootstrap()`:
 
-1. **PostgreSQL is fail-fast**: `SELECT 1`; on failure a `fatal` log and `process.exit(1)`.
+1. **PostgreSQL is fail-fast**: `SELECT 1`, then every permission of the code must be in the database (D49); on failure — also a database that was never migrated — a `fatal` log and `process.exit(1)`.
 2. **Redis is fail-open**: connect + `PING`; on failure a `warn` and the server starts degraded while the client keeps reconnecting ([cache.md](cache.md) §4).
 3. `Bun.serve({ port: PORT, fetch: createApp().fetch })`; the startup log carries the health and docs URLs.
 4. **Graceful shutdown** on `SIGINT` / `SIGTERM` (`src/core/lifecycle/graceful-shutdown.ts`, D85):
@@ -29,7 +29,7 @@ Source of truth: `src/index.ts`. `bootstrap()`:
 
    The whole shutdown takes at most the limit + 3 s and must stay below what the platform waits before `SIGKILL` ([deployment.md](../deployment.md) §3).
 
-`src/index.ts` is the one coverage exclusion (process bootstrap). It is proven by running it instead: the CI job `docker` starts the production image until it is healthy (R79), and `bun run acceptance` starts the server of a generated project, calls it and stops it (R81); `test/integration/shutdown.int.ts` sends it a real `SIGTERM` while a request runs.
+`src/index.ts` is the one coverage exclusion (process bootstrap). It is proven by running it instead: the CI job `docker` starts the production image until it is healthy (R79), and `bun run acceptance` starts the server of a generated project, calls it and stops it (R81); `test/integration/shutdown.int.ts` sends it a real `SIGTERM` while a request runs, and `startup.int.ts` starts it on a database without tables.
 
 ---
 

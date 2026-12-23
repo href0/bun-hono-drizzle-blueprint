@@ -25,6 +25,23 @@ updates:
       - dependency-name: 'drizzle-*'
         update-types: ['version-update:semver-minor']
 
+  # The documentation portal has its own lockfile. Its site is static and never in the image, so
+  # `deps:audit` leaves it out: these pull requests are what keeps it current.
+  - package-ecosystem: bun
+    directory: /docs-site
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      docs-site-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
