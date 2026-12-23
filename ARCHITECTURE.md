@@ -374,6 +374,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R92 | Every change of a schema file has its migration in `drizzle/`: `db:check` runs drizzle-kit on a copy of the migrations and passes only when it states that nothing changed ([docs/standards/database.md](docs/standards/database.md) §4) | [script:db:check] [test:schema-drift] [ci:verify] |
 | R93 | A shutdown lets running requests finish within `SHUTDOWN_TIMEOUT_SECONDS`, and closes the database and Redis only after that (D85, [docs/standards/bootstrap.md](docs/standards/bootstrap.md) §2) | [test:graceful-shutdown] [test:shutdown] |
 | R94 | No known high or critical vulnerability in a production dependency, except an advisory in `AUDIT_EXCEPTIONS` with a reason and a review date that has not passed (D87, [quality-gates.md](docs/standards/quality-gates.md) §2) | [ci:audit] [script:deps:audit] [test:dependency-audit] [test:ci-gates] |
+| R95 | Every array a client can send has a `.max()`: without one, a single request makes validation collect an issue per wrong element (D94, [http-contract.md](docs/standards/http-contract.md) §2) | [test:openapi.e2e] |
 
 ---
 

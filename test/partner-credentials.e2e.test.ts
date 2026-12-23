@@ -186,6 +186,12 @@ describe('Partner credentials — E2E contract', () => {
     ]);
   });
 
+  it('without ip_whitelist any address is allowed: the service gets an empty list', async () => {
+    createdWith.length = 0;
+    expect((await send(admin, 'POST', '', VALID_CREATE)).status).toBe(201);
+    expect(createdWith).toMatchObject([{ ipWhitelist: [] }]);
+  });
+
   it('rejects invalid codes, IP rules and route patterns (400 ERR_INVALID_INPUT, field named)', async () => {
     const valid = VALID_CREATE;
     const invalid: [Record<string, unknown>, string][] = [

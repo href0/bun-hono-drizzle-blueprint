@@ -37,6 +37,7 @@ userRoutes.get('/:id', describeEndpoint({ … }), validate({ params: uuidParamSc
 
 - **Shared schemas** (`src/core/dto/common.dto.ts`) — reuse, never redefine per module: `emailField` (trimmed, lower-cased before validation; every email), `newPasswordField` (8–1024 characters), `uuidParamSchema` (`:id`; a malformed UUID is 400, not a database error), `paginationQuerySchema` (`?page=&per_page=`, at most `MAX_PER_PAGE` = 100). A list's query: §8 (`src/core/dto/list-query.dto.ts`). Time fields: [datetime.md](datetime.md).
 - Error details drop the internal prefix (`body.`, `query.`) and name the field in snake_case, so a frontend maps them straight onto form fields.
+- **Arrays in a request** always carry `.max()` (R95), vendor payloads included: validation collects an issue per wrong element, so an array without a bound lets one request take the memory of the process. `test/openapi.e2e.test.ts` fails with the endpoint and the field when `maxItems` is missing from the document.
 - **Free-form dictionaries**: `validate({ body, preserveKeys: ['metadata'] })` — the listed top-level fields are neither checked for casing nor converted. In public contracts prefer `{ key, value }` arrays.
 - **Vendor payloads**: `validate({ body, bodyKeys: 'verbatim' })` keeps the vendor's casing — only in `*.webhook.*` files ([auth-and-inbound.md](auth-and-inbound.md) §5).
 
