@@ -6,17 +6,21 @@ import {
   ADMIN_EMAIL,
   askCombos,
   askEnvironment,
+  askJobs,
   COMBOS,
   keysOf,
   KEYS,
   needsEnvironment,
+  oneAtATime,
   parseAcceptanceArgs,
   parseCombos,
   plainText,
   planText,
   PROJECT_TITLE,
   readinessText,
+  releaseAll,
   runCombo,
+  runPool,
   SETUP_OPTION_COVERAGE,
   StepFailure,
   type AcceptanceContext,
@@ -163,6 +167,88 @@ describe('the environment of stage C', () => {
     const session = scriptedPrompter();
     expect(await askEnvironment(session.prompter, () => false)).toBeUndefined();
     expect(session.asked).toEqual([]);
+  });
+});
+
+describe('several combinations at once (--jobs)', () => {
+  it('--jobs takes 1 to 4, and is left open when not given', () => {
+    expect(parseAcceptanceArgs(['--jobs', '2']).jobs).toBe(2);
+    expect(parseAcceptanceArgs([]).jobs).toBeUndefined();
+    for (const wrong of ['0', '5', '1.5', 'x']) {
+      expect(() => parseAcceptanceArgs(['--jobs', wrong])).toThrow('--jobs must be');
+    }
+  });
+
+  it('the menu offers up to the number of combinations, the most first; one asks nothing', async () => {
+    const all = scriptedPrompter('2');
+    expect(await askJobs(all.prompter, COMBOS, ACCEPTANCE_STEPS)).toBe(2);
+    expect(all.offered).toEqual([['4', '3', '2', '1']]);
+    const two = scriptedPrompter('2');
+    expect(await askJobs(two.prompter, COMBOS.slice(0, 2), ACCEPTANCE_STEPS)).toBe(2);
+    const one = scriptedPrompter();
+    expect(await askJobs(one.prompter, COMBOS.slice(0, 1), ACCEPTANCE_STEPS)).toBe(1);
+    expect(one.asked).toEqual([]);
+  });
+
+  it('the plan estimates less time side by side and says how many run', () => {
+    const total = (jobs: number): string =>
+      planText(COMBOS, ACCEPTANCE_STEPS, 'HEAD', jobs).split('\n').at(-1) ?? '';
+    const minutes = (jobs: number): number => Number(/~(\d+)m/.exec(total(jobs))?.at(1));
+    expect(total(4)).toEndWith(', 4 at once');
+    expect(minutes(4)).toBeLessThan(minutes(2));
+    expect(minutes(2)).toBeLessThan(minutes(1));
+  });
+
+  it('runs at most that many at once and keeps the order of the results', async () => {
+    let active = 0;
+    let most = 0;
+    const work = async (item: number): Promise<number> => {
+      active += 1;
+      most = Math.max(most, active);
+      await Bun.sleep(item);
+      active -= 1;
+      return item;
+    };
+    expect(await runPool([20, 1, 10, 1], 2, work)).toEqual([20, 1, 10, 1]);
+    expect(most).toBe(2);
+  });
+
+  it('starts nothing new once stopped', async () => {
+    const seen: number[] = [];
+    const work = (item: number): Promise<number> => {
+      seen.push(item);
+      return Promise.resolve(item);
+    };
+    await runPool([1, 2, 3], 1, work, () => seen.length === 1);
+    expect(seen).toEqual([1]);
+  });
+
+  it('lets one image build through at a time, also after a failed one', async () => {
+    const exclusive = oneAtATime();
+    const log: string[] = [];
+    const build =
+      (name: string, fails = false) =>
+      async (): Promise<void> => {
+        log.push(`${name} starts`);
+        await Bun.sleep(1);
+        log.push(`${name} ends`);
+        if (fails) throw new Error(name);
+      };
+    const outcomes = await Promise.allSettled([exclusive(build('a', true)), exclusive(build('b'))]);
+    expect(outcomes.map(({ status }) => status)).toEqual(['rejected', 'fulfilled']);
+    expect(log).toEqual(['a starts', 'a ends', 'b starts', 'b ends']);
+  });
+
+  it('releases every combination even when one cleanup fails, and reports it', async () => {
+    const released: string[] = [];
+    const failing = (): Promise<void> => Promise.reject(new Error('c1 stuck'));
+    const working = (): Promise<void> => {
+      released.push('c2');
+      return Promise.resolve();
+    };
+    const reason = await releaseAll([failing, working]).catch((error: unknown) => String(error));
+    expect(released).toEqual(['c2']);
+    expect(reason).toContain('c1 stuck');
   });
 });
 

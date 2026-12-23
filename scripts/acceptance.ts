@@ -6,6 +6,7 @@
  *
  *   bun run acceptance                    in a terminal: choose environment and combinations, confirm
  *   bun run acceptance --combo 1,2        no questions (agents, automation)
+ *   bun run acceptance --combo a --jobs 2 two combinations at once (default 4)
  *   bun run acceptance --combo 1 --plan   only the steps and the estimate
  *   bun run acceptance --clean            remove work folders and databases of earlier runs
  *
@@ -32,18 +33,23 @@ import postgres from 'postgres';
 import {
   ACCEPTANCE_STEPS,
   ACCEPTANCE_USAGE,
+  DEFAULT_JOBS,
   activeOption,
   askCombos,
+  askJobs,
   askEnvironment,
   check,
   keysOf,
   KEYS,
   needsEnvironment,
+  oneAtATime,
   parseAcceptanceArgs,
   plainText,
   planText,
   PROJECT_NAME,
+  releaseAll,
   runCombo,
+  runPool,
   StepFailure,
   type AcceptanceArgs,
   type AcceptanceContext,
@@ -60,6 +66,8 @@ import {
 } from './lib/acceptance';
 import {
   passedText,
+  formatDuration,
+  ParallelProgress,
   ProgressReporter,
   summaryTable,
   type ComboResult,
@@ -193,6 +201,8 @@ interface Run {
   /** Asked once per run: the machine does not change between combinations. */
   databaseReason?: Promise<string | undefined>;
   dockerReason?: Promise<string | undefined>;
+  /** Image builds share one daemon and its cache: one at a time, also with `--jobs`. */
+  docker: ReturnType<typeof oneAtATime>;
 }
 
 /**
@@ -207,11 +217,14 @@ const CONFIG_KEYS = new Set(
     .filter((name): name is string => name !== undefined),
 );
 
-const freePort = (): number => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const port = probe.port ?? 3000;
-  void probe.stop(true);
-  return port;
+/** Different free ports: all probes are open at the same time, so no port comes up twice. */
+const freePorts = (count: number): number[] => {
+  const probes = Array.from({ length: count }, () =>
+    Bun.serve({ port: 0, fetch: () => new Response() }),
+  );
+  const ports = probes.map((probe) => probe.port ?? 3000);
+  for (const probe of probes) void probe.stop(true);
+  return ports;
 };
 
 type Piped = Subprocess<'pipe', 'pipe', 'pipe'>;
@@ -222,7 +235,7 @@ interface ComboRuntime {
   openLog: (index: number, stage: string) => string;
 }
 
-const contextFor = (run: Run, combo: Combo): ComboRuntime => {
+const contextFor = (run: Run, combo: Combo, port: number): ComboRuntime => {
   const comboDir = join(run.workdir, `combo-${String(combo.id)}`);
   const project = join(comboDir, 'project');
   const logs = join(comboDir, 'logs');
@@ -237,7 +250,6 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
     ? `${databaseBaseOf(services.adminUrl)}_acceptance_c${String(combo.id)}`
     : '';
   const keyPrefix = `${PROJECT_NAME}:acceptance-c${String(combo.id)}`;
-  const port = freePort();
   const extraEnv: Record<string, string> = {};
   let databaseCreated = false;
   let server: Piped | undefined;
@@ -597,14 +609,16 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
       const suffix = target === undefined ? '' : `-${target}`;
       const tag = `${PROJECT_NAME}-acceptance${suffix}:c${String(combo.id)}`;
       try {
-        await runCommand([
-          'docker',
-          'build',
-          ...(target === undefined ? [] : ['--target', target]),
-          '-t',
-          tag,
-          '.',
-        ]);
+        await run.docker(() =>
+          runCommand([
+            'docker',
+            'build',
+            ...(target === undefined ? [] : ['--target', target]),
+            '-t',
+            tag,
+            '.',
+          ]),
+        );
       } finally {
         await quiet(['docker', 'rmi', '-f', tag]);
       }
@@ -626,8 +640,10 @@ const contextFor = (run: Run, combo: Combo): ComboRuntime => {
 const workdirName = (now: Date): string =>
   `acceptance-${now.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}`;
 
-/** Releases the database of the running combination (Ctrl+C). */
-let releaseCurrent: (() => Promise<void>) | undefined;
+/** What the running combinations hold (Ctrl+C releases all of it). */
+const releases = new Set<() => Promise<void>>();
+let interrupted = false;
+let progress: ParallelProgress | undefined;
 
 /** Whether stages C and D can run on this machine, and with what (shown before the menu). */
 const readinessOf = async (
@@ -650,22 +666,24 @@ const readinessOf = async (
   };
 };
 
-/** `--combo` as given, or the menu in a terminal: readiness, combinations, the plan. */
+/** `--combo` and `--jobs` as given, or the menu in a terminal: readiness, choices, the plan. */
 const chooseCombos = async (
   args: AcceptanceArgs,
   services: ServiceTargets | string,
-): Promise<Combo[]> => {
+): Promise<{ combos: Combo[]; jobs: number }> => {
   if (args.combos !== undefined) {
-    say(`\n${planText(args.combos, ACCEPTANCE_STEPS, args.ref)}\n`);
-    return args.combos;
+    const jobs = args.jobs ?? DEFAULT_JOBS;
+    say(`\n${planText(args.combos, ACCEPTANCE_STEPS, args.ref, jobs)}\n`);
+    return { combos: args.combos, jobs };
   }
   const probe = terminalPrompter.spinner();
   probe.start('Checking PostgreSQL, Redis and Docker');
   const readiness = await readinessOf(args, services);
   probe.stop('Checked PostgreSQL, Redis and Docker');
   const combos = await askCombos(terminalPrompter, ACCEPTANCE_STEPS, readiness);
-  terminalPrompter.note(planText(combos, ACCEPTANCE_STEPS, args.ref), 'Plan');
-  return combos;
+  const jobs = args.jobs ?? (await askJobs(terminalPrompter, combos, ACCEPTANCE_STEPS));
+  terminalPrompter.note(planText(combos, ACCEPTANCE_STEPS, args.ref, jobs), 'Plan');
+  return { combos, jobs };
 };
 
 /** Runs this command again through `bun run env <environment>`, which loads and checks its file. */
@@ -694,6 +712,12 @@ const main = async (): Promise<void> => {
         ? `Removed:\n${removed.map((item) => `  ${item}`).join('\n')}`
         : 'Nothing left by earlier runs.',
     );
+    const unchecked = typeof services === 'string' ? services : await unreachable(services);
+    if (unchecked !== undefined) {
+      say(
+        `Databases were not checked: ${unchecked}\nWith them: bun run env dev acceptance --clean`,
+      );
+    }
     return;
   }
 
@@ -713,7 +737,7 @@ const main = async (): Promise<void> => {
       }
     }
   }
-  const combos = await chooseCombos(args, services);
+  const { combos, jobs } = await chooseCombos(args, services);
   if (args.plan) {
     if (asking) terminalPrompter.outro('--plan: nothing was run');
     return;
@@ -747,29 +771,41 @@ const main = async (): Promise<void> => {
   const workdir = join(WORK_ROOT, workdirName(new Date()));
   mkdirSync(workdir, { recursive: true });
   say(`Work folder: ${workdir}`);
-  const run: Run = { args, commit, workdir, services };
-  const reporter = new ProgressReporter({
-    write: (text) => {
+  const run: Run = { args, commit, workdir, services, docker: oneAtATime() };
+  const output = {
+    write: (text: string): void => {
       process.stdout.write(text);
     },
     isTTY: process.stdout.isTTY,
-  });
+    get columns(): number {
+      return process.stdout.columns;
+    },
+  };
+  const single = new ProgressReporter(output);
+  const parallel = Math.min(jobs, combos.length) > 1 ? new ParallelProgress(output) : undefined;
+  progress = parallel;
+  const ports = freePorts(combos.length);
 
-  const results: ComboResult[] = [];
-  for (const combo of combos) {
-    const { ctx, openLog } = contextFor(run, combo);
-    releaseCurrent = () => ctx.releaseDatabase();
-    results.push(
-      await runCombo(ACCEPTANCE_STEPS, ctx, reporter, {
-        open: (index, step) => openLog(index, step.stage),
+  const started = Date.now();
+  const runOne = async ([index, combo]: [number, Combo]): Promise<ComboResult> => {
+    const { ctx, openLog } = contextFor(run, combo, ports[index] ?? 3000);
+    const release = (): Promise<void> => ctx.releaseDatabase();
+    releases.add(release);
+    try {
+      const reporter = parallel?.reporterFor(`c${String(combo.id)}`) ?? single;
+      return await runCombo(ACCEPTANCE_STEPS, ctx, reporter, {
+        open: (step, { stage }) => openLog(step, stage),
         tail: (file) => (existsSync(file) ? tailOf(readFileSync(file, 'utf8')) : ''),
-      }),
-    );
-    releaseCurrent = undefined;
-  }
+      });
+    } finally {
+      releases.delete(release);
+    }
+  };
+  const results = await runPool([...combos.entries()], jobs, runOne, () => interrupted);
+  parallel?.close();
 
   const stages = [...new Set(ACCEPTANCE_STEPS.map((step) => step.stage))];
-  say(`\n${summaryTable(results, stages)}`);
+  say(`\n${summaryTable(results, stages)}\n\nElapsed: ${formatDuration(Date.now() - started)}`);
   const failed = results.filter((result) => result.failedStep !== undefined);
   // The session that started with the menu ends like every other one (D40).
   const end = (text: string): void => {
@@ -792,7 +828,13 @@ const main = async (): Promise<void> => {
 };
 
 process.once('SIGINT', () => {
-  void interruptRun({ release: releaseCurrent, say, exit: (code) => process.exit(code) });
+  interrupted = true;
+  progress?.close();
+  void interruptRun({
+    release: () => releaseAll(releases),
+    say,
+    exit: (code) => process.exit(code),
+  });
 });
 
 try {

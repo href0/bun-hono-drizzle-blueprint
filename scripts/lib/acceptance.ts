@@ -973,6 +973,8 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
 export interface AcceptanceArgs {
   /** `--combo 1,2`; undefined = ask in the menu. */
   combos?: Combo[];
+  /** `--jobs <n>`: combinations at once; undefined = ask in the menu, else `DEFAULT_JOBS`. */
+  jobs?: number;
   /** `--ref <commit|tag>`, default HEAD. */
   ref: string;
   /** False with `--no-db`: stage C is skipped on purpose. */
@@ -993,6 +995,7 @@ export const ACCEPTANCE_USAGE = `Usage:
   Stage C needs PostgreSQL and Redis: bun run env dev acceptance … (the menu asks for it otherwise)
 
 Options:
+  --jobs <n>           combinations at once (default 4; 1 = one after another)
   --ref <commit|tag>   what is tested (default HEAD: the last commit, not the working tree)
   --no-db              skip stage C (database, server, HTTP)
   --keep               keep the work folder even when everything passed`;
@@ -1012,6 +1015,20 @@ export const parseCombos = (text: string): Combo[] => {
   return [...new Set(combos)];
 };
 
+/** Each combination needs about 1.6 GB; four at once were measured without a failure (2026-12-23). */
+export const DEFAULT_JOBS = 4;
+
+/** `--jobs`: 1 up to the number of combinations. */
+export const parseJobs = (text: string): number => {
+  const jobs = Number(text);
+  if (!Number.isInteger(jobs) || jobs < 1 || jobs > COMBOS.length) {
+    throw new Error(
+      `--jobs must be a whole number from 1 to ${String(COMBOS.length)}, got ${text}`,
+    );
+  }
+  return jobs;
+};
+
 export const parseAcceptanceArgs = (argv: readonly string[]): AcceptanceArgs => {
   const args: AcceptanceArgs = { ref: 'HEAD', db: true, keep: false, plan: false, clean: false };
   const rest = [...argv];
@@ -1024,6 +1041,7 @@ export const parseAcceptanceArgs = (argv: readonly string[]): AcceptanceArgs => 
   };
   for (let arg = rest.shift(); arg !== undefined; arg = rest.shift()) {
     if (arg === '--combo') args.combos = parseCombos(valueOf(arg));
+    else if (arg === '--jobs') args.jobs = parseJobs(valueOf(arg));
     else if (arg === '--ref') args.ref = valueOf(arg);
     else if (arg === '--no-db') args.db = false;
     else if (arg === '--keep') args.keep = true;
@@ -1039,6 +1057,19 @@ export const formatMinutes = (minutes: number): string => `~${String(Math.ceil(m
 
 const minutesOf = (steps: readonly AcceptanceStep[]): number =>
   steps.reduce((sum, step) => sum + step.minutes, 0);
+
+/** Combinations side by side slow each other down: measured 1.15 times for two, 1.37 for four. */
+const SLOWDOWN_PER_JOB = 0.125;
+
+/** The estimate of a run: the rounds it takes, each slowed down by what runs next to it. */
+export const estimateOf = (
+  combos: number,
+  steps: readonly AcceptanceStep[],
+  jobs: number,
+): number => {
+  const together = Math.min(jobs, combos);
+  return minutesOf(steps) * Math.ceil(combos / together) * (1 + (together - 1) * SLOWDOWN_PER_JOB);
+};
 
 const STAGES: Record<Stage, string> = {
   A: 'new project: clone, bun install, setup, first commit, feature:enable (combination 4), gates',
@@ -1087,6 +1118,29 @@ export const askCombos = async (
   return parseCombos(ids.join(','));
 };
 
+/**
+ * How many combinations run at once (the menu, without `--jobs`): the most first, as it is the
+ * fastest. Nothing to ask for a single combination.
+ */
+export const askJobs = async (
+  prompter: Prompter,
+  combos: readonly Combo[],
+  steps: readonly AcceptanceStep[],
+): Promise<number> => {
+  const most = Math.min(DEFAULT_JOBS, combos.length);
+  if (most <= 1) return 1;
+  const choices = Array.from({ length: most }, (_, index) => most - index);
+  const chosen = await prompter.select(
+    'How many combinations at once?',
+    choices.map((jobs) => ({
+      value: String(jobs),
+      label: jobs === 1 ? '1 (one after another)' : String(jobs),
+      hint: `${formatMinutes(estimateOf(combos.length, steps, jobs))}, about ${(jobs * 1.6).toFixed(1)} GB of memory`,
+    })),
+  );
+  return Number(chosen);
+};
+
 /** What the menu offers for stage C: development settings only, never stg / demo / prod. */
 const SERVICE_ENVIRONMENTS = ['dev', 'test'] as const satisfies readonly Environment[];
 export type ServiceEnvironment = (typeof SERVICE_ENVIRONMENTS)[number];
@@ -1129,7 +1183,9 @@ export const planText = (
   combos: readonly Combo[],
   steps: readonly AcceptanceStep[],
   ref: string,
+  jobs = 1,
 ): string => {
+  const together = Math.min(jobs, combos.length);
   const width = String(steps.length).length;
   const blocks = combos.map((combo) =>
     [
@@ -1143,7 +1199,7 @@ export const planText = (
   return [
     `Testing ${ref}`,
     ...blocks,
-    `Estimated total: ${formatMinutes(minutesOf(steps) * combos.length)}`,
+    `Estimated total: ${formatMinutes(estimateOf(combos.length, steps, jobs))}${together > 1 ? `, ${String(together)} at once` : ''}`,
   ].join('\n\n');
 };
 
@@ -1228,7 +1284,48 @@ export const runCombo = async (
 };
 
 /**
- * Ctrl+C during a run: release what the running combination holds (its server, database and Redis
+ * Runs `work` on every item, at most `jobs` at once; the results are in the order of the items.
+ * After `stopped()` turns true (Ctrl+C) nothing new starts.
+ */
+export const runPool = async <T, R>(
+  items: readonly T[],
+  jobs: number,
+  work: (item: T) => Promise<R>,
+  stopped: () => boolean = () => false,
+): Promise<R[]> => {
+  const results = new Map<number, R>();
+  const queue = [...items.entries()];
+  const worker = async (): Promise<void> => {
+    for (let next = queue.shift(); next !== undefined && !stopped(); next = queue.shift()) {
+      const [index, item] = next;
+      results.set(index, await work(item));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(jobs, items.length) }, worker));
+  return [...results].sort(([a], [b]) => a - b).map(([, result]) => result);
+};
+
+/** Lets one task at a time through, in the order they came; a failed one does not block the next. */
+export const oneAtATime = (): (<T>(task: () => Promise<T>) => Promise<T>) => {
+  let last: Promise<unknown> = Promise.resolve();
+  return (task) => {
+    const result = last.then(task);
+    last = result.catch(() => undefined);
+    return result;
+  };
+};
+
+/** Calls every release even when one fails, then reports the failures together. */
+export const releaseAll = async (releases: Iterable<() => Promise<void>>): Promise<void> => {
+  const outcomes = await Promise.allSettled([...releases].map((release) => release()));
+  const failures = outcomes.flatMap((outcome) =>
+    outcome.status === 'rejected' ? [String(outcome.reason)] : [],
+  );
+  if (failures.length > 0) throw new Error(failures.join('; '));
+};
+
+/**
+ * Ctrl+C during a run: release what the running combinations hold (server, database and Redis
  * keys), say so — also when that cleanup fails — keep the work folder, and exit 130.
  */
 export const interruptRun = async ({
@@ -1240,7 +1337,7 @@ export const interruptRun = async ({
   say: (text: string) => void;
   exit: (code: number) => void;
 }): Promise<void> => {
-  say('\nInterrupted: stopping the server and dropping the database of the running combination...');
+  say('\nInterrupted: stopping the servers and dropping the databases of what was running...');
   try {
     await release?.();
   } catch (error) {

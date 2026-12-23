@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: checkpoint dan perbaikan T1–T7 selesai, T8 menunggu review; lalu acceptance dan jeda sebelum Langkah 3 (D97) |
+| Status | IN PROGRESS — Langkah 2: checkpoint, T1–T8, dan acceptance paralel (T6) selesai; lalu acceptance kombinasi 1–4 dan jeda sebelum Langkah 3 (D97) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR. Perbaikan T1–T7 = `afd1601`. T8 (`buildApp()`, D106) ada di working tree, belum di-commit.
+**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR. Perbaikan T1–T7 = `afd1601`, T8 (`buildApp()`, D106) = `5b15e60`. Acceptance paralel (T6) ada di working tree, belum di-commit.
 **Sudah diputuskan — jangan tanya lagi**: D97–D106, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23).
-**Berikutnya**: (1) review dan commit T8; (2) acceptance paralel `--jobs` (T6), commit sendiri; (3) acceptance ulang kombinasi 1–4, karena `setup` dan `scaffold` berubah; (4) keputusan T9; (5) Langkah 3–7 menjadi ⏸ sampai ada proyek yang siap memakai paket.
+**Berikutnya**: (1) review dan commit T6; (2) acceptance kombinasi 1–4 dijalankan user, karena `setup` dan `scaffold` berubah; (3) push dan PR bila diminta; (4) Langkah 3–7 menjadi ⏸ sampai ada proyek yang siap memakai paket.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 **Konteks untuk sesi baru**:
@@ -134,7 +134,7 @@ Pertanyaan yang harus terjawab:
 | T3 | Channel milik proyek berada di luar batas permintaan global (D29), jadi pemanggil sah tanpa batas bila guard-nya tidak membatasi sendiri; panduannya tidak menyebut ini | ✅ Ditulis di `auth-and-inbound.md` §1 dan di `InboundChannel.guard` |
 | T4 | Dua channel dengan nama security scheme yang sama, atau yang bernama `bearerAuth`, saling menimpa di dokumen API | ✅ Nama ganda ditolak saat dokumen dibangun |
 | T5 | `structure.md` belum menyebut rute publik dan tabel (D105); komentar `setAuthenticatedUser` masih menyebut role | ✅ Diperbaiki |
-| T6 | Acceptance paralel sudah disetujui tetapi tidak tercatat di repo | `--jobs <n>` bawaan 4, `--jobs 1` = cara sekarang; tahap Docker tetap bergantian; Ctrl+C membersihkan semua kombinasi; satu baris hidup per kombinasi; port dipesan di awal; batas `schema-drift.test.ts` 5 menjadi 30 detik; `--clean` tanpa environment menyebut bahwa database tidak diperiksa. Commit sendiri |
+| T6 | Acceptance paralel sudah disetujui tetapi tidak tercatat di repo | ✅ Dikerjakan, dengan pertanyaan di menu: `--jobs <n>` bawaan 4, `--jobs 1` = cara sekarang; tahap Docker tetap bergantian; Ctrl+C membersihkan semua kombinasi; satu baris hidup per kombinasi; port dipesan di awal; batas `schema-drift.test.ts` 5 menjadi 30 detik; `--clean` tanpa environment menyebut bahwa database tidak diperiksa. Commit sendiri |
 | T7 | Kode yang dikirim guard sebuah channel tidak dicocokkan dengan `errors` yang dinyatakannya | Backlog (`decisions.md` §3) |
 | T8 | `createApp()` masih mencampur urutan middleware milik platform dengan daftar dan rute milik proyek, dan proyek contoh merakit aplikasinya sendiri tanpa melewatinya; modul `auth` dan `rbac` membaca barrel konfigurasi proyek | ✅ `buildApp()` di `src/core/app` (D106); proyek contoh memakainya, termasuk vendor webhook dan batas permintaan; `platform-config-only` mencakup modul platform |
 | T9 | `AppParts` tidak punya tempat untuk middleware milik proyek dan untuk `/v2` (R19). Selama masih template, proyek bisa menyunting `src/core/app`; setelah menjadi paket tidak bisa | Dirancang bersama Langkah 3, bila ada kebutuhan nyata |
@@ -167,3 +167,4 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | 2 | Butir 5 di-commit (`e04b5ca`). Acceptance kombinasi 1–4 pada commit itu dijalankan user dengan `bun run env dev`: tahap A, B, dan C lulus di keempatnya (2m31s, 2m59s, 4m19s, 3m54s). Tahap D dilewati karena Docker tidak berjalan; dibuktikan job `docker` di CI setelah push |
 | 2026-12-23 | 2 | Checkpoint dilaporkan: temuan T2–T8. Nilai ulang D97: jeda sebelum Langkah 3, setelah T8. Perbaikan T1–T6 dikerjakan (T6 baru dicatat), T7 ke backlog. 1.634 test, `test:int` 72, `build`, `docs:build`, dan gate `validate` hijau; kontrak API tidak berubah; `verify:scaffold` hijau di clone. Chaos test: lima kerusakan tertangkap (tiga di T1, satu di T2, satu di T4). Rancangan T8 dicoba di clone sekali pakai: test, `validate`, `verify:scaffold`, dan proyek `setup --no-partner` hijau, dengan satu baris berubah di `setup`, di `scaffold`, dan di test `scaffold`. Bentuk pertamanya (fungsi pemasang rute) gagal typecheck di proyek hasil `setup` karena parameter yang tidak terpakai, jadi proyek menyerahkan router |
 | 2026-12-23 | 2 | T1–T7 di-commit (`afd1601`). D106 disetujui (a). T8: `buildApp()` di `src/core/app`, `src/app.ts` dari 270 menjadi 124 baris, `auth` dan `rbac` membaca `src/config/platform`, proyek contoh berjalan di pipeline sungguhan. 1.637 test, `test:int` 72, `build`, `docs:build`, dan gate `validate` hijau; kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup` bawaan, `--no-partner`, serta `--keep-examples --no-partner` hijau. Chaos test: delapan kerusakan tertangkap. Temuan baru: T9. Belum: acceptance dan CI |
+| 2026-12-23 | 2 | T8 di-commit (`5b15e60`). T6: `acceptance --jobs <n>` dan pertanyaannya di menu, bawaan 4. 1.646 test, `build`, dan gate `validate` hijau. Run sungguhan di clone, keempat kombinasi sekaligus dengan `--no-db`: tahap A dan B lulus dalam 4m15s; Ctrl+C pada run paralel melepas semuanya. Belum: tahap C paralel dengan database, menu jumlah di terminal sungguhan, Docker, dan CI |

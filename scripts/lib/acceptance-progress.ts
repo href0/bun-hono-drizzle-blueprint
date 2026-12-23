@@ -19,6 +19,8 @@ export interface ProgressOutput {
   write: (text: string) => void;
   /** A terminal can rewrite the running line; a pipe or a file cannot. */
   isTTY: boolean;
+  /** Width of the terminal; a longer live line would wrap and could not be redrawn. */
+  columns?: number;
 }
 
 export interface Clock {
@@ -48,7 +50,8 @@ export const formatDuration = (ms: number): string => {
 };
 
 /** Back to the start of the line and erase it (ANSI EL): a shorter line leaves nothing behind. */
-const REWRITE = '\r\u001b[K';
+const ESC = '\u001b';
+const REWRITE = `\r${ESC}[K`;
 const WIDTH = 72;
 const SYMBOL: Record<StepStatus, string> = { ok: '✓', failed: '✗', skipped: '-' };
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -131,6 +134,91 @@ export class ProgressReporter {
   /** A step that did not run: an earlier one failed, or this machine cannot run it. */
   skipped(step: StepLabel, reason: string): void {
     this.line(finishedLine(step, 'skipped', 0, reason));
+  }
+}
+
+/** What `runCombo()` needs of a reporter. */
+export type StepReporter = Pick<ProgressReporter, 'begin' | 'end' | 'skipped' | 'line'>;
+
+/**
+ * Several combinations at once: finished lines go up the screen, each marked with its combination,
+ * and below them one live line per running combination. Without a terminal: the finished lines and
+ * one heartbeat a minute that names what is running.
+ */
+export class ParallelProgress {
+  private readonly running = new Map<string, { step: StepLabel; startedAt: number }>();
+  private drawn = 0;
+  private frame = 0;
+  private readonly stop: () => void;
+
+  constructor(
+    private readonly out: ProgressOutput,
+    private readonly clock: Clock = REAL_CLOCK,
+  ) {
+    this.stop = clock.every(out.isTTY ? TICK_MS : HEARTBEAT_MS, () => {
+      this.frame += 1;
+      if (out.isTTY) this.print('');
+      else if (this.running.size > 0) out.write(`  ... still running: ${this.names()}\n`);
+    });
+  }
+
+  reporterFor(name: string): StepReporter {
+    const mark = (text: string): string =>
+      text
+        .split('\n')
+        .map((line) => (line === '' ? '' : `${name} ${line}`))
+        .join('\n');
+    return {
+      line: (text) => {
+        this.print(`${mark(text)}\n`);
+      },
+      begin: (step) => {
+        this.running.set(name, { step, startedAt: this.clock.now() });
+        this.print('');
+      },
+      end: (status) => {
+        const current = this.running.get(name);
+        this.running.delete(name);
+        if (current === undefined) return 0;
+        const ms = this.clock.now() - current.startedAt;
+        this.print(`${mark(finishedLine(current.step, status, ms))}\n`);
+        return ms;
+      },
+      skipped: (step, reason) => {
+        this.print(`${mark(finishedLine(step, 'skipped', 0, reason))}\n`);
+      },
+    };
+  }
+
+  /** Ends the live lines; what is written afterwards starts below them. */
+  close(): void {
+    this.stop();
+    this.running.clear();
+    this.print('');
+  }
+
+  private names(): string {
+    return [...this.running]
+      .map(
+        ([name, { step, startedAt }]) =>
+          `${name} ${step.title} (${formatDuration(this.clock.now() - startedAt)})`,
+      )
+      .join(', ');
+  }
+
+  /** Takes the live lines away, writes `text` in their place, and draws them again below it. */
+  private print(text: string): void {
+    if (!this.out.isTTY) {
+      this.out.write(text);
+      return;
+    }
+    const erase = this.drawn === 0 ? '' : `${ESC}[${String(this.drawn)}A\r${ESC}[J`;
+    const width = (this.out.columns ?? 80) - 1;
+    const live = [...this.running].map(([name, { step, startedAt }]) =>
+      `${name} ${runningLine(step, this.clock.now() - startedAt, this.frame)}`.slice(0, width),
+    );
+    this.out.write(`${erase}${text}${live.map((line) => `${line}\n`).join('')}`);
+    this.drawn = live.length;
   }
 }
 
