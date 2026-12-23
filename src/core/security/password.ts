@@ -1,4 +1,4 @@
-import { appConfig } from '../../config';
+import { appConfig } from '../../config/platform';
 
 /**
  * Bun's argon2id cost parameters for tests (`NODE_ENV === 'test'`): about 1 ms per hash instead of

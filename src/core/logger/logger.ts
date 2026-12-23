@@ -1,5 +1,5 @@
 import pino, { type LoggerOptions } from 'pino';
-import { appConfig, hostTimeZone, type AppConfig } from '../../config';
+import { appConfig, hostTimeZone, type AppConfig } from '../../config/platform';
 import { formatWallClock, nowInstant } from '../../utils/datetime.util';
 import { getRequestContext } from '../context/request-context';
 import { safeErrorMessage, serializeError } from './error-serializer';

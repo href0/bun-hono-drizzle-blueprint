@@ -1,4 +1,4 @@
-import type { Locale } from '../../config';
+import type { Locale } from '../../config/platform';
 import { toSnakeCase } from '../../utils/case-converter.util';
 import { ApiError, type ErrorDetail } from '../errors/api-error';
 import { ExternalServiceError } from '../errors/external.error';

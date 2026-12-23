@@ -72,9 +72,25 @@ module.exports = {
       name: 'config-through-barrel',
       severity: 'error',
       comment:
-        'Import configuration from src/config (the barrel): only the barrel checks that every group is valid (D88). A group file imported directly could hand out a stand-in of an invalid config.',
+        'Import configuration from src/config (the barrel; src/core and src/database: src/config/platform): only a barrel checks that every group is valid (D88). A group file imported directly could hand out a stand-in of an invalid config.',
       from: { path: '^src/', pathNot: '^src/config/' },
-      to: { path: '^src/config/', pathNot: '^src/config/index\\.ts$' },
+      to: { path: '^src/config/', pathNot: '^src/config/(index|platform)\\.ts$' },
+    },
+    {
+      name: 'platform-config-only',
+      severity: 'error',
+      comment:
+        'The platform (src/core, src/database) reads its own configuration groups from src/config/platform, never the barrel of the project (D102): it must not know what a project configures.',
+      from: {
+        path: '^src/(core|database|utils)/',
+        pathNot: [
+          // partner:start
+          // Until the partner gateway is a feature of its own.
+          '^src/core/(middlewares/partner-auth|security/partner-credentials)\\.ts$',
+          // partner:end
+        ],
+      },
+      to: { path: '^src/config/index\\.ts$' },
     },
     {
       name: 'strict-core-isolation',

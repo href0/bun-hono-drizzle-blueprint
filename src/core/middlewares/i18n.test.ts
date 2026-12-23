@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
-import { appConfig } from '../../config';
+import { appConfig } from '../../config/platform';
 import { getLocale } from '../context/request-context';
 import { ConflictError, NotFoundError } from '../errors';
 import { ApiResponse } from '../response/api-response';

@@ -4,6 +4,7 @@
  * process of its own by `test/extension-points.test.ts` — importing it from a test would add its
  * codes to the API contract every other test reads. It prints one JSON report.
  */
+import { parcelConfig } from './sample-config';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { renderContractMarkdown } from '../../scripts/lib/api-contract/markdown';
@@ -71,6 +72,7 @@ const owners = new Map(Object.keys(document.paths).map((path) => [`GET ${path}`,
 const markdown = renderContractMarkdown({ ...built }, owners);
 
 const report = {
+  parcelLimit: parcelConfig.PARCEL_LIMIT,
   documented: await answer('/parcels'),
   undocumented: await answer('/undocumented'),
   wrongClass: await answer('/wrong-class'),

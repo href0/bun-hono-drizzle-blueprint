@@ -1,4 +1,4 @@
-import { SUPPORTED_LOCALES } from '../../config';
+import { SUPPORTED_LOCALES } from '../../config/platform';
 import { REQUEST_ID_HEADER } from '../middlewares/request-context';
 
 interface Operation {

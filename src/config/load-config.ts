@@ -17,8 +17,9 @@ export interface ConfigLoader {
 
 /**
  * Collects the errors of every group, so a broken deployment is fixed in one pass (D88). Until
- * `assertValid()` has passed, a loaded config may be a stand-in: only `src/config/index.ts` hands
- * configs to the application (`config-through-barrel`, dependency-cruiser).
+ * `assertValid()` has passed, a loaded config may be a stand-in: only the barrels
+ * `index.ts` (application) and `platform.ts` (`src/core`, `src/database`) hand configs out
+ * (`config-through-barrel`, dependency-cruiser).
  */
 export const createConfigLoader = (source: EnvSource): ConfigLoader => {
   const problems: string[] = [];
