@@ -18,6 +18,16 @@ describe('jsonSchemaOptions', () => {
     });
   });
 
+  it('describes the keys of a dictionary only when they are constrained', () => {
+    expect(jsonOf(z.record(z.string(), z.number()))).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'number' },
+    });
+    expect(jsonOf(z.record(z.string().max(5), z.number()))).toMatchObject({
+      propertyNames: { maxLength: 5 },
+    });
+  });
+
   it('writes a format without its pattern, and keeps a pattern of its own', () => {
     expect(jsonOf(z.guid())).toEqual({ type: 'string', format: 'uuid' });
     expect(jsonOf(z.email().max(9))).toEqual({ type: 'string', format: 'email', maxLength: 9 });

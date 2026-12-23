@@ -6,6 +6,10 @@ const SAFE_INTEGERS: ReadonlySet<unknown> = new Set([
   Number.MIN_SAFE_INTEGER,
 ]);
 
+/** `{ type: 'string' }` without any other constraint. */
+const isAnyString = (schema: z.core.JSONSchema._JSONSchema | undefined): boolean =>
+  typeof schema === 'object' && schema.type === 'string' && Object.keys(schema).length === 1;
+
 type Override = NonNullable<z.core.ToJSONSchemaParams['override']>;
 
 /**
@@ -13,6 +17,7 @@ type Override = NonNullable<z.core.ToJSONSchemaParams['override']>;
  * JSON Schema differently does not show up as a change of the API:
  *
  * - objects say `additionalProperties` only when the schema decides about unknown keys;
+ * - a dictionary does not repeat that its keys are strings (every JSON key is);
  * - a `format` stands alone, without the pattern Zod checks it with;
  * - `X | null` is one schema with two types, not a union.
  */
@@ -21,6 +26,9 @@ const asContract: Override = ({ zodSchema, jsonSchema }) => {
   if (def.type === 'object') {
     if (def.catchall === undefined) delete jsonSchema.additionalProperties;
     else if (def.catchall._zod.def.type === 'unknown') jsonSchema.additionalProperties = true;
+  }
+  if (def.type === 'record' && isAnyString(jsonSchema.propertyNames)) {
+    delete jsonSchema.propertyNames;
   }
   if (jsonSchema.format !== undefined) delete jsonSchema.pattern;
   if (SAFE_INTEGERS.has(jsonSchema.minimum)) delete jsonSchema.minimum;
