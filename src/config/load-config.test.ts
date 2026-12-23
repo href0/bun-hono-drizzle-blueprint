@@ -101,17 +101,14 @@ describe('src/config (D88)', () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  const importBarrel = (env: Record<string, string>) => {
+  const importFrom = (file: string, env: Record<string, string>) => {
     const child = Bun.spawnSync(
-      [
-        process.execPath,
-        '-e',
-        `await import(${JSON.stringify(join(import.meta.dir, 'index.ts'))})`,
-      ],
+      [process.execPath, '-e', `await import(${JSON.stringify(join(import.meta.dir, file))})`],
       { cwd: folder, env, stdout: 'ignore', stderr: 'pipe', timeout: 20_000 },
     );
     return { exitCode: child.exitCode, stderr: child.stderr.toString() };
   };
+  const importBarrel = (env: Record<string, string>) => importFrom('index.ts', env);
 
   it('stops the import of the barrel with one report: renamed names and every group', () => {
     const { exitCode, stderr } = importBarrel({
@@ -132,12 +129,20 @@ describe('src/config (D88)', () => {
     expect(importBarrel({ NODE_ENV: 'test' })).toEqual({ exitCode: 0, stderr: '' });
   });
 
+  it('refuses an invalid platform group for whoever imports only the platform', () => {
+    const { exitCode, stderr } = importFrom('platform.ts', { NODE_ENV: 'test', PORT: '0' });
+    expect(exitCode).not.toBe(0);
+    expect(reported(stderr)).toEqual(['PORT']);
+    expect(importFrom('platform.ts', { NODE_ENV: 'test' })).toEqual({ exitCode: 0, stderr: '' });
+  });
+
   const read = (file: string): string => readFileSync(join(import.meta.dir, file), 'utf8');
   const groups = readdirSync(import.meta.dir).filter((file) => file.endsWith('.config.ts'));
 
   it.each(groups)('%s is loaded through configLoader and exported from the barrel', (file) => {
     expect(read(file)).toContain('= configLoader.load(');
     expect(read(file)).not.toContain('envSource');
-    expect(read('index.ts')).toContain(`export * from './${file.replace(/\.ts$/, '')}';`);
+    const line = `export * from './${file.replace(/\.ts$/, '')}';`;
+    expect(read('index.ts') + read('platform-groups.ts')).toContain(line);
   });
 });

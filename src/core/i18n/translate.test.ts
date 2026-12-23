@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { SUPPORTED_LOCALES } from '../../config';
+import { SUPPORTED_LOCALES } from '../../config/platform';
 import { I18N_MESSAGES, routeNotFoundMessage } from './messages';
 import { translate } from './translate';
 

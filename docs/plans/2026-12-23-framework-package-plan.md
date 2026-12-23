@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: butir 1 (kode error) selesai, butir 2 (konfigurasi) berjalan |
+| Status | IN PROGRESS — Langkah 2: butir 1 (kode error) dan 2 (konfigurasi) selesai; berikutnya butir 3 (partner) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1 Langkah 2 di-commit, belum di-push.
-**Sudah diputuskan — jangan tanya lagi**: D97–D101 dan isi Langkah 2 (disetujui 2026-12-23).
-**Sedang dikerjakan**: butir 2 Langkah 2 (konfigurasi).
+**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1 dan 2 Langkah 2 di-commit, belum di-push, belum ada PR.
+**Sudah diputuskan — jangan tanya lagi**: D97–D102 dan isi Langkah 2 (disetujui 2026-12-23).
+**Berikutnya**: butir 3 Langkah 2 (partner keluar dari file inti, termasuk grup konfigurasinya yang opsional). Belum dimulai.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 ## Keputusan
@@ -22,6 +22,7 @@
 | D99 | Bentuk terbitan paket | (a) JavaScript + `.d.ts` dari `tsc`, satu file per modul · (b) sumber TypeScript | (a) | (b) memindahkan error tipe dari dalam paket ke proyek yang `tsconfig`-nya lebih ketat (21 error di percobaan, (a) nol). Tidak dibundel per subpath, supaya `db`, `transactionStorage`, dan konteks request tetap satu instance |
 | D100 | `drizzle-orm`, `hono`, `postgres`, `zod` di paket | (a) `peerDependencies` · (b) `dependencies` | (a) | Dengan (b) dan versi yang berbeda, `drizzle-orm` terpasang dua kali dan tabel proyek gagal typecheck (6 error) |
 | D101 | Cara modul menambah kode error | (a) `defineErrorCodes()` di `<module>.errors.ts`, mendefinisikan = mendaftarkan, seperti `configLoader` · (b) daftar tunggal yang dikirim ke `createApp()`, seperti `PERMISSION_REGISTRY` | (a) | Kode error tidak perlu disinkronkan ke mana pun, jadi daftar kedua hanya bisa tertinggal. Route tidak bisa menyebut kode tanpa mengimpor file-nya. Harganya: registry global, sehingga test yang mendaftarkan kode berjalan di proses sendiri |
+| D102 | Satu laporan untuk grup platform dan proyek (D88) | (a) dua barrel: `src/config/platform` untuk `src/core` dan `src/database`, `src/config` milik proyek yang memuat keduanya lalu memeriksa sekali · (b) grup dibangun saat pertama dipakai, diperiksa sekaligus saat server mulai | (a) | Pola D88 tetap dan tidak ada objek konfigurasi yang bekerja diam-diam. (b) juga menyelesaikan "migrasi hanya dengan `DATABASE_URL`" (`decisions.md` §3), tetapi mengubah semua kode yang membaca konfigurasi saat import; tetap bisa dikerjakan belakangan. Harga (a): `src/config` harus diimpor sebelum `src/core`, dijaga test |
 
 ## Hasil percobaan
 
@@ -99,7 +100,7 @@ Pertanyaan yang harus terjawab:
 **Langkah**: di struktur folder sekarang, tanpa workspace. Setiap butir bisa menjadi commit sendiri.
 
 1. ✅ **Kode error dan katalog**: proyek mendaftarkan kode, status, dan artinya sendiri; dokumen API, contract guard, dan tipe ikut mengenalnya. Status mengikuti jenis errornya, jadi tidak bisa berbeda dari class yang melemparnya (D101).
-2. **Konfigurasi**: kesalahan grup platform dan grup proyek masuk satu laporan (D88); grup partner hanya diperiksa bila fiturnya dipakai.
+2. ✅ **Konfigurasi** (D102): kesalahan grup platform dan grup proyek masuk satu laporan (D88); grup partner hanya diperiksa bila fiturnya dipakai — bagian partner dikerjakan bersama butir 3, karena file inti masih mengimpornya.
 3. **Partner keluar dari file inti**: 29 region `partner:start` di 10 file `src/core` menjadi satu fitur yang mendaftarkan diri (kode error, pesan, prefix cache, rute, dokumen API, konteks request).
 4. **Daftar tetap menjadi masukan**: `PUBLIC_ROUTES`, `APPEND_ONLY_TABLES`, `PERMANENT_UNIQUE_INDEXES`, prefix cache.
 5. **Pemeriksa konvensi tabel** (`schema-conventions.test.ts`) menjadi fungsi yang bisa dijalankan proyek atas tabelnya sendiri.
@@ -138,3 +139,4 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | — | Plan disusun; D97 dan D98 disetujui, keduanya (a) |
 | 2026-12-23 | 1 | Percobaan selesai, hasil di atas. Penyimpangan: tidak ada. D99 dan D100 diusulkan, isi Langkah 2 dirinci |
 | 2026-12-23 | 2 | D99, D100, dan isi Langkah 2 disetujui. Butir 1: `defineErrorCodes()` + `errorRegistry` (D101), dibaca contract guard, dokumen OpenAPI, dan `docs/api/`; role file modul baru `errors`. 1.603 test, `test:int` 72, `verify:scaffold`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Chaos test: empat kerusakan di registry, dokumen, dan guard tertangkap. Dicoba di salinan pada modul `orders`: semua perubahan kontrak berlabel `safe` (T1). Belum: acceptance (butuh commit, dijalankan di akhir Langkah 2) |
+| 2026-12-23 | 2 | Butir 1 di-commit (`bd56358`). Butir 2: `src/config/platform` dan barrel proyek (D102), rule `platform-config-only`. 1.607 test, `test:int` 72, `verify:scaffold`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Chaos test: empat kerusakan tertangkap (urutan muat, barrel platform tanpa pemeriksaan, proyek di atas barrel yang salah, `core` mengimpor barrel proyek). Proyek `setup --no-partner` di salinan: typecheck, depcruise, knip, format, dan test terkait hijau. Penyimpangan: grup partner opsional pindah ke butir 3 |

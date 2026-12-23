@@ -34,6 +34,8 @@ src/
 ├── config/                      # Zero-trust configuration, one Zod group per file (fail-fast on startup)
 │   ├── env-source.ts            # The only reader of process.env (+ TZ=UTC, refuses auto-loaded env files)
 │   ├── load-config.ts           # configLoader: collects the errors of every group, one report (D88)
+│   ├── platform-groups.ts       # The groups of the platform, unchecked; platform.ts = the same, checked: what src/core and src/database import (D102)
+│   ├── index.ts                 # The project's barrel: the platform's groups + its own (vendors, features), one check
 │   ├── parse-env.ts             # Validation per group; errors name the variable, never the value; RENAMED_ENV_VARS
 │   ├── <group>.config.ts        # app, auth, database, redis, http, one per optional feature or vendor (`<vendor>.config.ts`)
 │   └── index.ts                 # Barrel; after every group, refuses to start on any collected error
@@ -114,12 +116,12 @@ src/
 ```
 test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
-├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), sample-project.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
+├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
-├── extension-points.test.ts     # A project adds its own error codes without editing src/core (D101)
+├── extension-points.test.ts     # A project adds its own error codes and configuration without editing src/core (D101, D102)
 ├── hermetic-env.test.ts         # Guards the hermetic preload
 ├── partner-guide.test.ts        # docs/partner-integration-guide.md matches the code (vectors, headers, error codes) <!-- partner -->
 ├── structure.test.ts            # File names, module / integration patterns, dependent subfolders named after their parent, unique module names, module ≠ vendor, channel routers, *.int.ts placement
@@ -205,7 +207,7 @@ config ──► libraries only (root of the graph)
 | `src/integrations/<vendor>/` | `core/http`, `config`, `utils` | `modules`, `database`, another vendor | `strict-integrations-isolation`, `no-cross-integration-deps`, `integrations-no-presentation` |
 | `src/modules/<module>/` (incl. its dependent subfolders `<module>/<child>/`) | `core`, `database` (abstractions), `integrations`, `config`, `utils`; parent ↔ its dependents (same module folder) | `database/connection.ts`, another module | `no-module-direct-db-connection`, `no-cross-module-deps` |
 
-A module never imports another module: a cross-module need is injected through a constructor or function parameter (e.g. a guard receives the lookup it needs as an option in `src/app.ts`). Also enforced everywhere: `no-circular`, `no-orphans`, `no-test-in-src`, `not-to-unresolvable`, `not-to-unlisted-dep`; single-purpose rules (`config-through-barrel`, `http-client-only-in-integrations`, `redis-client-only-in-cache`, `record-changes-only-in-database`, `transaction-host-only-in-repositories`, `webhook-verifier-only-in-app`) are described in the topic that owns them.
+A module never imports another module: a cross-module need is injected through a constructor or function parameter (e.g. a guard receives the lookup it needs as an option in `src/app.ts`). Also enforced everywhere: `no-circular`, `no-orphans`, `no-test-in-src`, `not-to-unresolvable`, `not-to-unlisted-dep`; single-purpose rules (`config-through-barrel`, `platform-config-only`, `http-client-only-in-integrations`, `redis-client-only-in-cache`, `record-changes-only-in-database`, `transaction-host-only-in-repositories`, `webhook-verifier-only-in-app`) are described in the topic that owns them.
 
 ## 3. Flow inside a module
 

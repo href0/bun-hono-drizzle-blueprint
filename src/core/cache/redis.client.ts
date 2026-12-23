@@ -1,5 +1,5 @@
 import Redis, { type Command, type RedisOptions } from 'ioredis';
-import { redisConfig, type RedisConfig } from '../../config';
+import { redisConfig, type RedisConfig } from '../../config/platform';
 import { logger } from '../logger/logger';
 
 /** Whole-keyspace commands: on a shared Redis they wipe or stall every other tenant. */

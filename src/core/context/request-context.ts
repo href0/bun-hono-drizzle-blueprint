@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { appConfig, type Locale } from '../../config';
+import { appConfig, type Locale } from '../../config/platform';
 import type { LocalizedMessage } from '../i18n/translate';
 import type { EffectivePermissions, PermissionEndpoints, PermissionLookup } from '../security/rbac';
 

@@ -1,6 +1,6 @@
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { databaseConfig } from '../config';
+import { databaseConfig } from '../config/platform';
 import * as schema from './schema';
 
 export const sqlClient = postgres(databaseConfig.DATABASE_URL, {

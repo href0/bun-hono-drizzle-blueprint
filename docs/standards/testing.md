@@ -86,7 +86,7 @@ describe('UsersService (Unit)', () => {
 
 - `test/openapi.e2e.test.ts` — every route of `createApp()` is documented (summary + 2xx via `describeEndpoint()`), snake_case everywhere, 400 on validated routes, common headers present. A new route without `describeEndpoint()` fails here, and so does a request array without `.max()` (R95); see [openapi.md](openapi.md).
 - `test/validation-behaviour.e2e.test.ts` — what a client sees of the validation library: the built-in messages (D92), the accepted UUIDs (D93), every mistake of a list query in one answer, and how large an answer can get (D96). An upgrade of the library keeps it green.
-- `test/extension-points.test.ts` — what a project adds without editing `src/core` (error codes, D101), by `test/helpers/sample-project.ts` in a process of its own: a definition registers itself on import, and test files share one process.
+- `test/extension-points.test.ts` — what a project adds without editing `src/core` (error codes, D101; configuration groups, D102), by `test/helpers/sample-project.ts` in a process of its own: a definition registers itself on import, and test files share one process.
 - `src/database/schema/schema-conventions.test.ts` — every exported table: indexed foreign keys, ids from the helpers, sequential ids only in `APPEND_ONLY_TABLES`, no `serial`, no plain unique on soft-deleted tables, partition-ready `record_changes`. See [database.md](database.md).
 - `test/migrations.test.ts` — the generated SQL: no `CREATE SCHEMA`, tables in `public`, no database UUID defaults, `record_changes` CHECKs match the code.
 - `test/platform.e2e.test.ts` — the `createApp()` pipeline: security headers, CORS off by default, 413 before the route, rate limit failing open.

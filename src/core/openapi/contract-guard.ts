@@ -1,4 +1,4 @@
-import { appConfig } from '../../config';
+import { appConfig } from '../../config/platform';
 import { getEndpointContract } from '../context/request-context';
 import { APP_ERROR_CODES, type AppErrorCode } from '../errors/error-codes';
 import { errorRegistry } from '../errors/error-registry';

@@ -1,4 +1,4 @@
-import type { Locale } from '../../config';
+import type { Locale } from '../../config/platform';
 
 /** A user-facing message written once per supported locale. */
 export type LocalizedMessage = Readonly<Record<Locale, string>>;

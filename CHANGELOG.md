@@ -8,6 +8,10 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 - **A module defines its own error codes** (D101) in `<module>.errors.ts` with `defineErrorCodes()`: status, meaning, the contract guard and the API documents follow, without editing `src/core/errors/`. Codes a project added to `APP_ERROR_CODES` keep working.
 
+### Changed
+
+- **`src/core` and `src/database` import `src/config/platform`** (D102), the configuration groups of the platform, no longer the barrel `src/config`, which belongs to the project. A project that added files to `src/core` or `src/database` changes that import; dependency-cruiser (`platform-config-only`) names them.
+
 ## [3.0.0] - 2026-12-23
 
 **Breaking (MAJOR, D95).** The boilerplate moves to Zod 4 (D90–D95), which closes the high advisory GHSA-mrhx-c7xc-m3w5 in `zod`, and bounds the answer to a refused request (D96, *Security*: every earlier release is affected). The API contract, the validation messages clients see and the ids they may send stay as they were; the schemas a project wrote itself need the edits of *Upgrading a project* below.

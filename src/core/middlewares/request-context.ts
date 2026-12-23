@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { appConfig, httpConfig, SUPPORTED_LOCALES } from '../../config';
+import { appConfig, httpConfig, SUPPORTED_LOCALES } from '../../config/platform';
 import { resolveLocale } from '../../utils/locale.util';
 import { resolveRequestId } from '../../utils/request-id.util';
 import { runWithRequestContext } from '../context/request-context';

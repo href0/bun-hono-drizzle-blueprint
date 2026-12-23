@@ -1,7 +1,7 @@
 import type { Temporal } from 'temporal-polyfill';
 import { sign, verify } from 'hono/jwt';
 import { z } from 'zod';
-import { authConfig, type AuthConfig } from '../../config';
+import { authConfig, type AuthConfig } from '../../config/platform';
 import { nowInstant } from '../../utils/datetime.util';
 import { APP_ERROR_CODES, UnauthorizedError } from '../errors';
 import { I18N_MESSAGES } from '../i18n/messages';
