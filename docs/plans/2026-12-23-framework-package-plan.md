@@ -2,21 +2,21 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: butir 1–4 selesai (butir 4 menunggu review dan commit); berikutnya butir 5 (pemeriksa konvensi tabel, termasuk dua daftar tabel) |
+| Status | IN PROGRESS — Langkah 2: butir 1–5 selesai (butir 5 menunggu review dan commit); berikutnya acceptance kombinasi 1–4 dan checkpoint nilai ulang (D97) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–3 Langkah 2 di-commit (butir 3 = `9472336`), belum di-push, belum ada PR. Butir 4 selesai di working tree, belum di-commit.
+**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–4 Langkah 2 di-commit (butir 4 = `9ba3199`), belum di-push, belum ada PR. Butir 5 selesai di working tree, belum di-commit.
 **Sudah diputuskan — jangan tanya lagi**: D97–D105 dan isi Langkah 2 (disetujui 2026-12-23).
-**Berikutnya**: minta izin commit butir 4, usulan pesan `refactor(core/security): let the application state its public routes`. Setelah itu butir 5; rancangan dua daftar tabelnya sudah disetujui (D105), sisanya dimulai dengan usulan.
+**Berikutnya**: minta izin commit butir 5, usulan pesan `refactor(database/schema): let a project check the conventions of its own tables`. Setelah itu acceptance kombinasi 1–4 pada commit itu (sekitar 11 menit, minta izin), lalu checkpoint 🔍: nilai ulang D97, temuan T1, lalu STOP.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 **Konteks untuk sesi baru**:
 - Pola fitur opsional: folder sendiri di `src/core/<fitur>/`, barrel konfigurasi sendiri `src/config/<fitur>.ts`, dan satu entri di `INBOUND_CHANNELS` (`src/app.ts`) (D103, D104). Contoh milik proyek: channel `/scanners` di `test/helpers/sample-project.ts`.
 - Region `partner:start` tetap ada di `src/app.ts`, `src/config`, `src/database`, `src/permissions.ts`, `test/`, dan `scripts/`: `setup --no-partner` dan `feature:enable partner` membacanya (`scripts/lib/feature-prune.ts`). Test `feature:enable` meng-clone HEAD, jadi baru membuktikan perubahan setelah di-commit (atau di clone dari commit snapshot).
-- Bahan butir 5: `APPEND_ONLY_TABLES` dan `PERMANENT_UNIQUE_INDEXES` hanya dibaca test (`schema-conventions.test.ts`, `columns.test.ts`); fungsi pemeriksanya sudah menerima kedua daftar sebagai argumen, dengan daftar sekarang sebagai nilai bawaan. Disetujui (D105): `append-only-tables.ts` tetap milik proyek dan memuat `...PLATFORM_APPEND_ONLY_TABLES` (`record_changes`, `webhook_events`), jadi `scaffold --variant=record` (`scripts/lib/scaffold.ts:654`) tidak berubah; `permanent-unique-indexes.ts` tidak berubah (isinya hanya satu entri partner). Untuk Langkah 4: bila proyek pemakai paket tidak mengekspor `webhook_events`, entri platformnya akan dianggap usang.
+- Pemeriksa konvensi tabel: `schemaViolations()` di `test/helpers/table-conventions.ts` (bersama `sql-recorder.ts`, bahan subpath `./testing` di Langkah 3). Untuk Langkah 4: bila proyek pemakai paket tidak mengekspor `webhook_events`, entri platformnya dilaporkan usang.
 - Cara menguji sebelum commit: clone sekali pakai, salin file `git ls-files -co --exclude-standard`, hapus yang ada di `git ls-files -d`, `cp -al node_modules`, lalu commit di clone itu. Di sana `verify:scaffold`, test `feature:enable`, dan `setup --no-partner` boleh berjalan paralel (satu clone masing-masing).
 - `verify:scaffold` menyunting working tree sementara: jangan dijalankan bersamaan dengan gate lain. Gate lain boleh paralel.
 
@@ -113,10 +113,10 @@ Pertanyaan yang harus terjawab:
 2. ✅ **Konfigurasi** (D102): kesalahan grup platform dan grup proyek masuk satu laporan (D88); grup partner hanya diperiksa bila fiturnya dipakai — bagian partner dikerjakan bersama butir 3, karena file inti masih mengimpornya.
 3. ✅ **Partner keluar dari file inti** (D103, D104): 29 region `partner:start` di 10 file `src/core` menjadi satu fitur yang mendaftarkan diri (kode error, pesan, prefix cache, rute, dokumen API, konteks request).
 4. ✅ **Daftar tetap menjadi masukan** (D105): `PUBLIC_ROUTES`; prefix cache sudah di butir 3. `APPEND_ONLY_TABLES` dan `PERMANENT_UNIQUE_INDEXES` pindah ke butir 5, karena hanya dibaca pemeriksanya.
-5. **Pemeriksa konvensi tabel** (`schema-conventions.test.ts`) menjadi fungsi yang bisa dijalankan proyek atas tabelnya sendiri.
+5. ✅ **Pemeriksa konvensi tabel** (`schema-conventions.test.ts`) menjadi fungsi yang bisa dijalankan proyek atas tabelnya sendiri, dengan dua daftar pengecualian sebagai argumen wajib (D105).
 
 **Selesai bila**:
-- [ ] Sebuah test mendaftarkan kode error, grup konfigurasi, rute publik, dan tabel milik "proyek" tanpa menyunting `src/core`
+- [x] Sebuah test mendaftarkan kode error, grup konfigurasi, rute publik, dan tabel milik "proyek" tanpa menyunting `src/core`
 - [x] `git grep "partner:start" -- src/core` kosong; proyek `setup --no-partner` tetap tanpa jejak partner
 - [x] Dua grup konfigurasi yang salah, satu platform dan satu proyek, muncul dalam satu laporan
 - [ ] Kontrak API tidak berubah; `validate:full`, `build`, `test:int`, `verify:scaffold` hijau; acceptance kombinasi 1–4 pada commit terakhir
@@ -152,3 +152,4 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | 2 | Butir 1 (`bd56358`) dan butir 2 (`6dcb505`) di-commit. Butir 2: `src/config/platform` dan barrel proyek (D102), rule `platform-config-only`. 1.607 test, `test:int` 72, `verify:scaffold`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Chaos test: empat kerusakan tertangkap (urutan muat, barrel platform tanpa pemeriksaan, proyek di atas barrel yang salah, `core` mengimpor barrel proyek). Proyek `setup --no-partner` di salinan: typecheck, depcruise, knip, format, dan test terkait hijau. Penyimpangan: grup partner opsional pindah ke butir 3 |
 | 2026-12-23 | 2 | D103 dan D104 disetujui, keduanya (a). Butir 3: `src/core/partner`, `InboundChannel` + `INBOUND_CHANNELS`, `defineCachePrefix()`, `src/config/partner.ts`, rule `core-without-partner`; pengecualian di `platform-config-only` dihapus. Contract guard: kode partner tidak lagi diizinkan di semua route; `documentsForbidden()` mengizinkan kodenya di route-nya sendiri. 1.614 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau. `openapi:update` dijalankan user: hanya urutan enam kode partner di `openapi.json` yang berubah, tidak ada perubahan kontrak. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` (tanpa jejak partner di `src/` dan `test/`, semua gate dan 1.108 test) hijau. Chaos test: sembilan kerusakan tertangkap. Penyimpangan: kode error dan prefix cache mendaftar sendiri, sedangkan rute, autentikasi, dan dokumen API lewat daftar eksplisit (D103) |
 | 2026-12-23 | 2 | Butir 3 di-commit (`9472336`). D105 disetujui (a). Butir 4: `PUBLIC_ROUTES` di `src/app.ts` memuat `AUTH_PUBLIC_ROUTES` milik modul `auth`; `authenticate({ publicRoutes })` menggantikan `isPublic` dan tidak punya daftar bawaan; proyek contoh mendapat rute publik sendiri. 1.619 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau; kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` hijau. Chaos test: tujuh kerusakan tertangkap. Penyimpangan: dua daftar tabel pindah ke butir 5 (disetujui) |
+| 2026-12-23 | 2 | Butir 4 di-commit (`9ba3199`). Butir 5: `schemaViolations(schema, { appendOnlyTables, permanentUniqueIndexes })` di `test/helpers/table-conventions.ts`, `PLATFORM_APPEND_ONLY_TABLES` di file sendiri, dua tabel milik proyek di proyek contoh. Penjagaan baru: skema tanpa tabel dan pengecualian tanpa alasan ditolak. 1.620 test, `test:int` 72, `build`, `docs:build`, dan gate lain hijau; tabel, migrasi, dan kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup --no-partner` hijau. Chaos test: dua belas kerusakan tertangkap. Penyimpangan: tidak ada |

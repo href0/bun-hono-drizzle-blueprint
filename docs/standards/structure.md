@@ -74,7 +74,8 @@ src/
 │   └── schema/                  # Table definitions (public) & reference views
 │       ├── schemas.ts           # appTable (public) & referenceSchema — the only pgTable / pgSchema
 │       ├── columns.ts           # Column helpers: uuidPrimaryKey, timestamps, instant, softDelete, …
-│       ├── append-only-tables.ts # The only tables allowed a sequential (bigint) key
+│       ├── append-only-tables.ts # The only tables allowed a sequential (bigint) key: the project's list (D105)
+│       ├── platform-append-only-tables.ts # The platform's part of that list
 │       ├── permanent-unique-indexes.ts # The only plain uniques allowed on soft-deleted tables (never reused)
 │       ├── domain/              # Project tables (migrated)
 │       └── reference/           # Reference views owned by other systems (read only, never migrated)
@@ -117,7 +118,7 @@ src/
 ```
 test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
-├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
+├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), table-conventions.ts (+ table-conventions.test.ts; schemaViolations(): the table conventions, R25), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->

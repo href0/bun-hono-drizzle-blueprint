@@ -5,6 +5,7 @@
  * codes to the API contract every other test reads. It prints one JSON report.
  */
 import { parcelConfig } from './sample-config';
+import { index } from 'drizzle-orm/pg-core';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { renderContractMarkdown } from '../../scripts/lib/api-contract/markdown';
@@ -25,6 +26,16 @@ import {
 import { buildOpenApiDocument, describeEndpoint } from '../../src/core/openapi';
 import type { InboundChannel } from '../../src/core/security/inbound-channel';
 import { isPublicRoute, type PublicRoute } from '../../src/core/security/public-routes';
+import * as platformSchema from '../../src/database/schema';
+import { APPEND_ONLY_TABLES } from '../../src/database/schema/append-only-tables';
+import {
+  parentReference,
+  sequentialPrimaryKey,
+  timestamps,
+  uuidPrimaryKey,
+} from '../../src/database/schema/columns';
+import { PERMANENT_UNIQUE_INDEXES } from '../../src/database/schema/permanent-unique-indexes';
+import { schemaViolations } from './table-conventions';
 
 const PARCEL_ERRORS = defineErrorCodes({
   PARCEL_SEALED: {
@@ -134,6 +145,24 @@ const owners = new Map(
 );
 const markdown = renderContractMarkdown({ ...built }, owners);
 
+/** Tables of the project: one that refers to a table of the platform, and a record table. */
+const { appTable, users } = platformSchema;
+const parcels = appTable(
+  'parcels',
+  { id: uuidPrimaryKey(), ownerId: parentReference('owner_id', () => users.id), ...timestamps() },
+  (t) => [index('parcels_owner_id_idx').on(t.ownerId)],
+);
+const parcelScans = appTable('parcel_scans', { id: sequentialPrimaryKey(), ...timestamps() });
+const unindexedParcels = appTable('unindexed_parcels', {
+  id: uuidPrimaryKey(),
+  ownerId: parentReference('owner_id', () => users.id),
+});
+const projectSchema = { ...platformSchema, parcels, parcelScans };
+const exceptions = {
+  appendOnlyTables: { ...APPEND_ONLY_TABLES, parcel_scans: 'one row per scan, never changed' },
+  permanentUniqueIndexes: PERMANENT_UNIQUE_INDEXES,
+};
+
 const report = {
   parcelLimit: parcelConfig.PARCEL_LIMIT,
   documented: await answer('/parcels'),
@@ -155,6 +184,14 @@ const report = {
     otherMethod: await answer('/v1/tracking/p1', {}, 'DELETE'),
     security: document.paths['/v1/tracking/{code}'].get.security ?? null,
     otherSecurity: document.paths['/v1/tracking/{code}'].delete.security,
+  },
+  tables: {
+    valid: schemaViolations(projectSchema, exceptions),
+    broken: schemaViolations({ ...projectSchema, unindexedParcels }, exceptions),
+    unlisted: schemaViolations(projectSchema, {
+      ...exceptions,
+      appendOnlyTables: APPEND_ONLY_TABLES,
+    }),
   },
   cachePrefix: defineCachePrefix('parcel'),
   moduleDocument: markdown.get('parcels.md')?.includes('ERR_PARCEL_SEALED` | Paket sudah disegel'),

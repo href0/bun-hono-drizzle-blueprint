@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { getTableConfig, PgDialect, type PgColumn } from 'drizzle-orm/pg-core';
 import { Temporal } from 'temporal-polyfill';
-import { APPEND_ONLY_TABLES } from './append-only-tables';
 import {
   activeUniqueIndex,
   auditColumns,
@@ -16,6 +15,7 @@ import {
 } from './columns';
 import { recordChanges } from './domain/record-changes.schema';
 import { users } from './domain/users.schema';
+import { PLATFORM_APPEND_ONLY_TABLES } from './platform-append-only-tables';
 import { appTable } from './schemas';
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -64,15 +64,9 @@ describe('sequentialPrimaryKey', () => {
     expect(id?.dataType).toBe('number');
   });
 
-  it('is allowed only for tables listed in APPEND_ONLY_TABLES, each with a reason', () => {
-    // The platform's record tables; a project adds its own (`bun run scaffold … --variant=record`).
-    // That every entry is an exported table with a sequential key is schema-conventions.test.ts.
-    expect(Object.keys(APPEND_ONLY_TABLES)).toEqual(
-      expect.arrayContaining(['record_changes', 'webhook_events']),
-    );
-    expect(Object.values(APPEND_ONLY_TABLES).every((reason) => reason.trim().length > 0)).toBe(
-      true,
-    );
+  it('is used by two tables of the platform; a project lists its own in APPEND_ONLY_TABLES', () => {
+    // That the list matches the tables, each with a reason, is schema-conventions.test.ts.
+    expect(Object.keys(PLATFORM_APPEND_ONLY_TABLES)).toEqual(['record_changes', 'webhook_events']);
   });
 });
 

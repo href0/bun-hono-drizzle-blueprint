@@ -278,7 +278,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 |---|---|---|
 | R23 | `pgTable(` / `pgSchema(` only in `schemas.ts`; tables through `appTable` | [eslint:SCHEMA_DECLARATION_RULES] [test:schemas] |
 | R24 | Columns through helpers (`timestamp(` / `date(` / `serial(` / `.defaultRandom()` banned in schema files) | [eslint:SCHEMA_FILE_RULES] [test:columns] |
-| R25 | Schema conventions: indexed FKs, ids from helpers, bigint only in `APPEND_ONLY_TABLES`, uniques on soft-deleted tables via `activeUniqueIndex()`, partition-ready `record_changes` | [test:schema-conventions] |
+| R25 | Schema conventions: indexed FKs, ids from helpers, bigint only in `APPEND_ONLY_TABLES`, uniques on soft-deleted tables via `activeUniqueIndex()`, partition-ready `record_changes`; the check takes the project's schema and lists (D105) | [test:schema-conventions] [test:table-conventions] [test:extension-points] |
 | R26 | A module repository extends one base (`BaseRepository` / `ChildRepository` / `DependentRepository` / `AppendOnlyRepository` / `ReadOnlyRepository`) | [eslint:REPOSITORY_SYNTAX_RULES] |
 | R27 | No `tx.update` / `tx.delete` in module repositories (single exception: the refresh-token repository may update `auth_refresh_tokens`) | [eslint:REPOSITORY_SYNTAX_RULES] [eslint:AUTH_TOKEN_REPOSITORY_RULES] |
 | R28 | Database writes only in repositories | [eslint:TX_WRITE_RULES] |
