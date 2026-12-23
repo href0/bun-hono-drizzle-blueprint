@@ -19,7 +19,11 @@ export interface HeaderSecurityScheme {
 export interface InboundChannel {
   /** Relative to `<API_BASE_PATH>/v1` (`/devices`): the channel owns it and everything below. */
   readonly prefix: string;
-  /** Refuses a caller that does not prove itself; mounted on `<basePath>/*` before `authenticate()`. */
+  /**
+   * Refuses a caller that does not prove itself; mounted on `<basePath>/*` before `authenticate()`.
+   * It also limits the callers it accepts, each by its own quota: the channel is outside the global
+   * limit per IP, which counts only its refused attempts (D29).
+   */
   readonly guard: (basePath: string) => MiddlewareHandler;
   /**
    * Whether the guard verified the caller of the current request. `authenticate()` lets a route of

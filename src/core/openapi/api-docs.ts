@@ -31,6 +31,8 @@ export type OpenApiDocument = Awaited<ReturnType<typeof generateSpecs>>;
 /** Whether an operation needs an access token; `path` in OpenAPI form (`/api/v1/users/{id}`). */
 export type RequiresAuthentication = (method: string, path: string) => boolean;
 
+type SecuritySchemes = NonNullable<OpenApiDocument['components']['securitySchemes']>;
+
 interface SecuredOperation {
   security?: unknown[];
   responses?: Record<string, unknown>;
@@ -84,18 +86,34 @@ export interface SecurityRules {
 
 const webhookSchemeName = (vendor: string): string => `${vendor}-webhook`;
 
-const webhookSecuritySchemes = (webhooks: WebhookDocs | undefined): Record<string, unknown> =>
-  Object.fromEntries(
-    (webhooks?.vendors ?? []).map(({ vendor, signatureHeader }) => [
-      webhookSchemeName(vendor),
-      {
-        type: 'apiKey',
-        in: 'header',
-        name: signatureHeader,
-        description: `Signature of the ${vendor} webhook, per the vendor's documentation`,
-      },
-    ]),
-  );
+/**
+ * Every security scheme by name. A name used twice is refused: one would replace the other, and the
+ * document would state the wrong header for a whole channel (or for every access token).
+ */
+const securitySchemesOf = ({ inbound, webhooks }: SecurityRules): SecuritySchemes => {
+  const schemes = new Map<string, SecuritySchemes[string]>([
+    ['bearerAuth', { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }],
+  ]);
+  const added: [string, SecuritySchemes[string]][] = [
+    ...(inbound?.channels ?? []).flatMap((channel) => Object.entries(channel.securitySchemes)),
+    ...(webhooks?.vendors ?? []).map(
+      ({ vendor, signatureHeader }): [string, SecuritySchemes[string]] => [
+        webhookSchemeName(vendor),
+        {
+          type: 'apiKey',
+          in: 'header',
+          name: signatureHeader,
+          description: `Signature of the ${vendor} webhook, per the vendor's documentation`,
+        },
+      ],
+    ),
+  ];
+  for (const [name, scheme] of added) {
+    if (schemes.has(name)) throw new Error(`Security scheme "${name}" is defined twice`);
+    schemes.set(name, scheme);
+  }
+  return Object.fromEntries(schemes);
+};
 
 /** The vendor of a webhook operation (`<prefix>/<vendor>/…`), if the path is one. */
 const webhookVendorOf = (webhooks: WebhookDocs | undefined, path: string): string | undefined => {
@@ -200,17 +218,7 @@ export const buildOpenApiDocument = async (
   const document = await generateSpecs(app, {
     documentation: {
       info,
-      components: {
-        securitySchemes: {
-          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-          ...Object.fromEntries(
-            (security.inbound?.channels ?? []).flatMap((channel) =>
-              Object.entries(channel.securitySchemes),
-            ),
-          ),
-          ...webhookSecuritySchemes(security.webhooks),
-        },
-      },
+      components: { securitySchemes: securitySchemesOf(security) },
     },
   });
   return toSnakeCaseOpenApi(
