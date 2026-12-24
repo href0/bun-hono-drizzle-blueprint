@@ -20,6 +20,7 @@ Violations are caught automatically: the pre-commit and pre-push hooks block the
 | Directory tree & layer boundaries | [structure.md](docs/standards/structure.md) | Placing a file, importing across layers, adding a script / test area / module |
 | Naming | [naming.md](docs/standards/naming.md) | Naming a file, module, identifier or table |
 | Gates & commands | [quality-gates.md](docs/standards/quality-gates.md) | Running checks, adding a script or an ESLint rule |
+| Code review | [code-review.md](docs/standards/code-review.md) | Reviewing a change before it is called finished |
 | HTTP contract | [http-contract.md](docs/standards/http-contract.md) | Controllers, validation, DTOs, envelopes, errors, messages |
 | Authentication & inbound channels | [auth-and-inbound.md](docs/standards/auth-and-inbound.md) | Who may call a route; roles; inbound channels; vendor webhooks |
 | OpenAPI | [openapi.md](docs/standards/openapi.md) | Documenting a route or a response schema |
@@ -45,6 +46,7 @@ Violations are caught automatically: the pre-commit and pre-push hooks block the
 2. New module or adapter: start from the scaffold templates ([new-module.md](docs/standards/new-module.md)).
 3. Tests with the change ([testing.md](docs/standards/testing.md)); `bun run test:int`, `bun run verify:scaffold` and `bun run acceptance` when [quality-gates.md](docs/standards/quality-gates.md) §1 says so.
 4. Documentation in the same change: edit the one `docs/standards/` file of the topic, and add or update the rule's row in `ARCHITECTURE.md` §12 when a rule is added or its enforcer changes ([documentation.md](docs/standards/documentation.md)).
-5. `bun run validate:full` and `bun run build`, then open the pull request with a Conventional Commits title.
+5. `bun run validate:full` and `bun run build`, then the review ([code-review.md](docs/standards/code-review.md)).
+6. Open the pull request with a Conventional Commits title.
 
 AI agents additionally follow [.agents/AGENTS.md](.agents/AGENTS.md) (mandatory reading, the active work plan, `.env` protection, never committing unasked).

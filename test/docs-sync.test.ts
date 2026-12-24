@@ -194,6 +194,17 @@ describe('ARCHITECTURE.md rule index (R01…) and enforcer labels', () => {
     expect(unlabelled).toEqual([]);
   });
 
+  it('the review checklist asks about every [review-only] rule, and about no other (R97)', () => {
+    // A rule whose feature setup removed only keeps its number: nothing is left to review.
+    const reviewOnly = indexRows
+      .filter((row) => row.includes('[review-only]') && !/^\| R\d{2} \| [^|]*: removed /.test(row))
+      .map((row) => row.slice(2, 5));
+    expect(reviewOnly).toContain('R97');
+    expect(firstCaptures(read(`${STANDARDS_DIR}/code-review.md`), /^\| (R\d{2}) \|/gm)).toEqual(
+      reviewOnly,
+    );
+  });
+
   it('every rule ID referenced in the text exists in the index', () => {
     const referenced = new Set(firstCaptures(architecture, /\b(R\d{2})\b/g));
     expect([...referenced].filter((id) => !indexIds.includes(id))).toEqual([]);
@@ -250,6 +261,7 @@ const ROUTERS = new Map([
   ['.agents/skills/project-standards/SKILL.md', 45],
   ['.agents/skills/env-protection/SKILL.md', 15],
   ['.agents/skills/finish-change/SKILL.md', 20],
+  ['.agents/skills/review-code/SKILL.md', 20],
 ]);
 
 /** The text outside fenced code blocks (``` … ```). */

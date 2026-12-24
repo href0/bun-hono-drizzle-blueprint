@@ -30,9 +30,10 @@ The standards of this project live in `docs/standards/` — one file per topic, 
 | Tests, the integration suite | `docs/standards/testing.md` |
 | A new module, endpoint, webhook receiver or vendor adapter | `docs/standards/new-module.md` (templates: skill `scaffold-module`) |
 | Gates, commands, ESLint rule groups | `docs/standards/quality-gates.md` |
+| Reviewing a change, its verdict | `docs/standards/code-review.md` (skill `review-code`) |
 | A release, the acceptance run (`bun run acceptance`) | `docs/standards/manual-acceptance.md` |
 | Branches, commit messages | `docs/standards/git-workflow.md` |
 | Any document, a new or changed rule | `docs/standards/documentation.md` |
 
 3. A change that adds or alters a rule updates that topic file and the rule's row in `ARCHITECTURE.md` §12 in the same change.
-4. Finish with the skill `finish-change`: gates (`docs/standards/quality-gates.md` §1) and the definition of done (§4).
+4. Finish with the skill `finish-change`: gates (`docs/standards/quality-gates.md` §1), the definition of done (§4) and the review (`docs/standards/code-review.md`).

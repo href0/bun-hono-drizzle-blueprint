@@ -10,7 +10,7 @@ Before writing or modifying any code, generating files, or making architectural 
 
 This applies to modules, services, controllers, DTOs, schemas, transformers, middlewares, utilities, scripts and tests. It does not apply to commit messages, logbooks, version bumps, or questions that involve no code.
 
-Before reporting a change as finished, follow the `finish-change` skill: the gates it needs, the definition of done and the report format (`docs/standards/quality-gates.md` §4). Prove new rules with a chaos test (break the rule, see the gate fail, restore).
+Before reporting a change as finished, follow the `finish-change` skill: the gates it needs, the definition of done, the review and the report format (`docs/standards/quality-gates.md` §4). No change is finished without a review whose verdict is APPROVED (skill `review-code`, `docs/standards/code-review.md`); the user's approval is separate. Prove new rules with a chaos test (break the rule, see the gate fail, restore).
 
 ---
 

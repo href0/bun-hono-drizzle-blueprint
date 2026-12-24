@@ -8,9 +8,9 @@
 
 ## Lanjut dari sini
 
-**Posisi repo**: Langkah 2 selesai di branch `refactor/extension-points`, dari `main` @ `e44c844` (v3.0.0): butir 1–5 = `bd56358` sampai `e04b5ca`, T1–T7 = `afd1601`, T8 (`buildApp()`, D106) = `5b15e60`, acceptance paralel (T6) = `294cb65`. Acceptance kombinasi 1–4 lulus pada `294cb65`. Push, PR, dan merge dilakukan atas permintaan user; keadaannya dilihat di `git status -sb` dan `gh pr list`.
-**Sudah diputuskan — jangan tanya lagi**: D97–D106, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23).
-**Berikutnya**: (1) push dan PR bila diminta; job `docker` di CI (berjalan setelah PR dibuka) membuktikan tahap D, yang belum pernah diuji untuk Langkah 2; (2) setelah itu plan dijeda. Dilanjutkan dari Langkah 3 bila ada proyek yang siap memakai paket: jawab dulu nama paket dan registry (*Pertanyaan terbuka*), lalu rinci Langkah 3 bersama T9.
+**Posisi repo**: Langkah 1 dan 2 sudah di `main` (PR #31, `fb62ecf`), belum dirilis; CI hijau, termasuk job `docker`. Merge memakai rebase, jadi hash di log bawah adalah hash sebelum merge. Padanannya: T8 `5b15e60` → `60722f5`, T6 `294cb65` → `65a6334`, penutup `ac8af25` → `86d550b`, papan progres `7594cc5` → `fb62ecf`.
+**Sudah diputuskan — jangan tanya lagi**: D97–D106, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23). Urutan sesudah ini (2026-12-24): rilis v4.0.0, Wave 2, tenancy, baru Langkah 3.
+**Berikutnya**: tidak ada selama dijeda. Dilanjutkan dari Langkah 3 bila ada proyek yang siap memakai paket: jawab dulu nama paket dan registry (*Pertanyaan terbuka*), lalu rinci Langkah 3 bersama T9.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 **Konteks untuk sesi baru**:
@@ -22,18 +22,7 @@
 
 ## Keputusan
 
-| ID | Keputusan | Opsi | Dipilih | Alasan |
-|---|---|---|---|---|
-| D97 | Lanjut walau belum ada proyek turunan | (a) lanjut, berhenti dan nilai ulang setelah Langkah 2 · (b) tunda sampai ada pemakai | (a) | Tidak ada proyek turunan yang ditemukan (2026-12-23), sedangkan untuk satu atau dua proyek template lebih murah. Langkah 2 berguna juga bagi template, jadi berhenti di situ tidak membuang pekerjaan. **Nilai ulang 2026-12-23**: jeda setelah T8. Belum ada proyek pemakai, uji coba di Langkah 6 bergantung pada dukungan multi-tenant (Wave 2), dan percobaan menunjukkan menunda pemindahan tidak mahal |
-| D98 | Modul platform (`auth`, `users`, `rbac`, partner) ikut paket | (a) ya, di Langkah 4 · (b) hanya `core` dan `database`, modulnya tetap disalin | (a) | `src/database/rbac/` sudah memakai tabel user dan hak akses, dan perbaikan keamanan login justru yang paling perlu sampai lewat kenaikan versi. Harganya: proyek tidak bisa menyunting modul itu, jadi titik sambungnya harus cukup |
-| D99 | Bentuk terbitan paket | (a) JavaScript + `.d.ts` dari `tsc`, satu file per modul · (b) sumber TypeScript | (a) | (b) memindahkan error tipe dari dalam paket ke proyek yang `tsconfig`-nya lebih ketat (21 error di percobaan, (a) nol). Tidak dibundel per subpath, supaya `db`, `transactionStorage`, dan konteks request tetap satu instance |
-| D100 | `drizzle-orm`, `hono`, `postgres`, `zod` di paket | (a) `peerDependencies` · (b) `dependencies` | (a) | Dengan (b) dan versi yang berbeda, `drizzle-orm` terpasang dua kali dan tabel proyek gagal typecheck (6 error) |
-| D101 | Cara modul menambah kode error | (a) `defineErrorCodes()` di `<module>.errors.ts`, mendefinisikan = mendaftarkan, seperti `configLoader` · (b) daftar tunggal yang dikirim ke `createApp()`, seperti `PERMISSION_REGISTRY` | (a) | Kode error tidak perlu disinkronkan ke mana pun, jadi daftar kedua hanya bisa tertinggal. Route tidak bisa menyebut kode tanpa mengimpor file-nya. Harganya: registry global, sehingga test yang mendaftarkan kode berjalan di proses sendiri |
-| D102 | Satu laporan untuk grup platform dan proyek (D88) | (a) dua barrel: `src/config/platform` untuk `src/core` dan `src/database`, `src/config` milik proyek yang memuat keduanya lalu memeriksa sekali · (b) grup dibangun saat pertama dipakai, diperiksa sekaligus saat server mulai | (a) | Pola D88 tetap dan tidak ada objek konfigurasi yang bekerja diam-diam. (b) juga menyelesaikan "migrasi hanya dengan `DATABASE_URL`" (`decisions.md` §3), tetapi mengubah semua kode yang membaca konfigurasi saat import; tetap bisa dikerjakan belakangan. Harga (a): `src/config` harus diimpor sebelum `src/core`, dijaga test |
-| D103 | Cara fitur opsional tersambung | (a) daftar eksplisit `INBOUND_CHANNELS` di `src/app.ts`, seperti `WEBHOOK_VENDORS`; rate limit, guard, `authenticate()`, dan dokumen API membaca daftar yang sama; kode error dan prefix cache tetap mendaftar sendiri · (b) semuanya mendaftar sendiri saat diimpor | (a) | Siapa yang boleh masuk harus terlihat di satu tempat; dengan (b) sebuah import bisa mengubahnya diam-diam. Konfigurasi fitur punya barrel sendiri (`src/config/partner.ts`), jadi hanya diperiksa bila fiturnya diimpor |
-| D104 | Letak fitur opsional | (a) `src/core/<fitur>/`, seperti `src/core/http` · (b) `src/features/<fitur>/` | (a) | Aturan lapisan yang ada tetap berlaku dan foldernya nanti menjadi subpath `./partner`. (b) menambah satu lapisan beserta aturannya untuk satu fitur. Bagian lain `src/core` tidak boleh mengimpornya (rule `core-without-partner`) |
-| D105 | Cara daftar tetap menjadi masukan proyek | (a) platform mengekspor bagiannya (`AUTH_PUBLIC_ROUTES`, `PLATFORM_APPEND_ONLY_TABLES`), proyek menyusun daftar lengkapnya, pembacanya menerima daftar itu sebagai argumen; `PUBLIC_ROUTES` ada di `src/app.ts` · (b) modul mendaftar sendiri saat diimpor · (c) penanda per rute atau per tabel | (a) | Alasan yang sama dengan D103. Tanpa daftar bawaan, daftar yang lupa dikirim menutup rute, bukan membukanya. (c) dilarang untuk rute (`auth-and-inbound.md` §2) dan mengubah D15 untuk tabel |
-| D106 | Siapa memiliki urutan pipeline aplikasi | (a) `buildApp(parts)` di `src/core/app`, sedangkan `src/app.ts` hanya menyatakan bagian proyek (daftar, router, info) · (b) `createApp()` tetap di proyek dengan daftar sebagai opsi · (c) rute sebagai daftar data | (a) | Dengan (b) urutan middleware tetap disalin ke setiap proyek, padahal di sanalah default-deny dijaga. (c) mengubah format yang disunting `setup` dan `scaffold`. Proyek menyerahkan router, bukan fungsi pemasang: rute tidak bisa jatuh di luar penjaganya, dan proyek tanpa webhook tidak menyisakan parameter yang tidak terpakai. Semua bagian wajib diisi. Harganya: proyek tidak bisa menyisipkan middleware sendiri (T9) |
+D97–D106 sudah dipindahkan ke [`docs/decisions.md`](../decisions.md) §1 (2026-12-24, D111). Opsi yang ditolak ada di riwayat git file ini. D98–D100 baru berlaku saat paketnya dibuat (Langkah 3 dan 4).
 
 ## Hasil percobaan
 
@@ -144,7 +133,7 @@ Pertanyaan yang harus terjawab:
 | Sejak | Pertanyaan | Paling lambat |
 |---|---|---|
 | 2026-12-23 | Nama paket dan registry (paket publik) | sebelum Langkah 3 |
-| 2026-12-23 | Proyek nyata untuk uji coba; dukungan multi-tenant baru ada di Wave 2 | sebelum Langkah 6 |
+| 2026-12-23 | Proyek nyata untuk uji coba; dukungan multi-tenant punya plan sendiri setelah Wave 2 | sebelum Langkah 6 |
 
 ## Risiko
 

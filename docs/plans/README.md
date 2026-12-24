@@ -5,9 +5,9 @@ Pekerjaan yang lebih besar dari satu perubahan mengikuti sebuah plan di folder i
 ## Cara memakai
 
 1. Salin kerangka di bawah, isi tujuan dan keputusan; minta persetujuan user sebelum langkah pertama.
-2. Kerjakan **satu langkah** sekali jalan: branch `<type>/<slug>`, penuhi "Selesai bila", jalankan gate (`docs/standards/quality-gates.md` §4), laporkan dengan template laporan, lalu STOP untuk review. Commit / merge hanya atas permintaan user.
+2. Kerjakan **satu langkah** sekali jalan: branch `<type>/<slug>`, penuhi "Selesai bila", jalankan gate (`docs/standards/quality-gates.md` §4), review perubahannya (`docs/standards/code-review.md`, skill `review-code`), laporkan dengan template laporan, lalu STOP untuk review. Commit / merge hanya atas permintaan user.
 3. Setiap langkah: perbarui tabel progres dan tambahkan baris log (apa yang dikerjakan, penyimpangan, verifikasi, commit). Blok **Lanjut dari sini** selalu menggambarkan posisi terkini (skill `handoff` / `pickup` membacanya).
-4. Keputusan baru diberi ID berikutnya: `D…` di boilerplate, `PD…` di proyek yang dibuat darinya (lihat `decisions.md`). Kode dan dokumen boleh merujuk ID itu sejak langkah pertama — ID-nya tetap valid setelah plan dihapus. Jangan memakai ID lokal plan (`E1`, `K1`) atau "plan <topik> step N" di kode: keduanya hilang bersama plan (R90 menolak rujukan ke plan dan ID `D…` yang belum punya baris).
+4. Keputusan baru diberi ID berikutnya: `D…` di boilerplate, `PD…` di proyek yang dibuat darinya (lihat `decisions.md`). Plan yang dijeda, atau rilis di tengah plan: keputusan yang sudah dikutip kode dipindahkan dulu ke `decisions.md` (D111). Kode dan dokumen boleh merujuk ID itu sejak langkah pertama — ID-nya tetap valid setelah plan dihapus. Jangan memakai ID lokal plan (`E1`, `K1`) atau "plan <topik> step N" di kode: keduanya hilang bersama plan (R90 menolak rujukan ke plan dan ID `D…` yang belum punya baris).
 5. Plan selesai → keputusan ke `decisions.md` §1 (atau §4 di proyek), item tertunda ke §3, hapus file plan di commit terakhir pekerjaan itu. **Sebelum menghapus**, baca plan dari atas ke bawah dan pastikan setiap isinya punya tempat permanen: setiap keputusan (termasuk ID lokal seperti `E1` yang dikutip kode → ID `D…` baru, lalu kutipannya diganti), detail rancangan yang masih berlaku (ke baris keputusannya atau ke `docs/standards/`), setiap item terbuka / "nanti saja" (ke §3), item backlog yang kini sudah dikerjakan (dihapus dari §3), dan rujukan ke plan di kode atau dokumen (`git grep` nama plan, "plan <topik> step") — tidak ada yang tersisa.
 6. Sebelum penutupan: **review penutupan** dan, di plan panjang, **checkpoint** di tengah jalan (bagian berikut).
 
@@ -15,7 +15,7 @@ Pekerjaan yang lebih besar dari satu perubahan mengikuti sebuah plan di folder i
 
 Gate tiap langkah hanya membuktikan langkah itu; celah *antar* langkah (dokumen yang tertinggal, aturan tanpa enforcer, test yang bergantung pada modul contoh, kontrak yang bergeser) baru terlihat bila beberapa langkah dibaca bersama.
 
-- **Review penutupan (wajib)** — langkah terakhir setiap plan yang punya lebih dari satu langkah, sebelum dokumen akhir dan rilis: semua langkah yang sudah di-commit dibaca ulang terhadap kode sekarang dengan daftar periksa di bawah. Hasilnya daftar temuan (fakta, file:line, usul perbaikan) → STOP; yang disetujui diperbaiki di langkah berikutnya, sisanya ke Backlog (`decisions.md` §3).
+- **Review penutupan (wajib)** — langkah terakhir setiap plan yang punya lebih dari satu langkah, sebelum dokumen akhir dan rilis: semua langkah yang sudah di-commit dibaca ulang terhadap kode sekarang dengan daftar periksa di bawah. Peninjaunya terpisah dari yang mengerjakan (`code-review.md` §2). Hasilnya daftar temuan (fakta, file:line, usul perbaikan) → STOP; yang disetujui diperbaiki di langkah berikutnya, sisanya ke Backlog (`decisions.md` §3).
 - **Checkpoint (ditentukan agent)** — saat menyusun plan, agent menandai 🔍 di tabel langkah: setelah langkah yang mengubah kontrak publik atau API inti, setiap 3–4 langkah, sebelum langkah yang bergantung pada beberapa langkah sebelumnya, dan setiap kali plan dipecah ulang. Di checkpoint: daftar periksa yang sama untuk langkah sejak checkpoint terakhir, laporan, STOP.
 
 Daftar periksa:
@@ -77,4 +77,4 @@ Legenda: ⬜ belum · 🔄 dikerjakan · 👀 menunggu review · ✅ selesai · 
 
 ## Template laporan langkah
 
-Format laporan perubahan: `docs/standards/quality-gates.md` §4 (Change, Branch, Summary, Files, Verification, Chaos tests, Not verified, Suggested commit).
+Format laporan perubahan, termasuk putusan review: `docs/standards/quality-gates.md` §4.

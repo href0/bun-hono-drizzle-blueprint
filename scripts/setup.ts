@@ -33,6 +33,7 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 import { SNAPSHOT_PATH } from './lib/api-contract/document';
+import { boilerplatePlans } from './lib/boilerplate-plans';
 import { exitOnHelp } from './lib/cli-args';
 import { fillGeneratedSecrets } from './lib/env-secrets';
 import { gitHooksAdvice, readGitState } from './lib/git-hooks';
@@ -632,6 +633,14 @@ function startProjectChangelog(rootDir: string, boilerplateVersion: string, dryR
   }
 }
 
+/** The boilerplate's work plans are not the project's work (first setup only, D111). */
+function removeBoilerplatePlans(rootDir: string, dryRun: boolean): void {
+  for (const path of boilerplatePlans(rootDir)) {
+    say(`[Setup] ${dryRun ? 'Would remove' : 'Remove'} the boilerplate's work plan: ${path}`);
+    if (!dryRun) rmSync(resolve(rootDir, path), { recursive: true, force: true });
+  }
+}
+
 /**
  * A new project's first migration and contract, after examples or the partner gateway left:
  * migrations regenerated from scratch (no database exists yet) and the contract snapshot rewritten.
@@ -827,6 +836,7 @@ function initialize(rootDir: string, request: SetupRequest | undefined, dryRun: 
     const boilerplateVersion = recordBoilerplateOrigin(rootDir, request, identity, dryRun);
     if (boilerplateVersion !== undefined) {
       startProjectChangelog(rootDir, boilerplateVersion, dryRun);
+      removeBoilerplatePlans(rootDir, dryRun);
     }
     if (newBaseline) regenerateBaseline(rootDir, dryRun);
   }
