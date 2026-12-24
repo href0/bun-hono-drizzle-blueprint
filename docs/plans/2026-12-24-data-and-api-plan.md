@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1 di-commit (`707302e`), acceptance 1–4 lulus, menunggu PR |
+| Status | ACTIVE — Langkah 1 selesai (PR #37), Langkah 2 menunggu review user; belum di-commit |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `c299d20`. Langkah 1 ada di branch lokal `feat/row-ownership` @ `707302e`, belum di-push.
-**Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107, D108, dan D109, ketiganya (a); cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7.
-**Berikutnya**: push dan PR atas izin user; acceptance 1–4 pada `707302e` sudah lulus, tahap D (Docker) dibuktikan CI di PR. Sesudahnya Langkah 2, dimulai dari dua pertanyaan desimal di tabel *Diputuskan di awal langkahnya*.
+**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `eba8f39` (Langkah 1 masuk lewat PR #37, CI hijau termasuk job `docker`). Langkah 2 ada di branch lokal `feat/exact-decimals`, belum di-commit dan belum di-push.
+**Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109 dan D113–D115, semuanya (a); proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7.
+**Berikutnya**: commit atas permintaan user, acceptance `--combo a` pada commit itu (dijalankan user), dan PR. Sesudahnya Langkah 3, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya* dan `db:migrate` yang mencetak error.
 
 ## Cakupan
 
@@ -34,13 +34,14 @@
 | D107 | Cara repository membatasi baris | (a) dua hook di base: `rowScope()` = kondisi SQL, seperti `parentScope()`, dan `scopeValues()` = kolom yang diisi repository saat `create` dan dibuang dari input; berlaku untuk baca, kunci, ubah, hapus, dan restore; `ChildRepository` mendapat `parentScope()` · (b) setiap modul meng-override `scoped()` · (c) filter di service | **(a)** | Override `scoped()` hanya melindungi baca: `updateById` dan `softDeleteById` mengunci lewat id saja (`base.repository.ts:164`, `:180`), dan detail hanya memeriksa header masih hidup (`child.repository.ts` `requireLiveParent`). (c) bisa terlupa di satu method. Baris di luar lingkup = 404, seperti D33 dan R74 |
 | D108 | Kolom pemilik dan contohnya | (a) `owner_id` (`uuid`, FK `users.id`), diisi dari pengguna yang login, dicontohkan di `projects` beserta dua dependent-nya · (b) memakai `created_by` · (c) contoh di modul baru | **(a)** | `created_by` berisi teks aktor (`user:<id>`, `system`), tidak punya FK, dan tidak bisa dipindahtangankan. `projects` punya dua dependent, jadi jalur bertingkat ikut teruji; komentar di repository keduanya sudah menyebut kepemilikan, tetapi mencontohkan `createdBy`, jadi ikut diubah. Kontrak `projects` tidak berubah bentuk, tetapi pengguna lain kini mendapat 404; modul contoh ini dihapus `setup` |
 | D109 | Siapa yang boleh melihat semua baris (admin, job) | (a) jalur terpisah: repository tanpa lingkup, dipakai service / route dengan permission sendiri · (b) permission yang melebarkan route yang sama · (c) `super_admin` otomatis melihat semua | **(a)** | Hook berjalan sinkron, sedangkan permission dibaca async (`request-context.ts`). Dengan (b) dan (c) isi jawaban satu route bergantung pada pemanggil, dan satu cabang yang salah membuka semua data. Tanpa pengguna (job, `system`), repository berlingkup menolak dengan error, bukan membuka semuanya |
+| D113 | Bentuk desimal di TypeScript dan JSON | (a) string · (b) number · (c) bilangan bulat satuan terkecil | **(a)** | Number mengubah nilai sebelum sempat diperiksa (`9007199254740993.01` terbaca `…994`), jadi number di kiriman ditolak. (c) butuh kesepakatan satuan per field dan tidak cocok untuk kurs. Disamakan ke skala kolom, karena `diffRecords` membandingkan teks |
+| D114 | Hitungan desimal di aplikasi | (a) SQL dan helper kecil `BigInt` · (b) pustaka desimal | **(a)** | Tanpa dependency baru. Hanya menjumlah dan membandingkan; perkalian dan pembagian menunggu kebutuhan, karena pembulatannya keputusan bisnis |
+| D115 | Kolom contoh `amount` di `project_budgets` | (a) boleh kosong · (b) wajib | **(a)** | Baris lama tidak punya nilai yang benar untuk diisi, dan kiriman lama tanpa `amount` tetap diterima. CHECK menolak nilai negatif |
 
 Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 
 | Langkah | Pertanyaan | Usul awal |
 |---|---|---|
-| 2 | Desimal di TypeScript dan JSON | string di keduanya, dinormalkan ke skala kolom |
-| 2 | Hitungan desimal di aplikasi | di SQL atau helper kecil berbasis `BigInt`; tanpa dependency baru |
 | 3 | Apa yang dibandingkan saat start | setiap entri jurnal migrasi harus ada di database; database yang lebih baru diterima |
 | 4 | Bentuk `meta` daftar cursor dan modul contohnya | `per_page` + `next_cursor`, tanpa total; satu daftar memakai page atau cursor, tidak keduanya |
 | 5 | Kegagalan sebagian saat simpan massal | semua atau tidak sama sekali |
@@ -49,8 +50,8 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
-| 1 | Kepemilikan data | 🔍 | 👀 | `707302e` |
-| 2 | Desimal tepat dan CHECK |  | ⬜ |  |
+| 1 | Kepemilikan data | 🔍 | ✅ | `2cfc44a` |
+| 2 | Desimal tepat dan CHECK |  | 👀 |  |
 | 3 | Penjaga struktur database saat start |  | ⬜ |  |
 | 4 | Cursor pagination | 🔍 | ⬜ |  |
 | 5 | Simpan massal dan nomor unik |  | ⬜ |  |
@@ -86,10 +87,10 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 **Selesai bila**:
 
-- [ ] Nilai yang tidak tepat dalam angka JavaScript (misalnya `0.1` + `0.2`, atau lebih dari 2^53) kembali utuh dari database dan API
-- [ ] `12.5` dan `12.50` tidak tercatat sebagai perubahan di `record_changes`: `diffRecords` membandingkan teks
-- [ ] Skala atau presisi berlebih = 400 yang menyebut field-nya, bukan pembulatan diam-diam
-- [ ] Gate hijau; dokumen diperbarui
+- [x] Nilai yang tidak tepat dalam angka JavaScript (misalnya `0.1` + `0.2`, atau lebih dari 2^53) kembali utuh dari database dan API
+- [x] `12.5` dan `12.50` tidak tercatat sebagai perubahan di `record_changes`: `diffRecords` membandingkan teks
+- [x] Skala atau presisi berlebih = 400 yang menyebut field-nya, bukan pembulatan diam-diam
+- [x] Gate hijau; dokumen diperbarui
 
 ### Langkah 3 — Penjaga struktur database saat start
 
@@ -115,7 +116,7 @@ Dua hal yang harus dijaga:
 - [ ] Baris baru yang masuk di antara dua halaman tidak membuat baris terulang atau terlewat, termasuk baris dengan waktu yang sama
 - [ ] Cursor rusak atau dari urutan lain = 400, bukan 500
 - [ ] `EXPLAIN` di database lokal: halaman dalam memakai index, bukan membaca semua baris
-- [ ] `openapi:check`: hanya perubahan `safe`; `openapi:update` dijalankan user
+- [ ] `openapi:check`: hanya perubahan `safe`; `openapi:update` dijalankan user. Ikut di sana: dokumentasi `PUT …/budget` menyebut bahwa `amount` yang tidak dikirim tetap dan `null` mengosongkan (catatan review Langkah 2)
 - [ ] Gate hijau; `http-contract.md` §8 dan `database.md` §6 diperbarui
 
 ### Langkah 5 — Simpan massal dan nomor unik
@@ -149,8 +150,6 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 
 | Tanggal | Pertanyaan | Dijawab sebelum |
 |---|---|---|
-| 2026-12-24 | Proyek milik pengguna yang sudah dihapus: migrasi `0012` memberikannya ke pengguna itu, jadi tidak terbuka lewat route mana pun. Usul: biarkan, pengguna bisa dipulihkan | PR Langkah 1 |
-| 2026-12-24 | Kontrak API belum menyebut bahwa daftar `projects` hanya berisi milik pemanggil. Usul: satu kalimat di ringkasan route, `openapi:update` dijalankan user | Langkah 2 |
 | 2026-12-24 | `drizzle-kit migrate` tidak mencetak error apa pun saat migrasi gagal, hanya keluar dengan kode 1 (ditemukan di Langkah 1; berlaku untuk semua migrasi). Usul: `db:migrate` memakai migrator Drizzle lewat script sendiri yang mencetak error-nya, dikerjakan bersama Langkah 3 | Langkah 3 |
 | 2026-12-24 | Rilis antara setelah Langkah 3, atau sekali saja di akhir. Usul: setelah Langkah 3, supaya proyek pertama bisa mulai memakainya | Langkah 4 |
 
@@ -163,3 +162,6 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-24 | 1 | `rowScope()`, `scopeValues()`, `parentScope()` di `ChildRepository`, `scopeUserId()` (`src/database/row-scope.ts`, menolak tanpa pengguna); `projects` dan kedua dependent-nya memakai satu fungsi `ownedProjects()`; migrasi `0012_project_owner.sql`; R98. Lingkup dipasang di `lockWhere`, jadi setiap penguncian di repository turunan ikut terjaga. Test SQL yang lama lulus tanpa diubah. Penyimpangan: pesan migrasi dikirim juga sebagai `WARNING`, karena `drizzle-kit migrate` menelan error |
 | 2026-12-24 | 1 | Review terpisah, dua putaran: CHANGES REQUESTED (3 "should fix", 8 catatan), lalu APPROVED untuk isi `5e429b03`. Yang diperbaiki: kondisi hook dibungkus tanda kurung (`asOneCondition`), migrasi menyebut versi lama harus dihentikan dulu, cara modul lain memeriksa id, dan test constraint. Terbuka untuk user: proyek milik pengguna terhapus, penjelasan kepemilikan di kontrak API. Satu kalimat CHANGELOG menyusul di Langkah 2: `parentScope()` yang sudah ada kini menghasilkan SQL dengan tanda kurung tambahan |
 | 2026-12-24 | 1 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada `707302e`: tahap A–C lulus di keempat kombinasi, 4m09s; tahap D dilewati karena Docker tidak berjalan |
+| 2026-12-24 | 1 | PR #37 di-merge (`2cfc44a`, `eba8f39`), CI hijau termasuk job `docker`. Diputuskan user: proyek milik pengguna yang sudah dihapus dibiarkan; kalimat kepemilikan ditambahkan ke kontrak API (dikerjakan di Langkah 2) |
+| 2026-12-24 | 2 | D113–D115 disetujui. `decimal.util.ts`, `exactDecimal()`, `decimalField()`, `decimalString()`; larangan `numeric(` dan sejenisnya di file schema; `amount` + CHECK di `project_budgets` (migrasi `0013_budget_amount.sql`); R99; standar CHECK di `database.md` §3. Tambahan di luar daftar langkah: `AuditedRepository.diff` menyamakan ejaan desimal, supaya nilai yang dibuat service juga tidak tercatat sebagai perubahan palsu. Kontrak API: 0 BREAKING. Sembilan chaos test tertangkap |
+| 2026-12-24 | 2 | Review terpisah, dua putaran: CHANGES REQUESTED (1 "should fix", 6 catatan), lalu APPROVED untuk isi `0fcc7a74`. Yang diperbaiki: total tanpa baris (`coalesce`), `min` yang salah tulis, nol di belakang skala, `NaN` di CHECK, dan test transformer. Ditunda ke Langkah 4: kalimat kontrak untuk `amount` yang tidak dikirim. Sesudahnya hanya satu kalimat di `http-contract.md` §2 yang disesuaikan, direview penulis. Acceptance 1–4 `--no-db` lulus pada isi yang di-review |

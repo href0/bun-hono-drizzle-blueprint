@@ -52,6 +52,7 @@ Pesan: `Data anggaran berhasil diambil` (en: `Budget retrieved successfully`)
     "id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "project_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "name": "string",
+    "amount": "1250.00",
     "created_at": "2026-01-01T00:00:00.000Z",
     "updated_at": "2026-01-01T00:00:00.000Z"
   }
@@ -231,6 +232,7 @@ Pesan: `Anggaran berhasil dipulihkan` (en: `Budget restored successfully`)
     "id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "project_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "name": "string",
+    "amount": "1250.00",
     "created_at": "2026-01-01T00:00:00.000Z",
     "updated_at": "2026-01-01T00:00:00.000Z"
   }
@@ -430,6 +432,7 @@ Pesan: `Data anggaran berhasil diambil` (en: `Budget retrieved successfully`)
     "id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "project_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "name": "string",
+    "amount": "1250.00",
     "created_at": "2026-01-01T00:00:00.000Z",
     "updated_at": "2026-01-01T00:00:00.000Z"
   }
@@ -594,6 +597,7 @@ Pesan: `Data anggaran berhasil diambil` (en: `Budget retrieved successfully`)
 | Field | Tipe | Wajib | Aturan / keterangan |
 |---|---|---|---|
 | `name` | string | ya | panjang ≥ 1; panjang ≤ 255 |
+| `amount` | string (decimal) \| null | tidak | Exact decimal as text: at most 13 digits before the point and 2 after it, at least 0 |
 
 **Contoh request**
 
@@ -603,7 +607,8 @@ Authorization: Bearer <access_token>
 Content-Type: application/json
 
 {
-  "name": "string"
+  "name": "string",
+  "amount": "1250.00"
 }
 ```
 
@@ -620,6 +625,7 @@ Pesan: `Anggaran berhasil diperbarui` (en: `Budget updated successfully`)
     "id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "project_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "name": "string",
+    "amount": "1250.00",
     "created_at": "2026-01-01T00:00:00.000Z",
     "updated_at": "2026-01-01T00:00:00.000Z"
   }
@@ -639,6 +645,7 @@ Pesan: `Anggaran berhasil dibuat` (en: `Budget created successfully`)
     "id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "project_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
     "name": "string",
+    "amount": "1250.00",
     "created_at": "2026-01-01T00:00:00.000Z",
     "updated_at": "2026-01-01T00:00:00.000Z"
   }

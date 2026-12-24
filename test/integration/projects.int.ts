@@ -145,6 +145,27 @@ describe('projects belong to their owner (D108)', () => {
   });
 });
 
+describe('the amount of a budget is an exact decimal (D113)', () => {
+  it('is stored and answered digit by digit, kept when left out and cleared by null', async () => {
+    const ada = await signUp();
+    const project = (await ada.call('POST', '/projects', { name: unique('money') })).data.id;
+    const save = (body: object): Promise<Answer> =>
+      ada.call('PUT', `/projects/${project}/budget`, { name: 'Q1', ...body });
+
+    expect((await save({})).data.amount).toBeNull();
+    expect((await save({ amount: '9999999999999.9' })).data.amount).toBe('9999999999999.90');
+    expect((await save({ name: 'Q2' })).data).toMatchObject({
+      name: 'Q2',
+      amount: '9999999999999.90',
+    });
+    expect((await save({ amount: '-1' })).status).toBe(400);
+    expect((await ada.call('GET', `/projects/${project}/budget`)).data.amount).toBe(
+      '9999999999999.90',
+    );
+    expect((await save({ amount: null })).data.amount).toBeNull();
+  });
+});
+
 const MIGRATION = 'drizzle/0012_project_owner.sql';
 
 class Rollback extends Error {}

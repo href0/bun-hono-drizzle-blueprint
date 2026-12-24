@@ -5,6 +5,7 @@ import {
   activeUniqueIndex,
   auditColumns,
   calendarDate,
+  exactDecimal,
   instant,
   parentReference,
   sequentialPrimaryKey,
@@ -29,6 +30,7 @@ const details = appTable(
     code: timeZoneColumn('code'),
     dueDate: calendarDate('due_date'),
     plannedAt: instant('planned_at'),
+    amount: exactDecimal('amount', { precision: 15, scale: 2 }),
     ...timestamps(),
     ...auditColumns(),
     ...softDelete(),
@@ -109,6 +111,20 @@ describe('calendarDate()', () => {
     expect(value).toBeInstanceOf(Temporal.PlainDate);
     expect(dueDate.mapToDriverValue(value)).toBe('2026-10-05');
     expect(dueDate.getSQLType()).toBe('date');
+  });
+});
+
+describe('exactDecimal()', () => {
+  const amount = column(details, 'amount');
+
+  it('is a numeric of the given size, text in both directions', () => {
+    expect(amount.getSQLType()).toBe('numeric(15, 2)');
+    expect(amount.mapFromDriverValue('9007199254740.93')).toBe('9007199254740.93');
+    expect(amount.mapToDriverValue('12.5')).toBe('12.50');
+  });
+
+  it('refuses what PostgreSQL would round without a word', () => {
+    expect(() => amount.mapToDriverValue('0.005')).toThrow('more than 2 decimals');
   });
 });
 

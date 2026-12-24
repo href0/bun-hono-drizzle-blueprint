@@ -37,6 +37,8 @@ router.get(
   describeEndpoint({
     tags,
     summary: 'List projects (paginated, sortable, searchable)',
+    description:
+      'Holds only the projects of the signed-in user. A project of somebody else answers 404 on every route, like one that does not exist.',
     response: {
       status: 200,
       description: 'A page',

@@ -37,6 +37,7 @@ const NOT_DIFFED = ['updatedAt', 'updatedBy'];
  */
 export abstract class AuditedRepository<TTable extends AuditedTable> {
   private readonly columnNames: Record<string, string>;
+  private readonly decimalColumns: [key: string, column: PgColumn][];
 
   protected constructor(
     protected readonly table: TTable,
@@ -45,6 +46,9 @@ export abstract class AuditedRepository<TTable extends AuditedTable> {
   ) {
     this.columnNames = Object.fromEntries(
       Object.entries(getTableColumns(table)).map(([key, column]) => [key, column.name]),
+    );
+    this.decimalColumns = Object.entries<PgColumn>(getTableColumns(table)).filter(([, column]) =>
+      column.getSQLType().startsWith('numeric('),
     );
   }
 
@@ -81,7 +85,10 @@ export abstract class AuditedRepository<TTable extends AuditedTable> {
     patch: Partial<TTable['$inferSelect']>,
   ): RecordChangeSet {
     return this.toColumnNames(
-      diffRecords(before, patch, { redact: this.audit.redact, ignore: NOT_DIFFED }),
+      diffRecords(before, this.withStoredDecimals(patch), {
+        redact: this.audit.redact,
+        ignore: NOT_DIFFED,
+      }),
     );
   }
 
@@ -114,6 +121,17 @@ export abstract class AuditedRepository<TTable extends AuditedTable> {
       parentId: parent?.id ?? null,
     });
     return true;
+  }
+
+  /** Decimals as the column stores them: `12.5` over a stored `12.50` is no change (D113). */
+  private withStoredDecimals(
+    patch: Partial<TTable['$inferSelect']>,
+  ): Partial<TTable['$inferSelect']> {
+    const values: Record<string, unknown> = { ...patch };
+    for (const [key, column] of this.decimalColumns) {
+      if (typeof values[key] === 'string') values[key] = column.mapToDriverValue(values[key]);
+    }
+    return values;
   }
 
   private toColumnNames(values: Record<string, unknown>): RecordChangeSet {

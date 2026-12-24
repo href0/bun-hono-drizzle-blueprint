@@ -35,6 +35,7 @@ const BUDGET: ProjectBudget = {
   id: '0192f1d0-0000-7000-8000-00000000000b',
   projectId: PROJECT_ID,
   name: 'Q4',
+  amount: null,
   ...audit,
 };
 

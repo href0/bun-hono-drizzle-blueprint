@@ -76,6 +76,7 @@ export type ProductResponse = z.infer<typeof productResponseSchema>;
 
 - The transformer returns `ProductResponse` (`z.infer`), so changing one without the other fails `tsc`.
 - Time: `isoInstant()` for `Temporal.Instant` (instant columns), `isoCalendarDate()` for `Temporal.PlainDate`, `isoDateTimeString()` for values already serialized (`nowIsoUtc()`). Request-side time fields (`instantField`, `calendarDateField`, `timeZoneField`) document themselves — see [datetime.md](datetime.md).
+- Exact decimals: `decimalString()` for an `exactDecimal()` column (`type: string`, `format: decimal`); the request side (`decimalField()`) documents itself, its limits in the description.
 - Free-form dictionaries: `z.record(...)`; prefer `{ key, value }` arrays (see `validate()` `preserveKeys`).
 - Extra OpenAPI hints: `.meta({ description, example })` (built into Zod). `.meta({ id: 'Name' })` makes the schema a shared component; a type without a JSON form states its own (`.meta({ type: 'string', format: 'date-time' })`).
 - Whole numbers: `.int()` also refuses values outside the safe integer range (±(2^53 − 1)); the document does not state that bound.

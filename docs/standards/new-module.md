@@ -290,7 +290,7 @@ src/modules/projects/
 1. **Names**: module, route prefix, table, messages constant — [naming.md](naming.md) §3.
 2. **Schema** `src/database/schema/domain/<name>.schema.ts` with `appTable(...)` + column helpers; re-export it from `schema/domain/index.ts` — [database.md](database.md) §2–3.
 3. **Migration**: `bun run db:generate` (applying it is the developer's call — [database.md](database.md) §4).
-4. **DTO** `<name>.dto.ts`: request schemas **and** the response schema (`<name>ResponseSchema`, typing the transformer); time fields from `datetime.dto.ts` — [http-contract.md](http-contract.md) §2, [datetime.md](datetime.md), [openapi.md](openapi.md) §3.
+4. **DTO** `<name>.dto.ts`: request schemas **and** the response schema (`<name>ResponseSchema`, typing the transformer); time fields from `datetime.dto.ts`, money and rates from `decimal.dto.ts` — [http-contract.md](http-contract.md) §2, [datetime.md](datetime.md), [openapi.md](openapi.md) §3.
 5. **Messages** `<name>.messages.ts` (`{ id, en }`) — [http-contract.md](http-contract.md) §6.
 6. **Repository** extending the base for the table kind — [database.md](database.md) §6.
 7. **Transformer** typed by the response schema — [http-contract.md](http-contract.md) §1.

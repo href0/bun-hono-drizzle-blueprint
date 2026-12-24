@@ -54,7 +54,7 @@ export const users = appTable('users', {
 });
 ```
 
-Re-export it from `src/database/schema/domain/index.ts`. In schema files ESLint rejects raw `timestamp(`, `date(`, `serial(`/`bigserial(`, `pgTable(` and `.defaultRandom()` — use the helpers below.
+Re-export it from `src/database/schema/domain/index.ts`. In schema files ESLint rejects raw `timestamp(`, `date(`, `numeric(`/`decimal(`/`real(`/`doublePrecision(`, `serial(`/`bigserial(`, `pgTable(` and `.defaultRandom()` — use the helpers below.
 
 ### Reference data (optional, `src/database/schema/reference/<name>.schema.ts`)
 
@@ -83,12 +83,46 @@ Selecting works; `db.insert(refRoles)` does not compile (guarded by a `@ts-expec
 | `instant(name)` | `timestamptz` | `Temporal.Instant` |
 | `calendarDate(name)` | `date` | `Temporal.PlainDate` |
 | `timeZoneColumn(name)` | `varchar(64)` IANA zone | `string` |
+| `exactDecimal(name, { precision, scale })` | `numeric(precision, scale)` — *Exact decimals* below | `string`, always `scale` decimals (`"12.50"`) |
 | `auditColumns()` | `created_by`, `updated_by varchar(150) NOT NULL` — filled by the base repository | `string` |
 | `softDelete()` | `deleted_at timestamptz` | `Temporal.Instant \| null` |
 | `parentReference(name, () => parent.id)` | `uuid NOT NULL` FK, `ON DELETE restrict` — add an index starting with it | `string` |
 | `activeUniqueIndex(name, [cols], t.deletedAt)` | `UNIQUE INDEX … WHERE "deleted_at" is null` — use instead of `.unique()` on soft-deleted tables | — |
 
 Time values follow [datetime.md](datetime.md): the driver hands `timestamptz`/`date` over as text, the helpers map them to Temporal with full microsecond precision.
+
+### Exact decimals (R99, D113–D115)
+
+Money, rates and measured quantities are `exactDecimal()` columns, and text (`"12.50"`) in TypeScript and in JSON. A JavaScript number changes them: `0.1 + 0.2` is not `0.3`, and `9007199254740993.01` is read as `9007199254740994`. A count is an `integer`.
+
+```typescript
+// <name>.schema.ts — the size, stated once
+export const PROJECT_BUDGET_AMOUNT = { precision: 15, scale: 2 };
+amount: exactDecimal('amount', PROJECT_BUDGET_AMOUNT),
+
+// <name>.dto.ts
+amount: decimalField({ ...PROJECT_BUDGET_AMOUNT, min: '0' }), // request
+amount: decimalString(), // response
+```
+
+- **One spelling**: `decimalField()` and the column write exactly `scale` decimals, and the audit trail compares in that form, so `12.5` over a stored `12.50` is no change.
+- **Never rounded without a word** (zeros past the scale lose nothing and are dropped): PostgreSQL rounds `0.005` to `0.01` in a `numeric(15, 2)` and says nothing. The request field answers 400 with the field, and the column throws a `DecimalError` for a value the application made itself (a 500: round it on purpose first).
+- **Calculating**: totals in SQL, as `` sql<string>`coalesce(sum(${table.amount}), 0)` ``: a sum arrives as text, and without `coalesce` it is `NULL` over no rows or only empty ones, whatever the type says. Nothing gives `"0"`, like `sumDecimals([])`; `normalizeDecimal()` writes it with the decimals of a column. In the application only `sumDecimals()` and `compareDecimals()` (`src/utils/decimal.util.ts`), never `Number()`, `+` or `<` — text compares `"9"` above `"10"`. There is no multiplication or division: they need a rounding rule, which is a business decision. `[review-only]`.
+- **A vendor's payload** keeps the vendor's format, a JSON number included: turn it into text where it enters the application.
+
+### CHECK constraints
+
+A rule about one row that must hold for every writer (a script, a migration, a hand-written query) is a CHECK in the table's extra config:
+
+```typescript
+(table) => [check('project_budgets_amount_check', sql`${sql.identifier('amount')} >= 0 and ${sql.identifier('amount')} <> 'NaN'`)],
+```
+
+- Name it `<table>_<what>_check`; write columns with `sql.identifier()`, unqualified, and values as literals.
+- The DTO states the same rule: a violated CHECK is a 500, because by then nobody can tell the client which field was wrong.
+- An empty column passes (`NULL >= 0` is not false): `.notNull()` is what requires a value.
+- A `numeric` also holds `NaN`, which PostgreSQL sorts above every number: `>= 0` lets it through, and one such row turns every total into `NaN`. Refuse it by name.
+- Added to a table with rows, the migration fails while one of them breaks the rule: correct those rows first.
 
 ### Choosing a primary key
 

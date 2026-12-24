@@ -21,6 +21,7 @@ const record: ProjectBudget = {
   id: ID,
   projectId: PARENT_ID,
   name: 'Sample',
+  amount: '1250.00',
   createdAt: Temporal.Instant.from('2026-10-05T03:00:00Z'),
   updatedAt: Temporal.Instant.from('2026-10-05T03:00:00Z'),
   createdBy: 'system',
@@ -90,6 +91,16 @@ describe('ProjectBudgetsController (through its routes)', () => {
   it('rejects an invalid parent id or body (400) before the service', async () => {
     expect((await app.request('/projects/not-a-uuid/budget')).status).toBe(400);
     expect((await app.request(section(PARENT_ID), send('PUT', {}))).status).toBe(400);
+  });
+
+  it('names the field of an amount the column would round, cannot hold or refuses', async () => {
+    for (const amount of ['0.005', '10000000000000', '-1', 12.5]) {
+      const res = await app.request(section(PARENT_ID), send('PUT', { name: 'Sample', amount }));
+      const body = (await res.json()) as { error: { details: { field: string }[] } };
+
+      expect([amount, res.status]).toEqual([amount, 400]);
+      expect(body.error.details.map(({ field }) => field)).toEqual(['amount']);
+    }
   });
 
   it('deletes under the parent, gets and restores by its own id', async () => {

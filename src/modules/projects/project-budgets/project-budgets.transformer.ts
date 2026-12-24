@@ -5,6 +5,7 @@ export const toProjectBudgetResponse = (entity: ProjectBudget): ProjectBudgetRes
   id: entity.id,
   projectId: entity.projectId,
   name: entity.name,
+  amount: entity.amount,
   createdAt: entity.createdAt,
   updatedAt: entity.updatedAt,
 });

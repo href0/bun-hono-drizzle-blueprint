@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { and, asc, eq, ilike, isNull, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { ConflictError, InternalServerError, NotFoundError } from '../../src/core/errors';
 import { db } from '../../src/database/connection';
 import { recordChanges, users } from '../../src/database/schema';
 import { defaultTxHost, transactionStorage } from '../../src/database/transaction-host';
 import { runInTransaction } from '../../src/database/transactional.decorator';
 import { isUniqueViolation } from '../../src/database/unique-violation';
+import { DecimalError, sumDecimals } from '../../src/utils/decimal.util';
 import { UsersRepository } from '../../src/modules/users/users.repository';
 import {
   asActor,
@@ -27,6 +28,8 @@ import {
   TestOrderNotesRepository,
   TestOrdersRepository,
   TestOrderShipmentsRepository,
+  testPrices,
+  TestPricesRepository,
 } from '../helpers/repository-fixtures';
 import { asUser } from '../helpers/signed-in';
 
@@ -533,5 +536,73 @@ describe('AppendOnlyRepository on PostgreSQL', () => {
       `${kind}-two`,
       `${kind}-one`,
     ]);
+  });
+});
+
+describe('exact decimals on PostgreSQL (D113)', () => {
+  const prices = new TestPricesRepository(defaultTxHost);
+  const BEYOND_NUMBERS = '900719925474099301.01';
+
+  it('come back digit by digit, also those a JavaScript number cannot hold', async () => {
+    const stored = await asActor(() => prices.create({ amount: BEYOND_NUMBERS }));
+
+    expect(Number(BEYOND_NUMBERS).toString()).not.toBe(BEYOND_NUMBERS);
+    expect((await prices.findById(stored.id))?.amount).toBe(BEYOND_NUMBERS);
+  });
+
+  it('a total in SQL and one in the application agree', async () => {
+    const amounts = ['0.1', '0.2', BEYOND_NUMBERS];
+    const ids: string[] = [];
+    for (const amount of amounts) {
+      ids.push((await asActor(() => prices.create({ amount }))).id);
+    }
+    const [total] = await db
+      .select({ amount: sql<string>`coalesce(sum(${testPrices.amount}), 0)` })
+      .from(testPrices)
+      .where(inArray(testPrices.id, ids));
+
+    expect(total.amount).toBe('900719925474099301.31');
+    expect(sumDecimals(amounts)).toBe('900719925474099301.31');
+  });
+
+  it('a total of no rows is NULL unless the query says 0, as sumDecimals() does', async () => {
+    const [none] = await db
+      .select({
+        bare: sql<string | null>`sum(${testPrices.amount})`,
+        total: sql<string>`coalesce(sum(${testPrices.amount}), 0)`,
+      })
+      .from(testPrices)
+      .where(sql`false`);
+
+    expect(none).toEqual({ bare: null, total: sumDecimals([]) });
+  });
+
+  it('the same value written another way leaves no trace in record_changes', async () => {
+    const { id } = await asActor(() => prices.create({ amount: '12.50' }));
+
+    await asActor(() => prices.updateById(id, { amount: '12.5' }));
+    expect(await historyOf('test_prices', id)).toEqual([]);
+
+    await asActor(() => prices.updateById(id, { amount: '12.51' }));
+    expect((await historyOf('test_prices', id)).map(({ changes }) => changes)).toEqual([
+      { amount: { from: '12.50', to: '12.51' } },
+    ]);
+  });
+
+  it('an extra decimal is refused, not rounded, and a CHECK holds for every writer', async () => {
+    const tooFine = await rejectionOf(asActor(() => prices.create({ amount: '0.005' })));
+    expect(tooFine).toBeInstanceOf(DecimalError);
+
+    const negative = (await rejectionOf(asActor(() => prices.create({ amount: '-1' })))) as Error;
+    expect((negative.cause as { code?: string }).code).toBe('23514');
+
+    // Not through the column helper, which refuses it: an import or a hand-written query.
+    const id = Bun.randomUUIDv7();
+    const notANumber = (await rejectionOf(
+      db.execute(sql`
+        insert into test_prices (id, amount, created_by, updated_by)
+        values (${id}, 'NaN', 'system', 'system')`),
+    )) as Error;
+    expect((notANumber.cause as { code?: string }).code).toBe('23514');
   });
 });

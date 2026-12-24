@@ -8,7 +8,7 @@ import type { InboundChannel } from '../security/inbound-channel';
 import { buildOpenApiDocument, mountApiDocs, SCALAR_BUNDLE_URL } from './api-docs';
 import { describeEndpoint } from './describe-endpoint';
 import { describeRequest } from './request-spec';
-import { isoCalendarDate, isoInstant } from './schemas';
+import { decimalString, isoCalendarDate, isoInstant } from './schemas';
 import { Temporal } from 'temporal-polyfill';
 
 const itemSchema = z.object({ itemCode: z.string(), createdAt: isoInstant() });
@@ -326,5 +326,13 @@ describe('Temporal response schemas', () => {
     expect(
       schema.safeParse({ startsAt: '2026-10-05T03:00:00Z', dueDate: '2026-10-05' }).success,
     ).toBe(false);
+  });
+});
+
+describe('decimalString', () => {
+  it('documents an exact decimal as text in the format decimal', () => {
+    expect(z.toJSONSchema(z.object({ amount: decimalString() }), { io: 'output' })).toMatchObject({
+      properties: { amount: { type: 'string', format: 'decimal' } },
+    });
   });
 });

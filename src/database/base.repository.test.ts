@@ -14,6 +14,9 @@ import {
   TestDocumentsRepository,
   TestOrdersRepository,
   testOrders,
+  type TestPrice,
+  testPrices,
+  TestPricesRepository,
 } from '../../test/helpers/repository-fixtures';
 import { asUser as asSignedIn } from '../../test/helpers/signed-in';
 
@@ -211,6 +214,24 @@ describe('BaseRepository', () => {
 
       expect(await orders.updateById(ORDER_ID, { code: 'ORD-1' })).toEqual(anOrder());
       expect(sqls()).toHaveLength(3);
+    });
+
+    it('an exact decimal written another way is no change, and a real one is stored in full (D113)', async () => {
+      const prices = new TestPricesRepository(recorder.txHost);
+      const { createdAt, updatedAt, createdBy, updatedBy, deletedAt } = anOrder();
+      const stamps = { createdAt, updatedAt, createdBy, updatedBy, deletedAt };
+      const price: TestPrice = { id: ORDER_ID, amount: '12.50', ...stamps };
+      recorder.respondWith([rowOf(testPrices, price)]);
+
+      expect(await prices.updateById(ORDER_ID, { amount: '12.5' })).toEqual(price);
+      expect(sqls()).toHaveLength(3);
+
+      recorder.reset();
+      recorder.respondWith([rowOf(testPrices, price)], [rowOf(testPrices, price)]);
+      await prices.updateById(ORDER_ID, { amount: '13' });
+
+      expect(recorder.statements.at(2)?.params[0]).toBe('13.00');
+      expect(auditParams()[3]).toBe(JSON.stringify({ amount: { from: '12.50', to: '13.00' } }));
     });
 
     it('records a redacted column as changed without its values', async () => {
