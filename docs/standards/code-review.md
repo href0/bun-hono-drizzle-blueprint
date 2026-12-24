@@ -69,6 +69,7 @@ Every rule marked `[review-only]` in `ARCHITECTURE.md` §12 is here (`test/docs-
 | R81 | Did the acceptance run pass on the release commit, and are the skipped stages named? |
 | R97 | Was this review done as §2 and §3 ask? |
 | R98 | Do rows that belong to somebody have their scope in every repository that reaches them (the table's own, its details and dependents), and in cache keys, raw queries and ids taken from a body? |
+| R99 | Is every amount, rate and measured quantity an `exactDecimal()`, and is it added and compared in SQL or with `decimal.util.ts`, never through `Number()`, `+` or `<`? |
 
 Notes marked `[review-only]` inside a standard belong to the files of the areas touched.
 

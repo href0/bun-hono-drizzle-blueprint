@@ -90,6 +90,11 @@ const SCHEMA_FILE_RULES = [
       'Use the column helpers from ../columns: instant() / timestamps() / softDelete() for timestamps, calendarDate() for dates, uuidPrimaryKey() (or sequentialPrimaryKey() for APPEND_ONLY_TABLES) for ids.',
   },
   {
+    selector: 'CallExpression[callee.name=/^(numeric|decimal|real|doublePrecision)$/]',
+    message:
+      'Use exactDecimal(name, { precision, scale }) from ../columns: text in TypeScript and JSON, never rounded without a word (D113). real and double precision cannot hold a decimal exactly.',
+  },
+  {
     selector: 'CallExpression[callee.name="pgTable"]',
     message: 'Declare tables with appTable(...) from ../schemas (the single table factory).',
   },

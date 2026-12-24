@@ -2,10 +2,11 @@
  * Test-only tables and repositories for the generic data-layer behaviour: a header
  * (`test_orders`, standalone shape with soft delete), its detail (`test_order_lines`), two dependent
  * tables of it (D33: `test_order_notes` 1:N, `test_order_shipments` 1:1) and a record table
- * (`test_events`), and rows that belong to a user (`test_documents`, D107). Not exported from the schema barrel, so drizzle-kit never migrates them.
+ * (`test_events`), rows that belong to a user (`test_documents`, D107) and
+ * rows with an exact decimal (`test_prices`, D113). Not exported from the schema barrel, so drizzle-kit never migrates them.
  */
-import { eq, type SQL } from 'drizzle-orm';
-import { index, integer, text, uuid, varchar } from 'drizzle-orm/pg-core';
+import { eq, sql, type SQL } from 'drizzle-orm';
+import { check, index, integer, text, uuid, varchar } from 'drizzle-orm/pg-core';
 import { Temporal } from 'temporal-polyfill';
 import { AppendOnlyRepository } from '../../src/database/append-only.repository';
 import { BaseRepository } from '../../src/database/base.repository';
@@ -17,6 +18,7 @@ import { refRoles } from '../../src/database/schema/reference/ref-roles.schema';
 import {
   activeUniqueIndex,
   auditColumns,
+  exactDecimal,
   parentReference,
   sequentialPrimaryKey,
   softDelete,
@@ -109,6 +111,25 @@ export const testDocumentPages = appTable(
   (table) => [index('test_document_pages_document_idx').on(table.documentId)],
 );
 
+/** Rows with an exact decimal, more digits than a JavaScript number holds. */
+export const testPrices = appTable(
+  'test_prices',
+  {
+    id: uuidPrimaryKey(),
+    amount: exactDecimal('amount', { precision: 20, scale: 2 }),
+    ...timestamps(),
+    ...auditColumns(),
+    ...softDelete(),
+  },
+  () => [
+    check(
+      'test_prices_amount_check',
+      sql`${sql.identifier('amount')} >= 0 and ${sql.identifier('amount')} <> 'NaN'`,
+    ),
+  ],
+);
+
+export type TestPrice = typeof testPrices.$inferSelect;
 export type TestDocument = typeof testDocuments.$inferSelect;
 export type TestOrder = typeof testOrders.$inferSelect;
 export type TestOrderLine = typeof testOrderLines.$inferSelect;
@@ -156,6 +177,12 @@ export class TestEventsRepository extends AppendOnlyRepository<typeof testEvents
 export class RefRolesRepository extends ReadOnlyRepository<typeof refRoles> {
   constructor(txHost: TransactionHost) {
     super(refRoles, txHost);
+  }
+}
+
+export class TestPricesRepository extends BaseRepository<typeof testPrices> {
+  constructor(txHost: TransactionHost) {
+    super(testPrices, txHost);
   }
 }
 

@@ -22,6 +22,8 @@
 
 **List projects (paginated, sortable, searchable)**
 
+Holds only the projects of the signed-in user. A project of somebody else answers 404 on every route, like one that does not exist.
+
 - Access token: `Authorization: Bearer <access_token>`
 - Hanya: permission `projects.read`
 

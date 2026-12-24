@@ -10,11 +10,12 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { Temporal } from 'temporal-polyfill';
 import { nowInstant, parseCalendarDate, parseInstant } from '../../utils/datetime.util';
+import { normalizeDecimal, type DecimalSize } from '../../utils/decimal.util';
 
 /**
  * Column helpers — the only way tables declare ids, timestamps, audit and soft-delete columns
- * (ESLint bans raw `timestamp(` / `date(` / `serial(` / `pgTable(` in schema files; the schema
- * convention test, schema-conventions.test.ts, checks ids and indexes).
+ * (ESLint bans raw `timestamp(` / `date(` / `numeric(` / `serial(` / `pgTable(` in schema files; the
+ * schema convention test, schema-conventions.test.ts, checks ids and indexes).
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -94,6 +95,21 @@ export const timestamps = () => ({
   createdAt: instant('created_at').notNull().default(NOW),
   updatedAt: instant('updated_at').notNull().default(NOW).$onUpdate(nowInstant),
 });
+
+// ---------------------------------------------------------------------------------------------
+// Exact decimals (D113 — see docs/standards/database.md, section 3)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * `numeric(precision, scale)` ⇄ text with exactly `scale` decimals (`"12.50"`): money, rates,
+ * quantities. A value that does not fit throws a `DecimalError` instead of being rounded by
+ * PostgreSQL. The request field of the same size is `decimalField()`.
+ */
+export const exactDecimal = (name: string, size: DecimalSize) =>
+  customType<{ data: string; driverData: string }>({
+    dataType: () => `numeric(${String(size.precision)}, ${String(size.scale)})`,
+    toDriver: (value) => normalizeDecimal(value, size),
+  })(name);
 
 // ---------------------------------------------------------------------------------------------
 // Audit & soft delete

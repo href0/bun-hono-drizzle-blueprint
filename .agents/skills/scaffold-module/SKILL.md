@@ -89,7 +89,7 @@ Then generate the migration: `bun run db:generate`.
 
 Fields are camelCase in TypeScript, snake_case on the wire; reuse `uuidParamSchema` (`src/core/dto/common.dto.ts`); dictionaries: `preserveKeys` — `docs/standards/http-contract.md` §2–3. The list query (`sort` over `<UPPER_SINGULAR>_SORTABLE`, `q`, typed filters, unknown parameters refused) is built from `src/core/dto/list-query.dto.ts` — `docs/standards/http-contract.md` §8; add a filter for each column a page of this list is filtered by.
 
-The response schema documents the endpoint and types the transformer (`isoInstant()` / `isoCalendarDate()` for time) — `docs/standards/openapi.md` §3.
+The response schema documents the endpoint and types the transformer (`isoInstant()` / `isoCalendarDate()` for time, `decimalString()` for exact decimals) — `docs/standards/openapi.md` §3.
 
 ```typescript
 import { z } from 'zod';

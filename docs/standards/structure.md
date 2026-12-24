@@ -44,7 +44,7 @@ src/
 │   ├── app/                     # build-app.ts: buildApp(parts), the request pipeline around the parts of a project (D106)
 │   ├── cache/                   # Redis client (SafeRedis), CacheService, CACHE_KEYS / CACHE_TTL, defineCachePrefix() (keys kept outside core, D103)
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
-│   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, list-query.dto.ts (sort, q, filters of a list — http-contract.md §8)
+│   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, decimal.dto.ts (decimalField), list-query.dto.ts (sort, q, filters of a list — http-contract.md §8)
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
@@ -74,7 +74,7 @@ src/
 │   ├── rbac/                    # default-role.ts (the system role user of every new user, D59); super-admins.ts (who else can still sign in as super admin: the anti-lockout rule of rbac and users); permission-sync.ts: the permission registry into `permissions` + the system roles (`bun run db:sync-permissions`, run by `db:migrate`), the start check
 │   └── schema/                  # Table definitions (public) & reference views
 │       ├── schemas.ts           # appTable (public) & referenceSchema — the only pgTable / pgSchema
-│       ├── columns.ts           # Column helpers: uuidPrimaryKey, timestamps, instant, softDelete, …
+│       ├── columns.ts           # Column helpers: uuidPrimaryKey, timestamps, instant, exactDecimal, softDelete, …
 │       ├── append-only-tables.ts # The only tables allowed a sequential (bigint) key: the project's list (D105)
 │       ├── platform-append-only-tables.ts # The platform's part of that list
 │       ├── permanent-unique-indexes.ts # The only plain uniques allowed on soft-deleted tables (never reused)
@@ -108,7 +108,7 @@ src/
 │       ├── users.routes.ts      # describeEndpoint + validate + controller
 │       └── *.test.ts            # Co-located unit tests
 │
-├── utils/                       # Pure functions (datetime, crypto, secret cipher, case converter, ip/route match, record diff, …)
+├── utils/                       # Pure functions (datetime, exact decimals, crypto, secret cipher, case converter, ip/route match, record diff, …)
 ├── app.ts                       # createApp(): the parts of this project for buildApp(): versioned router, webhook receivers, WEBHOOK_VENDORS, INBOUND_CHANNELS, PUBLIC_ROUTES; `// scaffold:*` markers = where `bun run scaffold` registers
 ├── permissions.ts               # PERMISSION_REGISTRY: `<CONST>.all` of every `<module>.permissions.ts` (D47–D49), synced into the database; `// scaffold:permission*` markers = where `bun run scaffold` registers
 └── index.ts                     # Bun.serve, startup checks, graceful shutdown

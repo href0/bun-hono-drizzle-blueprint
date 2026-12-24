@@ -49,7 +49,7 @@ const { syncPermissions } = await import('../../src/database/rbac/permission-syn
 const { PERMISSION_REGISTRY } = await import('../../src/permissions');
 await syncPermissions(PERMISSION_REGISTRY);
 
-// The generic data-layer fixtures (test_orders, its detail and dependent tables, test_events, test_documents and its detail) are
+// The generic data-layer fixtures (test_orders, its detail and dependent tables, test_events, test_documents and its detail, test_prices) are
 // not in the schema barrel, so no migration creates them: their DDL is the difference
 // schema → schema + them.
 const platform = generateDrizzleJson({ ...schema });
@@ -62,6 +62,7 @@ const withFixtures = generateDrizzleJson({
   testEvents: fixtures.testEvents,
   testDocuments: fixtures.testDocuments,
   testDocumentPages: fixtures.testDocumentPages,
+  testPrices: fixtures.testPrices,
 });
 for (const statement of await generateMigration(platform, withFixtures)) {
   await sqlClient.unsafe(statement);

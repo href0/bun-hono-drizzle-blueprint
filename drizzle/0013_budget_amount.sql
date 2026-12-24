@@ -1,0 +1,2 @@
+ALTER TABLE "project_budgets" ADD COLUMN "amount" numeric(15, 2);--> statement-breakpoint
+ALTER TABLE "project_budgets" ADD CONSTRAINT "project_budgets_amount_check" CHECK ("amount" >= 0 and "amount" <> 'NaN');

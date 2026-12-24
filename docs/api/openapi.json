@@ -12607,6 +12607,14 @@
                   "properties": {
                     "data": {
                       "properties": {
+                        "amount": {
+                          "example": "1250.00",
+                          "format": "decimal",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -12631,6 +12639,7 @@
                         "id",
                         "project_id",
                         "name",
+                        "amount",
                         "created_at",
                         "updated_at"
                       ],
@@ -12911,6 +12920,14 @@
                   "properties": {
                     "data": {
                       "properties": {
+                        "amount": {
+                          "example": "1250.00",
+                          "format": "decimal",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -12935,6 +12952,7 @@
                         "id",
                         "project_id",
                         "name",
+                        "amount",
                         "created_at",
                         "updated_at"
                       ],
@@ -14452,6 +14470,7 @@
     },
     "/api/v1/projects": {
       "get": {
+        "description": "Holds only the projects of the signed-in user. A project of somebody else answers 404 on every route, like one that does not exist.",
         "operationId": "getApiV1Projects",
         "parameters": [
           {
@@ -16641,6 +16660,14 @@
                   "properties": {
                     "data": {
                       "properties": {
+                        "amount": {
+                          "example": "1250.00",
+                          "format": "decimal",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -16665,6 +16692,7 @@
                         "id",
                         "project_id",
                         "name",
+                        "amount",
                         "created_at",
                         "updated_at"
                       ],
@@ -16940,6 +16968,15 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "amount": {
+                    "description": "Exact decimal as text: at most 13 digits before the point and 2 after it, at least 0",
+                    "example": "1250.00",
+                    "format": "decimal",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "name": {
                     "maxLength": 255,
                     "minLength": 1,
@@ -16963,6 +17000,14 @@
                   "properties": {
                     "data": {
                       "properties": {
+                        "amount": {
+                          "example": "1250.00",
+                          "format": "decimal",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -16987,6 +17032,7 @@
                         "id",
                         "project_id",
                         "name",
+                        "amount",
                         "created_at",
                         "updated_at"
                       ],
@@ -17046,6 +17092,14 @@
                   "properties": {
                     "data": {
                       "properties": {
+                        "amount": {
+                          "example": "1250.00",
+                          "format": "decimal",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -17070,6 +17124,7 @@
                         "id",
                         "project_id",
                         "name",
+                        "amount",
                         "created_at",
                         "updated_at"
                       ],

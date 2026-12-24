@@ -18,6 +18,10 @@ export const isoInstant = (): z.ZodType<Temporal.Instant> =>
 export const isoCalendarDate = (): z.ZodType<Temporal.PlainDate> =>
   z.instanceof(Temporal.PlainDate).meta({ type: 'string', format: 'date' });
 
+/** An exact decimal (`exactDecimal()` columns), documented as the text it is sent as (D113). */
+export const decimalString = (): z.ZodString =>
+  z.string().meta({ format: 'decimal', example: '1250.00' });
+
 /** A timestamp already serialized to an ISO 8601 UTC string (e.g. `nowIsoUtc()`). */
 export const isoDateTimeString = (): z.ZodString => z.string().meta({ format: 'date-time' });
 

@@ -15,6 +15,7 @@ const record: ProjectBudget = {
   id: ID,
   projectId: PARENT_ID,
   name: 'Sample',
+  amount: '1250.00',
   createdAt: Temporal.Instant.from('2026-10-05T03:00:00Z'),
   updatedAt: Temporal.Instant.from('2026-10-05T03:00:00Z'),
   createdBy: 'system',
