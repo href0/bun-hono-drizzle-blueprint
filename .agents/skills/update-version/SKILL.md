@@ -75,6 +75,8 @@ No `CHANGELOG.md` yet (the first release): create it with the Keep a Changelog h
 
 Build the entries from the commits since the last release tag (`git describe --tags --abbrev=0`; no tag → the whole history): `git log <tag>..HEAD --pretty=format:"%s"`. Conventional Commit types map to sections — `feat` → Added, `fix` → Fixed, `refactor` / `perf` → Changed, removals → Removed; `docs`, `test`, `chore`, `ci`, `build` only when they matter to users of the project. One line per change, in plain words, without the commit hash.
 
+A **MAJOR** release of the boilerplate also needs `### Upgrading a project`: numbered steps a derived project follows, first the changes no compiler or gate reports. Follow them yourself on a throwaway project set up from the previous release tag before calling the entry finished, and say so in the hand over (`docs/standards/git-workflow.md` §1.1).
+
 ---
 
 ### 7. Hand Over

@@ -212,6 +212,7 @@ Rules for AI agents are part of the architecture: an agent produces code faster 
 | skill `project-standards` | Router: which `docs/standards/` file to read before touching what |
 | skill `scaffold-module` | Template code for new modules / adapters, generated with `bun run scaffold` (verified) |
 | skill `finish-change` | Router: gates, definition of done and report before a change is called finished (`docs/standards/quality-gates.md` §4) |
+| skill `review-code` | Router: the review of every change after its gates, and its verdict (`docs/standards/code-review.md`, D110) |
 | skills `init-project`, `generate-commit-text`, `generate-pr-text`, `update-version`, `generate-logbook`, `env-protection` | Project workflows |
 | `.claude/` | Claude Code wrappers (`test/agent-skills.test.ts`); `permissions.deny` + a hook blocking active `.env` files |
 
@@ -353,7 +354,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R70 | Agents never read active `.env` files (only `.env.example`), and run commands against the dev and test environments only — `start:<env>` / `bun run env <env>` for stg, demo and prod are refused (D62) | [hook:.claude/hooks/protect-env.mjs] [test:protect-env-hook] |
 | R71 | Commit messages follow Conventional Commits with exactly one scope: a fixed platform scope or a folder of the source tree (module, `core/<area>`, `database/<folder>`, `integrations/<vendor>`, `utils/<name>`); branch names `<type>/<slug>` | [hook:.husky/commit-msg] [test:commit-scopes] [script:lint:branch] [ci:verify] |
 | R72 | Generated migrations keep matching the SQL guards | [test:migrations] |
-| R73 | Each standard lives in one `docs/standards/` file; routers (`AGENTS.md`, `CONTRIBUTING.md`, the `project-standards` / `env-protection` / `finish-change` skills) hold no code blocks and stay within budget; every standards file is linked from `CONTRIBUTING.md` and the `project-standards` skill; every relative link and every `<file>.md §N` reference resolves | [test:docs-sync] |
+| R73 | Each standard lives in one `docs/standards/` file; routers (`AGENTS.md`, `CONTRIBUTING.md`, the `project-standards` / `env-protection` / `finish-change` / `review-code` skills) hold no code blocks and stay within budget; every standards file is linked from `CONTRIBUTING.md` and the `project-standards` skill; every relative link and every `<file>.md §N` reference resolves | [test:docs-sync] |
 | R74 | A dependent row is reachable only through its parent: hidden while the parent is deleted or outside `parentScope()` (404, never 403), written only after the parent is locked, never moved to another parent; `assertParentWritable()` guards every write of details and dependents | [test:dependent.repository] [test:child.repository] [test:data-layer] [script:verify:scaffold] |
 | R75 | Passwords are hashed and verified only through `hashPassword` / `verifyPassword` (`src/core/security/password.ts`): one cost for stored hashes and the login dummy hash, a cheap one only under `NODE_ENV=test` | [eslint:no-restricted-properties] [test:password] |
 | R76 | The API contract is the reviewed snapshot `docs/api/openapi.json`: `openapi:check` fails on any difference (labelled BREAKING / safe / docs, asymmetric for request and response); only a developer runs `openapi:update` — never a hook, CI or the scaffold CLI | [script:openapi:check] [test:compare] [test:api-contract] [ci:verify] [script:verify:scaffold] |
@@ -377,6 +378,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R94 | No known high or critical vulnerability in a production dependency, except an advisory in `AUDIT_EXCEPTIONS` with a reason and a review date that has not passed (D87, [quality-gates.md](docs/standards/quality-gates.md) §2) | [ci:audit] [script:deps:audit] [test:dependency-audit] [test:ci-gates] |
 | R95 | Every array a client can send has a `.max()`: without one, a single request makes validation collect an issue per wrong element (D94, [http-contract.md](docs/standards/http-contract.md) §2) | [test:openapi.e2e] |
 | R96 | An id is validated with `z.guid()`, never `z.uuid()` or `.uuid()`: PostgreSQL also stores UUIDs without an RFC 9562 version, and the strict check would make such rows unreachable (D93, [http-contract.md](docs/standards/http-contract.md) §2) | [eslint:UUID_SYNTAX_RULES] [test:validation-behaviour.e2e] |
+| R97 | Every change is reviewed after its gates are green and before it is finished, by a separate reviewer in the areas of [code-review.md](docs/standards/code-review.md) §2, with a verdict for exactly the content that was read (D110); its checklist names every `[review-only]` rule — a machine can see that a verdict was written, not that the reading was good | [test:docs-sync] [review-only] |
 
 ---
 

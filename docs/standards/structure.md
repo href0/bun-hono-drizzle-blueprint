@@ -18,8 +18,8 @@ Read this file when: placing a new file, adding an import between layers, or add
 │   ├── partner-integration-guide.md # For partners (Indonesian), guarded by test/partner-guide.test.ts <!-- partner -->
 │   ├── deployment.md            # For whoever deploys (Indonesian): images, production config, migrations
 │   ├── api/                     # API contract: openapi.json snapshot + one Markdown per module, per router when a module has several (README.md index), written by bun run openapi:update after review, never by hand (R76, R78)
-│   ├── plans/                   # Active work plans, if any (.agents/AGENTS.md "Work Plans")
-│   └── archive/                 # Finished plans = decision history (D0…), original NestJS blueprint (not maintained)
+│   ├── plans/                   # Active work plans, if any (.agents/AGENTS.md "Work Plans"); a new project starts without the boilerplate's
+│   └── decisions.md             # Every design decision with its reason (D0…, a project's PD1…), approved exceptions, backlog
 ├── docs-site/                   # Interactive documentation portal (Astro Starlight)
 ├── drizzle/                     # Generated SQL migrations (drizzle-kit)
 ├── src/                         # §1.1
@@ -177,6 +177,7 @@ scripts/
 ├── lib/prompter.ts             # Every CLI question and what is drawn around it (text, select, multiselect, password, confirm, intro, note, spinner, outro) behind one interface; the only importer of @clack/prompts (+ lib/prompter.test.ts: the real prompts on streams)
 ├── lib/scripted-prompter.ts    # The Prompter of the tests: answers in order, records the questions and what was drawn (+ lib/scripted-prompter.test.ts)
 ├── lib/setup-wizard.ts         # Arguments of bun run setup and its wizard (D38): name, --title, description, examples, --no-partner (+ lib/setup-wizard.test.ts)
+├── lib/boilerplate-plans.ts    # The boilerplate's work plans a new project starts without (D111) (+ lib/boilerplate-plans.test.ts)
 ├── lib/project-changelog.ts    # The CHANGELOG.md a new project starts with: the boilerplate release it came from, an empty [Unreleased] (+ lib/project-changelog.test.ts)
 ├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
 ├── lib/feature-enable.ts       # feature:enable (D78–D82): two replays of setup at the pinned release (without / with the feature) as base and theirs, a three-way merge with the project's files, the `boilerplate.setup` record; the command's guards and writes (+ lib/feature-enable.test.ts, end to end on a clone)

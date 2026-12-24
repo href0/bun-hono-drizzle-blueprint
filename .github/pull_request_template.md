@@ -11,6 +11,10 @@
 - [ ] Docs updated in this change (`docs/standards/`, rule index for a new rule)
 - [ ] New environment variable → `src/config/` + `.env.example`
 
+## Review (docs/standards/code-review.md §5)
+
+<!-- Verdict, who reviewed (separate reviewer or author), the content ID, findings accepted instead of fixed. -->
+
 ## Not verified
 
 <!-- What could not be checked here, and why. "None" if everything ran. -->

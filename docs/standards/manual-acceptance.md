@@ -96,7 +96,7 @@ The runner's steps, in order, per combination (`scripts/lib/acceptance.ts`; `tes
 1. **Clone the commit under test into the work folder** — on the branch `test/acceptance`, a name the project's own gates accept.
 2. **bun install**
 3. **bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)** — the wizard answered by the runner (name, title, Enter on the description, No to the examples, Yes to partners — or No and Yes to removing the gateway (3, 4) — Yes to apply), or `--title … --keep-examples`; the README carries the title, the examples (incl. `user-posts`) are removed (1, 3, 4) or kept (2), the partner gateway is kept (1, 2) or removed (3, 4), and `bun run help` lists `partner:sign` only with it.
-4. **First commit of the project, through its own Git hooks** — as a developer does, so the gates run on a project whose `HEAD` is its own.
+4. **First commit of the project, through its own Git hooks** — as a developer does, so the gates run on a project whose `HEAD` is its own; no work plan of the boilerplate is in it (D111).
 5. **bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it** — the project first gets a module of its own (`parcels`, committed), as a project in use has; `--dry-run` changes no file; then the gateway's module and `partner:sign` are there, `db:generate` and `openapi:update` run as its next steps ask, and every file equals a second clone with the same module whose setup kept the gateway, apart from what the command leaves alone (`package.json`, `drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`, local env files). Skipped by combinations 1–3.
 6. **Gates of the new project: validate:full + build**
 

@@ -1,0 +1,158 @@
+# Plan — Data dan API (Wave 2)
+
+| Atribut | Nilai |
+|---|---|
+| Status | DRAFT — menunggu persetujuan D107–D109; Langkah 1 dimulai setelah v4.0.0 terbit |
+| Tanggal | 2026-12-24 |
+| Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
+
+## Lanjut dari sini
+
+**Posisi repo**: `main` @ `fb62ecf` = origin. Belum ada kode untuk plan ini. File plan ini ditulis bersama perubahan review dan dokumen (D110, D111).
+**Sudah diputuskan — jangan tanya lagi** (2026-12-24): v4.0.0 dirilis lebih dulu, terpisah dari plan ini; cakupan di bawah; tenancy punya plan sendiri tepat setelah plan ini, lalu Wave 1 Langkah 3–7.
+**Berikutnya**: persetujuan D107–D109. Lalu rilis v4.0.0 (`git-workflow.md` §1.1): blok *Unreleased* di `CHANGELOG.md` belum punya panduan pindah, dan panduannya dicoba di proyek dari v3.0.0 seperti D95. Setelah itu Langkah 1.
+
+## Cakupan
+
+**Masuk**: kepemilikan data, desimal tepat + CHECK, penjaga struktur database saat start, cursor pagination, simpan massal, nomor unik yang dicoba ulang.
+
+**Tidak masuk, tetap di `decisions.md` §3 sampai ada proyek yang butuh**:
+
+- Kunci status di header + scaffold pengajuan. `assertParentWritable()` sudah menjaga detail dan dependent, header belum.
+- Rincian satu halaman tanpa N+1 dan pencarian banyak kode referensi: polanya sudah ada (`src/modules/users/users-roles.repository.ts:15`).
+- Label dua bahasa di `data`; `pg_trgm` / full-text untuk `q`; daftar lintas induk; penomoran dokumen berurutan.
+- Flag scaffold untuk kepemilikan dan cursor: setelah bentuknya terbukti di modul contoh.
+
+**Sudah ada, dihapus dari §3 di penutupan**: error dari service yang menunjuk field (`ApiErrorOptions.details`, `src/core/errors/api-error.ts:14`; dibuktikan `test/auth.e2e.test.ts:377`).
+
+**Tenancy** tidak dikerjakan di sini. Yang disiapkan hanya titik sambungnya (D107), supaya `tenant_id` nanti memakai hook yang sama.
+
+## Keputusan
+
+| ID | Keputusan | Opsi | Dipilih | Alasan |
+|---|---|---|---|---|
+| D107 | Cara repository membatasi baris | (a) dua hook di base: `rowScope()` = kondisi SQL, seperti `parentScope()`, dan `scopeValues()` = kolom yang diisi repository saat `create` dan dibuang dari input; berlaku untuk baca, kunci, ubah, hapus, dan restore; `ChildRepository` mendapat `parentScope()` · (b) setiap modul meng-override `scoped()` · (c) filter di service | **usul (a)** | Override `scoped()` hanya melindungi baca: `updateById` dan `softDeleteById` mengunci lewat id saja (`base.repository.ts:164`, `:180`), dan detail hanya memeriksa header masih hidup (`child.repository.ts` `requireLiveParent`). (c) bisa terlupa di satu method. Baris di luar lingkup = 404, seperti D33 dan R74 |
+| D108 | Kolom pemilik dan contohnya | (a) `owner_id` (`uuid`, FK `users.id`), diisi dari pengguna yang login, dicontohkan di `projects` beserta dua dependent-nya · (b) memakai `created_by` · (c) contoh di modul baru | **usul (a)** | `created_by` berisi teks aktor (`user:<id>`, `system`), tidak punya FK, dan tidak bisa dipindahtangankan. `projects` punya dua dependent, jadi jalur bertingkat ikut teruji; komentar di repository keduanya sudah menyebut kepemilikan, tetapi mencontohkan `createdBy`, jadi ikut diubah. Kontrak `projects` tidak berubah bentuk, tetapi pengguna lain kini mendapat 404; modul contoh ini dihapus `setup` |
+| D109 | Siapa yang boleh melihat semua baris (admin, job) | (a) jalur terpisah: repository tanpa lingkup, dipakai service / route dengan permission sendiri · (b) permission yang melebarkan route yang sama · (c) `super_admin` otomatis melihat semua | **usul (a)** | Hook berjalan sinkron, sedangkan permission dibaca async (`request-context.ts`). Dengan (b) dan (c) isi jawaban satu route bergantung pada pemanggil, dan satu cabang yang salah membuka semua data. Tanpa pengguna (job, `system`), repository berlingkup menolak dengan error, bukan membuka semuanya |
+
+Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
+
+| Langkah | Pertanyaan | Usul awal |
+|---|---|---|
+| 2 | Desimal di TypeScript dan JSON | string di keduanya, dinormalkan ke skala kolom |
+| 2 | Hitungan desimal di aplikasi | di SQL atau helper kecil berbasis `BigInt`; tanpa dependency baru |
+| 3 | Apa yang dibandingkan saat start | setiap entri jurnal migrasi harus ada di database; database yang lebih baru diterima |
+| 4 | Bentuk `meta` daftar cursor dan modul contohnya | `per_page` + `next_cursor`, tanpa total; satu daftar memakai page atau cursor, tidak keduanya |
+| 5 | Kegagalan sebagian saat simpan massal | semua atau tidak sama sekali |
+
+## Langkah
+
+| # | Langkah | 🔍 | Status | Commit |
+|---|---|---|---|---|
+| 1 | Kepemilikan data | 🔍 | ⬜ |  |
+| 2 | Desimal tepat dan CHECK |  | ⬜ |  |
+| 3 | Penjaga struktur database saat start |  | ⬜ |  |
+| 4 | Cursor pagination | 🔍 | ⬜ |  |
+| 5 | Simpan massal dan nomor unik |  | ⬜ |  |
+| 6 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
+| 7 | Dokumen akhir, keputusan ke `decisions.md`, rilis v4.1.0 |  | ⬜ |  |
+
+Legenda: ⬜ belum · 🔄 dikerjakan · 👀 menunggu review · ✅ selesai · ⏸ ditunda
+
+Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. Langkah yang menambah migrasi atau menyentuh start aplikasi (1, 2, 3) juga acceptance `--combo a` (`quality-gates.md` §1), dijalankan user.
+
+### Langkah 1 — Kepemilikan data
+
+**Langkah**:
+
+1. `BaseRepository`: `rowScope()` dan `scopeValues()` (D107), dipakai `scoped()`, penguncian, `create`, dan pembuangan input. Tanpa override, SQL yang dihasilkan sama persis dengan sekarang.
+2. `ChildRepository`: `parentScope()` di `requireLiveParent`, seperti `DependentRepository`.
+3. Contoh di `projects`: kolom `owner_id` + index + migrasi yang mengisi baris lama, dan satu fungsi lingkup yang dipakai `projects`, `project-tasks`, dan `project-budgets`.
+4. Standar: `database.md` §6 dan `new-module.md`; aturan baru di `ARCHITECTURE.md` §12. Termasuk aturan cache: rincian yang di-cache per id melewati lingkup, jadi kuncinya memuat pemilik (pola `users.service.ts:130` tidak boleh disalin begitu saja).
+
+**Selesai bila**:
+
+- [ ] Dua pengguna di `test:int`: pengguna kedua mendapat 404 di setiap route `projects` dan kedua dependent-nya (baca, ubah, hapus, restore), dan daftar serta totalnya tidak menghitung baris orang lain
+- [ ] `owner_id` dari body tidak pernah tersimpan
+- [ ] Detail (`ChildRepository`) di bawah header milik orang lain = 404 untuk baca dan tulis
+- [ ] Tanpa pengguna, repository berlingkup menolak
+- [ ] Chaos: lingkup dicabut dari penguncian, dari `parentScope()`, dan dari `create`; masing-masing membuat test gagal
+- [ ] SQL repository tanpa override tidak berubah (SQL recorder)
+- [ ] Gate hijau; dokumen diperbarui di perubahan yang sama
+
+### Langkah 2 — Desimal tepat dan CHECK
+
+**Langkah**: helper kolom desimal di `columns.ts`; field DTO yang memeriksa presisi dan skala; larangan `numeric` / `real` / `doublePrecision` mentah di file schema, seperti `timestamp(`. CHECK memakai pola yang sudah ada (`permissions.schema.ts:38`), standarnya ditulis. Contoh: `amount` di `project_budgets` dengan CHECK tidak negatif.
+
+**Selesai bila**:
+
+- [ ] Nilai yang tidak tepat dalam angka JavaScript (misalnya `0.1` + `0.2`, atau lebih dari 2^53) kembali utuh dari database dan API
+- [ ] `12.5` dan `12.50` tidak tercatat sebagai perubahan di `record_changes`: `diffRecords` membandingkan teks
+- [ ] Skala atau presisi berlebih = 400 yang menyebut field-nya, bukan pembulatan diam-diam
+- [ ] Gate hijau; dokumen diperbarui
+
+### Langkah 3 — Penjaga struktur database saat start
+
+**Langkah**: sebelum pemeriksaan permission (`src/index.ts:37`), bandingkan `drizzle/meta/_journal.json` (sudah ikut di image runner) dengan tabel `drizzle.__drizzle_migrations`. Yang kurang → server menolak jalan dan menyebut nama migrasinya.
+
+Dua hal yang harus dijaga:
+
+- **Database lebih baru diterima**: `deployment.md:37` menjalankan migrasi saat versi lama masih melayani.
+- **Setiap entri diperiksa, bukan hanya yang terakhir**: migrator Drizzle hanya melihat migrasi terakhir, jadi migrasi dari branch lain dengan waktu lebih lama dilewati tanpa pesan.
+
+**Selesai bila**:
+
+- [ ] `startup.int.ts`: database kosong, kurang satu migrasi, dan migrasi yang terlewat di tengah → menolak dengan nama migrasinya; database lebih baru → jalan
+- [ ] Peran database tanpa hak baca ke skema `drizzle` mendapat pesan yang menjelaskan masalahnya
+- [ ] Gate hijau; `deployment.md` dan `bootstrap.md` diperbarui
+
+### Langkah 4 — Cursor pagination
+
+**Langkah**: daftar cursor di samping `findList` (`page` / `per_page` tidak berubah). Urutannya satu kolom yang tidak boleh kosong ditambah `id`; cursor buram berisi nilai urut dan `id`, terikat pada urutannya. Envelope `meta` baru dan dokumen OpenAPI-nya. Lingkup dan filter tetap diterapkan di setiap halaman, jadi cursor buatan orang lain tidak membuka data.
+
+**Selesai bila**:
+
+- [ ] Baris baru yang masuk di antara dua halaman tidak membuat baris terulang atau terlewat, termasuk baris dengan waktu yang sama
+- [ ] Cursor rusak atau dari urutan lain = 400, bukan 500
+- [ ] `EXPLAIN` di database lokal: halaman dalam memakai index, bukan membaca semua baris
+- [ ] `openapi:check`: hanya perubahan `safe`; `openapi:update` dijalankan user
+- [ ] Gate hijau; `http-contract.md` §8 dan `database.md` §6 diperbarui
+
+### Langkah 5 — Simpan massal dan nomor unik
+
+**Langkah**: `createMany()` di `BaseRepository`, dipecah menurut batas parameter driver (`postgres` menolak mulai 65.534, di bawah batas PostgreSQL 65.535) dalam satu transaksi, dengan aktor dan `scopeValues()` yang sama seperti `create`. Lalu helper untuk mencoba ulang nilai buatan aplikasi: hanya untuk index unik yang disebut, dengan batas percobaan.
+
+Pelanggaran unik membatalkan transaksi PostgreSQL, sedangkan `TransactionHost.run` bergabung ke transaksi yang ada. Jadi percobaan ulang memakai savepoint, dan pekerjaan `afterCommit` di dalamnya tetap menunggu commit terluar.
+
+**Selesai bila**:
+
+- [ ] Jumlah baris yang melewati batas parameter tersimpan; satu baris gagal → tidak ada yang tersimpan
+- [ ] Nomor bentrok dicoba ulang di dalam `@Transactional()` tanpa merusak transaksi; bentrok di index lain (misalnya email) langsung 409
+- [ ] Nomor unik per lingkup bekerja: dua pemilik boleh memakai nomor yang sama (dipakai tenancy nanti)
+- [ ] Gate hijau; dokumen diperbarui
+
+### Langkah 6 — Review penutupan
+
+Daftar periksa `README.md`, ditambah: keenam bagian dibaca bersama lingkup D107 (cursor, simpan massal, cache), dan rancangan tenancy di `decisions.md` §3 dicocokkan dengan hook yang jadi.
+
+### Langkah 7 — Dokumen akhir dan rilis
+
+D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan dihapus. Rilis v4.1.0 bila tidak ada yang breaking; aturan lint baru di Langkah 2 dinilai dulu terhadap `git-workflow.md` §1.1.
+
+## Risiko
+
+- **Menyentuh semua repository.** Perubahan Langkah 1 ada di base yang dipakai setiap modul; penjaganya test SQL yang harus tidak berubah.
+- **Jalur lain ke data yang sama**: cache, query mentah, dan FK yang menunjuk baris milik orang lain tidak dijaga hook. Dua yang pertama ditulis di standar; yang ketiga diperiksa di checkpoint Langkah 1.
+- **Penjaga di Langkah 3 bisa menghentikan aplikasi yang sebenarnya sehat**, misalnya karena hak akses database. Karena itu pesan dan panduannya bagian dari kriteria selesai.
+
+## Pertanyaan terbuka
+
+| Tanggal | Pertanyaan | Dijawab sebelum |
+|---|---|---|
+| 2026-12-24 | Rilis antara setelah Langkah 3, atau sekali saja di akhir | Langkah 4 |
+
+## Log
+
+| Tanggal | Langkah | Catatan |
+|---|---|---|
+| 2026-12-24 | – | Cakupan, urutan, dan rilis v4.0.0 lebih dulu disetujui user. Plan disusun; D107–D109 diusulkan |

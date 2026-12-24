@@ -13,8 +13,8 @@ Read this file when: creating a branch, writing a commit message, or preparing a
 ### 1.1 Releasing this boilerplate
 
 1. Branch `chore/release-vX.Y.Z` from `main`. Version: **MAJOR** when a derived project must change its own code to take the release (a repository base, an envelope, an environment variable renamed or removed), **MINOR** for a new capability, **PATCH** for a fix.
-2. The skill `update-version` sets `package.json` from the branch name and writes the `CHANGELOG.md` entry — what changed **for a derived project**, per area, with the steps a MAJOR release needs.
-3. `bun run acceptance --combo a` on the release commit ([manual-acceptance.md](manual-acceptance.md)), then pull request → CI green → merge into `main` (§3.3).
+2. The skill `update-version` sets `package.json` from the branch name and writes the `CHANGELOG.md` entry — what changed **for a derived project**, per area. A MAJOR release also gets *Upgrading a project*: the steps, tried on a project set up from the previous release (D95).
+3. `bun run acceptance --combo a` on the release commit ([manual-acceptance.md](manual-acceptance.md)), then a separate reviewer reads the range since the last tag as a whole ([code-review.md](code-review.md) §2; a fix starts this step again), then pull request → CI green → merge into `main` (§3.3).
 4. Tag only the merge commit on `main`, after CI on `main` is green: `git tag -a vX.Y.Z -m "vX.Y.Z"`, then `git push origin vX.Y.Z`. A tag is never moved; a fix is the next PATCH.
 5. Publish a GitHub Release from the tag (title `vX.Y.Z`, set as the latest release): its notes are the version's `CHANGELOG.md` entry without the `<!-- partner -->` markers, ending with how to start from the tag ([project-setup.md](project-setup.md) §1). New projects find the tags there (README quickstart).
 
@@ -23,7 +23,7 @@ Read this file when: creating a branch, writing a commit message, or preparing a
 A derived project keeps the boilerplate as the remote `upstream` (skill `init-project`, step 7). A full `git merge upstream/main` conflicts by design: `bun run setup` regenerated the migrations and removed the example modules. Instead:
 
 1. `git fetch upstream --tags`, then read `CHANGELOG.md` of the new tag (`git show vX.Y.Z:CHANGELOG.md`).
-2. Port each change you want on a branch of your own: `git cherry-pick <commit>` for platform changes (`src/core`, `src/database` bases, `scripts/`, `docs/standards/`), resolving conflicts in files you changed; never take the example modules or `drizzle/` of the boilerplate — generate your own migration (`bun run db:generate`) when a platform table changed. Git may take an example module you removed for a renamed module of your own (`orders` for your `invoices`) and edit yours: before `git cherry-pick --continue`, run `git checkout HEAD -- src/modules/<yours>` for each of your modules, and `git rm` the example files it lists as *deleted by us*.
+2. Port each change you want on a branch of your own: `git cherry-pick <commit>` for platform changes (`src/core`, `src/database` bases, `scripts/`, `docs/standards/`), resolving conflicts in files you changed; never take the example modules or `drizzle/` of the boilerplate — generate your own migration (`bun run db:generate`) when a platform table changed. Git may take an example module you removed for a renamed module of your own (`orders` for your `invoices`) and edit yours: before `git cherry-pick --continue`, run `git checkout HEAD -- src/modules/<yours>` for each of your modules, and `git rm` the example files it lists as *deleted by us*. The same goes for the boilerplate's work plans, which many of its commits edit: `git rm` every `docs/plans/<date>-….md` listed as *deleted by us*, `git rm -f` one the pick adds — setup removed them (D111). A pick without conflicts commits at once: remove the plan in a commit of its own.
 3. Run the gates (`bun run validate:full`, `bun run build`, `bun run test:int`) before merging.
 
 Bringing back a feature `bun run setup` removed is not an update: `bun run feature:enable <feature>` takes it from the release the project started from ([project-setup.md](project-setup.md) §4.3).
@@ -75,7 +75,7 @@ Examples: `feat(users): add user registration endpoint with password hashing` ·
 
 ### 3.1 Before opening one
 
-`bun run validate:full` and `bun run build`, plus `bun run test:int` / `bun run verify:scaffold` / `bun run acceptance --combo a` when [quality-gates.md](quality-gates.md) §1 says so.
+`bun run validate:full` and `bun run build`, plus `bun run test:int` / `bun run verify:scaffold` / `bun run acceptance --combo a` when [quality-gates.md](quality-gates.md) §1 says so, and the review with the verdict APPROVED ([code-review.md](code-review.md)).
 
 ### 3.2 Title and description
 
@@ -83,6 +83,7 @@ Examples: `feat(users): add user registration endpoint with password hashing` ·
 - **Description**: the sections of `.github/pull_request_template.md`, in English:
   - **What and why** — two to four sentences on the problem and the outcome, then one bullet per change a reviewer should know (behaviour, contract, rules, docs). Say "No API contract change" when `openapi:check` is unchanged; otherwise list the contract changes and whether any is `BREAKING`.
   - **Checklist** — tick only what was actually run on this branch, with its result (tests, coverage); an item that does not apply says so. Chaos tests for a new rule: the rule that was broken and the gate that caught it.
+  - **Review** — the verdict, who reviewed, the content ID, and every finding that was accepted instead of fixed ([code-review.md](code-review.md) §5).
   - **Not verified** — what could not be checked and why, or "None".
 - Agents produce both with the skill `generate-pr-text` and never open, approve or merge a pull request themselves.
 

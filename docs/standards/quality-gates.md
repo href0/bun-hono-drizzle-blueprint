@@ -36,7 +36,7 @@ Local hooks can be skipped with `--no-verify`; CI runs everything again, branch 
 
 Run `bun run acceptance --combo a` ([manual-acceptance.md](manual-acceptance.md)) before every release, and after changing `scripts/setup.ts`, the scaffold CLI or wizard, migrations, the `Dockerfile` or the bootstrap: it is not in pre-push or CI (minutes, real services).
 
-Before a change is finished: `bun run validate:full` and `bun run build` (plus the gates above when they apply) — the full definition of done is §4.
+Before a change is finished: `bun run validate:full` and `bun run build` (plus the gates above when they apply) — the full definition of done, the review included, is §4.
 
 ## 2. Gate rules
 
@@ -126,7 +126,8 @@ A change is finished when every item that applies holds — for developers and a
 7. **New environment variable**: a Zod field in `src/config/` and `.env.example` ([configuration.md](configuration.md)).
 8. **A value carrying the project name**: in `IDENTITY_RULES`; `bun run setup demo --dry-run` passes ([configuration.md](configuration.md)).
 9. **Schema change**: migration generated (`bun run db:generate`; `db:check` fails without it); applying it is the developer's call ([database.md](database.md) §4).
-10. **Commit**: one Conventional Commit with one valid scope ([git-workflow.md](git-workflow.md) §2); an agent leaves the change in the working tree with a suggested message and commits only when asked.
+10. **Reviewed**: the whole change read again after the gates, by the reviewer its risk asks for, with the verdict APPROVED for exactly this content ([code-review.md](code-review.md), R97).
+11. **Commit**: one Conventional Commit with one valid scope ([git-workflow.md](git-workflow.md) §2); an agent leaves the change in the working tree with a suggested message and commits only when asked.
 
 Report a finished change with what was actually run — never a gate that was skipped as if it had passed:
 
@@ -137,6 +138,7 @@ Summary    : <2–4 sentences: what and why>
 Files      : <main files>
 Verification: validate:full ✅/❌ · build ✅/❌ · test:int ✅/❌/n.a. · verify:scaffold ✅/❌/n.a. · coverage lines <x>% / functions <y>%
 Chaos tests: <each broken rule and the gate that caught it | none>
+Review     : APPROVED | CHANGES REQUESTED — <separate | author>, content <tree ID>, <n> findings (details: code-review.md §5)
 Not verified: <what could not be checked, and why | none>
 Suggested commit: <type(scope): subject> (not committed)
 ```

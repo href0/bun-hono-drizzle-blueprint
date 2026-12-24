@@ -11,6 +11,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **A project states its own public routes** (D105): `PUBLIC_ROUTES` is a list in `src/app.ts`, read by `authenticate()` and the API documents.
 - **The table conventions are a function**, `schemaViolations(schema, { appendOnlyTables, permanentUniqueIndexes })` in `test/helpers/table-conventions.ts` (D105): a schema that exports no table and an exception without a reason now fail too.
 - `defineCachePrefix()`: a cache prefix kept outside `cache-keys.ts`, refused when it exists (D103).
+- **Every change is reviewed before it is finished** (R97, D110): the standard `docs/standards/code-review.md`, the skill `review-code`, a step in `finish-change` and a *Review* section in the pull request template. Areas of higher risk need a reviewer who did not write the change; the verdict names the content it read.
 
 ### Changed
 
@@ -23,6 +24,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - `openapi:check` and `openapi:update` write a `safe` or `docs` change of a shared component once, with its count, and only the items of a list that changed: one new error code gave 514 lines of 2 KB, now two lines. Labels are unchanged, and a `BREAKING` change still names every operation.
 - `bun run acceptance` draws one board on a terminal, redrawn in place — a row per combination with its stages, the step it is at and the time — instead of a line per step, and the plan of the menu no longer repeats the steps of every combination. A pipe or a log file still gets a line per step.
 - `bun run acceptance` runs up to four combinations at once: `--jobs <n>` or a question in the menu (`--jobs 1` = one after another, as before). `--clean` says when it could not check for leftover databases.
+- `bun run setup` removes the boilerplate's own work plans from `docs/plans/` (D111); the guide on writing plans stays.
 - The type `Actor` accepts `<channel>:<caller>` of any channel.
 
 ## [3.0.0] - 2026-12-23

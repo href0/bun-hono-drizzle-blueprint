@@ -389,6 +389,13 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
     run: async (ctx) => {
       await ctx.run(['git', 'add', '-A']);
       await ctx.run(['git', 'commit', '-m', 'chore(setup): set up the project']);
+      const { output } = await ctx.run(['git', 'ls-files', 'docs/plans']);
+      const plans = output.match(/^docs\/plans\/(?!README\.md$).+$/gm) ?? [];
+      check(
+        plans.length === 0,
+        "no work plan of the boilerplate in the project's first commit (D111)",
+        plans.join(', '),
+      );
     },
   },
   {

@@ -687,9 +687,10 @@ describe('the steps against a well-behaved machine', () => {
         confirm: true,
       });
       const start = machine.commands.indexOf('git add -A');
-      expect(machine.commands.slice(start, start + 11)).toEqual([
+      expect(machine.commands.slice(start, start + 12)).toEqual([
         'git add -A',
         'git commit -m chore(setup): set up the project',
+        'git ls-files docs/plans',
         'bun run scaffold module parcels',
         'git add -A',
         'git commit -m feat(parcels): add the parcels module',
@@ -764,6 +765,20 @@ describe('the steps against a well-behaved machine', () => {
       'bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)',
     );
     expect(lines.join('\n')).toContain('## [1.0.0] - 2026-10-30');
+  });
+
+  it("a work plan of the boilerplate in the project's first commit fails the step", async () => {
+    const machine = fakeMachine(NEW_PROJECT);
+    const { run } = machine.ctx;
+    machine.ctx.run = async (command, options) => {
+      const result = await run(command, options);
+      return command.includes('docs/plans')
+        ? { ...result, output: 'docs/plans/2026-01-01-other-plan.md\ndocs/plans/README.md\n' }
+        : result;
+    };
+    const { result, lines } = await runAll(machine);
+    expect(result.failedStep).toBe('First commit of the project, through its own Git hooks');
+    expect(lines.join('\n')).toContain('docs/plans/2026-01-01-other-plan.md');
   });
 
   it('skips stage C and D with the reason, and still releases the database', async () => {
