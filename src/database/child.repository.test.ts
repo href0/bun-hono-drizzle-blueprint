@@ -63,7 +63,7 @@ describe('ChildRepository', () => {
     });
 
     it('a missing or soft-deleted header is NotFoundError, before any detail query', async () => {
-      expect(lines.findAllForParent(ORDER_ID)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(lines.findAllForParent(ORDER_ID)).rejects.toBeInstanceOf(NotFoundError);
       await lines.findAllForParent(ORDER_ID).catch(() => undefined);
       expect(sqls().every((sql) => sql === LIVE_PARENT)).toBe(true);
     });
@@ -94,7 +94,7 @@ describe('ChildRepository', () => {
     it('rolls back with NotFoundError when the header is missing or soft-deleted', async () => {
       const create = lines.createForParent(ORDER_ID, { item: 'x', qty: 1 });
 
-      expect(create).rejects.toBeInstanceOf(NotFoundError);
+      await expect(create).rejects.toBeInstanceOf(NotFoundError);
       await create.catch(() => undefined);
       expect(sqls()).toEqual(['BEGIN', LOCKED_PARENT, 'ROLLBACK']);
     });
@@ -102,7 +102,7 @@ describe('ChildRepository', () => {
     it('throws when INSERT … RETURNING yields no row', async () => {
       recorder.respondWith(lockedParent);
 
-      expect(lines.createForParent(ORDER_ID, { item: 'x', qty: 1 })).rejects.toBeInstanceOf(
+      await expect(lines.createForParent(ORDER_ID, { item: 'x', qty: 1 })).rejects.toBeInstanceOf(
         InternalServerError,
       );
     });
@@ -231,7 +231,7 @@ describe('ChildRepository', () => {
 
       const sync = lines.syncForParent(ORDER_ID, [{ id: LINE_B, qty: 1 }]);
 
-      expect(sync).rejects.toBeInstanceOf(NotFoundError);
+      await expect(sync).rejects.toBeInstanceOf(NotFoundError);
       await sync.catch(() => undefined);
       expect(sqls().at(-1)).toBe('ROLLBACK');
       expect(sqls().some((sql) => sql.startsWith('delete') || sql.startsWith('update'))).toBe(
@@ -242,7 +242,7 @@ describe('ChildRepository', () => {
     it('rejects the same id twice (BadRequestError)', async () => {
       recorder.respondWith(lockedParent, [rowOf(testOrderLines, aLine(LINE_A))]);
 
-      expect(
+      await expect(
         lines.syncForParent(ORDER_ID, [
           { id: LINE_A, qty: 1 },
           { id: LINE_A, qty: 2 },
@@ -274,7 +274,7 @@ describe('ChildRepository', () => {
         recorder.reset();
         recorder.respondWith(submitted);
         const attempt = write();
-        expect(attempt).rejects.toBeInstanceOf(ConflictError);
+        await expect(attempt).rejects.toBeInstanceOf(ConflictError);
         await attempt.catch(() => undefined);
         expect(sqls()).toEqual(['BEGIN', LOCKED_PARENT, 'ROLLBACK']);
       }

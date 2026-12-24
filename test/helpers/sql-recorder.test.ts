@@ -77,7 +77,7 @@ describe('createSqlRecorder', () => {
       throw failure;
     });
 
-    expect(run).rejects.toBe(failure);
+    await expect(run).rejects.toBe(failure);
     await run.catch(() => undefined);
     expect(recorder.statements.at(0)?.sql).toBe('BEGIN');
     expect(recorder.statements.at(1)?.sql).toStartWith('update "users" set "full_name" = $1');

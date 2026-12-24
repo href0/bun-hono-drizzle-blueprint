@@ -31,7 +31,7 @@ describe('AppendOnlyRepository', () => {
   });
 
   it('append throws when INSERT … RETURNING yields no row', async () => {
-    expect(events.append({ kind: 'login' })).rejects.toBeInstanceOf(InternalServerError);
+    await expect(events.append({ kind: 'login' })).rejects.toBeInstanceOf(InternalServerError);
   });
 
   it('findPage lists newest first by default, with an optional filter', async () => {

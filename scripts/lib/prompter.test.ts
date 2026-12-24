@@ -146,7 +146,7 @@ describe('clackPrompter', () => {
   it('Ctrl+C cancels: nothing is written', async () => {
     const { prompter, answer } = session();
     answer('Name?', CTRL_C);
-    expect(prompter.text({ message: 'Name?', validate: () => undefined })).rejects.toThrow(
+    await expect(prompter.text({ message: 'Name?', validate: () => undefined })).rejects.toThrow(
       CancelledError,
     );
   });

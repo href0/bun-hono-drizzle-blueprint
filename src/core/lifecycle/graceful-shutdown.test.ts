@@ -56,16 +56,21 @@ const start = (options: { timeoutMs: number; closeResources?: () => Promise<unkn
 const keepAlive = async (port: number) => {
   const socket = connect(port, '127.0.0.1');
   sockets.push(socket);
-  const ask = (): Promise<string> =>
+  const closed = new Promise<void>((resolve) => {
+    socket.once('close', () => {
+      resolve();
+    });
+  });
+  const ask = (path = '/'): Promise<string> =>
     new Promise((resolve, reject) => {
       socket.once('data', (data) => {
         resolve(data.toString().toLowerCase());
       });
       socket.once('error', reject);
-      socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\n\r\n`);
     });
   const first = await ask();
-  return { first, ask };
+  return { first, ask, closed };
 };
 
 describe('createGracefulShutdown', () => {
@@ -99,20 +104,39 @@ describe('createGracefulShutdown', () => {
     expect(events).toEqual(['resources closed', 'exit 0']);
   });
 
-  it('answers a kept-alive connection during the shutdown and tells it to close', async () => {
-    const { started, release, shutdown, server } = start({ timeoutMs: 5000 });
-    const slow = fetch(new URL('/slow', server.url));
+  it('closes an idle kept-alive connection at once, a busy one after its answer', async () => {
+    const { events, started, release, shutdown, server } = start({ timeoutMs: 5000 });
+    const idle = await keepAlive(server.port ?? 0);
+    const busy = await keepAlive(server.port ?? 0);
+    expect(busy.first).not.toContain('connection: close');
+    const answer = busy.ask('/slow');
     await started.promise;
-    const connection = await keepAlive(server.port ?? 0);
-    expect(connection.first).not.toContain('connection: close');
 
     const done = shutdown.onSignal(server, 'SIGTERM');
-    const during = await connection.ask();
+    await idle.closed;
+    expect(events).toEqual([]);
 
-    expect(during).toStartWith('http/1.1 200');
-    expect(during).toContain('connection: close');
     release.open();
-    await Promise.all([slow, done]);
+    expect(await answer).toStartWith('http/1.1 200');
+    expect((await answer).split('connection: close')).toHaveLength(2);
+    await Promise.all([busy.closed, done]);
+    expect(events).toEqual(['request finished', 'resources closed', 'exit 0']);
+  });
+
+  it('adds Connection: close itself to every answer after the signal, not before', async () => {
+    const shutdown = createGracefulShutdown({
+      timeoutMs: 1000,
+      closeResources: () => Promise.resolve(),
+      exit: () => undefined,
+    });
+    const handler = shutdown.wrap(() => new Response('ok', { status: 201 }));
+    expect((await handler()).headers.get('Connection')).toBeNull();
+
+    await shutdown.onSignal({ stop: () => Promise.resolve() }, 'SIGTERM');
+
+    const during = await handler();
+    expect(during.headers.get('Connection')).toBe('close');
+    expect([during.status, await during.text()]).toEqual([201, 'ok']);
   });
 
   it('stops waiting at the time limit', async () => {

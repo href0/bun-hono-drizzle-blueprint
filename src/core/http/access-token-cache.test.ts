@@ -21,7 +21,7 @@ const clock = (startMs = 1_000_000) => {
   return { time, now: () => time.ms };
 };
 
-/** Awaits a promise expected to reject and returns the reason (Bun types `.rejects` as void). */
+/** Awaits a promise expected to reject and returns the reason. */
 const rejectionOf = async (promise: Promise<unknown>): Promise<unknown> => {
   try {
     await promise;

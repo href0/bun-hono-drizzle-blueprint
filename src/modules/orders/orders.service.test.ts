@@ -63,7 +63,7 @@ describe('OrdersService (Unit)', () => {
     expect(await service.restoreOrder(ORDER.id)).toEqual(ORDER);
   });
 
-  it('maps a missing header to NotFoundError on every header operation', () => {
+  it('maps a missing header to NotFoundError on every header operation', async () => {
     const service = serviceWith({
       findById: async () => null,
       updateById: async () => null,
@@ -71,10 +71,10 @@ describe('OrdersService (Unit)', () => {
       restoreById: async () => null,
     });
 
-    expect(service.getOrderById(ORDER.id)).rejects.toThrow(NotFoundError);
-    expect(service.updateOrder(ORDER.id, { note: 'x' })).rejects.toThrow(NotFoundError);
-    expect(service.deleteOrder(ORDER.id)).rejects.toThrow(NotFoundError);
-    expect(service.restoreOrder(ORDER.id)).rejects.toThrow(NotFoundError);
+    await expect(service.getOrderById(ORDER.id)).rejects.toThrow(NotFoundError);
+    await expect(service.updateOrder(ORDER.id, { note: 'x' })).rejects.toThrow(NotFoundError);
+    await expect(service.deleteOrder(ORDER.id)).rejects.toThrow(NotFoundError);
+    await expect(service.restoreOrder(ORDER.id)).rejects.toThrow(NotFoundError);
   });
 
   it('lists, adds, updates, deletes and syncs items through the header', async () => {
@@ -123,13 +123,15 @@ describe('OrdersService (Unit)', () => {
     ]);
   });
 
-  it('maps an item missing under the header to NotFoundError', () => {
+  it('maps an item missing under the header to NotFoundError', async () => {
     const service = serviceWith(
       {},
       { updateForParent: async () => null, deleteForParent: async () => false },
     );
 
-    expect(service.updateItem(ORDER.id, ITEM.id, { quantity: 1 })).rejects.toThrow(NotFoundError);
-    expect(service.deleteItem(ORDER.id, ITEM.id)).rejects.toThrow(NotFoundError);
+    await expect(service.updateItem(ORDER.id, ITEM.id, { quantity: 1 })).rejects.toThrow(
+      NotFoundError,
+    );
+    await expect(service.deleteItem(ORDER.id, ITEM.id)).rejects.toThrow(NotFoundError);
   });
 });

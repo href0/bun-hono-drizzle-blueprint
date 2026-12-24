@@ -62,7 +62,9 @@ describe('AuthRepository (Unit)', () => {
   });
 
   it('insert without a returned row is a broken invariant', async () => {
-    expect(repo.insert(input)).rejects.toThrow('INSERT INTO auth_refresh_tokens returned no rows');
+    await expect(repo.insert(input)).rejects.toThrow(
+      'INSERT INTO auth_refresh_tokens returned no rows',
+    );
   });
 
   it('finds a token by hash, locked FOR UPDATE for rotation', async () => {

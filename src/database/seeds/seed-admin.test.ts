@@ -88,13 +88,15 @@ describe('seedAdmin', () => {
 
   it('refuses to touch an existing user who is not an active super admin without --promote', async () => {
     recorder.respondWith([rowOf(users, sampleUser({ email: input.email }))], ...lacksSuperAdmin());
-    expect(run()).rejects.toThrow('already exists (not a super admin). Run again with --promote');
+    await expect(run()).rejects.toThrow(
+      'already exists (not a super admin). Run again with --promote',
+    );
 
     recorder.respondWith(
       [rowOf(users, sampleUser({ email: input.email, isActive: false }))],
       ...holdsSuperAdmin(),
     );
-    expect(run()).rejects.toThrow('already exists (a super admin, inactive)');
+    await expect(run()).rejects.toThrow('already exists (a super admin, inactive)');
   });
 
   it('--promote activates through the audited update and gives the super_admin role', async () => {
@@ -127,18 +129,18 @@ describe('seedAdmin', () => {
   it('refuses when the super_admin role is missing (migrations not applied)', async () => {
     recorder.respondWith([], [rowOf(users, sampleUser({ email: input.email }))], []);
 
-    expect(run()).rejects.toThrow('The super_admin role is missing');
+    await expect(run()).rejects.toThrow('The super_admin role is missing');
   });
 
   it('--promote of an unknown email, a short password and an invalid email are refused', async () => {
     recorder.respondWith([]);
-    expect(run({ promote: true })).rejects.toThrow('does not exist; run without --promote');
+    await expect(run({ promote: true })).rejects.toThrow('does not exist; run without --promote');
 
     recorder.respondWith([]);
-    expect(run({ password: 'short' })).rejects.toThrow('at least 8 characters');
+    await expect(run({ password: 'short' })).rejects.toThrow('at least 8 characters');
 
     recorder.respondWith([]);
-    expect(run({ password: undefined })).rejects.toThrow('at least 8 characters');
+    await expect(run({ password: undefined })).rejects.toThrow('at least 8 characters');
 
     const invalid = await run({ email: 'not-an-email' }).catch((error: unknown) => error);
     expect(invalid).toBeInstanceOf(SeedAdminError);

@@ -7,11 +7,14 @@ import { appConfig } from '../../config/platform';
  */
 const TEST_HASH_OPTIONS = { algorithm: 'argon2id', memoryCost: 256, timeCost: 1 } as const;
 
+/** The cheap cost in tests only; `undefined` is Bun's own default cost. */
+export const hashOptionsFor = (
+  environment: typeof appConfig.NODE_ENV,
+): typeof TEST_HASH_OPTIONS | undefined => (environment === 'test' ? TEST_HASH_OPTIONS : undefined);
+
 /** The only place that hashes a password (R75): login timing and stored hashes use one cost. */
 export const hashPassword = (password: string): Promise<string> =>
-  appConfig.NODE_ENV === 'test'
-    ? Bun.password.hash(password, TEST_HASH_OPTIONS)
-    : Bun.password.hash(password);
+  Bun.password.hash(password, hashOptionsFor(appConfig.NODE_ENV));
 
 export const verifyPassword = (password: string, hash: string): Promise<boolean> =>
   Bun.password.verify(password, hash);

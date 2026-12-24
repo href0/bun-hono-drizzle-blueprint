@@ -46,7 +46,7 @@ The principle behind all of them: **a rule that is only written down will be bro
 
 | Layer | Technology | Notes |
 |---|---|---|
-| Runtime | Bun ≥ 1.3 | `TZ=UTC` forced at start; `Bun.password` (argon2id, only via `src/core/security/password.ts`), `Bun.randomUUIDv7()` |
+| Runtime | Bun ≥ 1.5 | `TZ=UTC` forced at start; `Bun.password` (argon2id, only via `src/core/security/password.ts`), `Bun.randomUUIDv7()` |
 | HTTP | Hono 4 | `createApp()` serves production **and** tests (`app.request()`) |
 | Language | TypeScript 5 strict | `noImplicitAny`, `strictNullChecks`, `noUnused*`, `noImplicitReturns` |
 | ORM | Drizzle ORM + `postgres` driver | Code-first, `drizzle-kit` migrations, DB session `timezone=UTC` |

@@ -2,7 +2,7 @@ import { describe, expect, it, mock } from 'bun:test';
 import { CacheService, INCREMENT_SCRIPT, type CacheClient } from './cache.service';
 import { CACHE_KEYS } from './cache-keys';
 
-/** Awaits a promise expected to reject and returns the error (Bun types `.rejects` as void). */
+/** Awaits a promise expected to reject and returns the error. */
 const rejectionOf = async (promise: Promise<unknown>): Promise<Error> => {
   try {
     await promise;

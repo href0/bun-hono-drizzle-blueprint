@@ -156,7 +156,7 @@ describe('BaseRepository', () => {
     });
 
     it('throws when INSERT … RETURNING yields no row', async () => {
-      expect(orders.create({ code: 'ORD-1' })).rejects.toBeInstanceOf(InternalServerError);
+      await expect(orders.create({ code: 'ORD-1' })).rejects.toBeInstanceOf(InternalServerError);
     });
   });
 
@@ -231,7 +231,7 @@ describe('BaseRepository', () => {
     it('throws when the locked row cannot be updated', async () => {
       recorder.respondWith([rowOf(testOrders, anOrder())]);
 
-      expect(orders.updateById(ORDER_ID, { note: 'x' })).rejects.toBeInstanceOf(
+      await expect(orders.updateById(ORDER_ID, { note: 'x' })).rejects.toBeInstanceOf(
         InternalServerError,
       );
     });

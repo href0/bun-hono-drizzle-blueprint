@@ -36,4 +36,9 @@ describe('readGitState', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('counts a git that cannot be started as no repository', () => {
+    const missing = join(tmpdir(), `git-hooks-missing-${Bun.randomUUIDv7()}`);
+    expect(readGitState(missing)).toEqual({ isRepository: false, hooksPath: '' });
+  });
 });
