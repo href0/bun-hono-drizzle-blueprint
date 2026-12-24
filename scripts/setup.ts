@@ -222,6 +222,7 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       'src/database/schema/domain/project-tasks.schema.ts',
       'src/database/schema/domain/project-budgets.schema.ts',
       'test/projects.e2e.test.ts',
+      'test/integration/projects.int.ts',
     ],
     lines: [
       { file: 'src/database/schema/domain/index.ts', line: "export * from './projects.schema';" },

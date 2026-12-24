@@ -10,6 +10,7 @@ import {
   type AuditParent,
 } from './audited.repository';
 import { withoutManagedColumns, type BaseTable } from './base.repository';
+import { asOneCondition } from './row-scope';
 import { NOW } from './schema/columns';
 import { defaultTxHost, type TransactionHost } from './transaction-host';
 
@@ -39,8 +40,9 @@ export type SyncItem<TChild extends PgTable> = ChildInput<TChild> & { id?: strin
  * writer), touch the header's `updated_at`, and record each detail change in `record_changes`
  * with the header in `parent_table` / `parent_id`. Details are hard-deleted, with a snapshot.
  *
- * A missing or soft-deleted header is a `NotFoundError`. Override `assertParentWritable(header)` to
- * refuse writes by the header's state (e.g. a submitted order).
+ * A header that is missing, soft-deleted or outside `parentScope()` is a `NotFoundError`. Override
+ * `parentScope()` when headers belong to somebody, and `assertParentWritable(header)` to refuse
+ * writes by the header's state (e.g. a submitted order).
  */
 export abstract class ChildRepository<
   TChild extends ChildTable,
@@ -64,6 +66,15 @@ export abstract class ChildRepository<
       throw new InternalServerError(`${this.tableName}: parentColumn is not a column of the table`);
     }
     this.parentKey = key;
+  }
+
+  /**
+   * Extra conditions on the header that every read and write must satisfy — the `rowScope()` of the
+   * header's own repository (D107). A header outside the scope is treated as missing. Default: no
+   * extra condition.
+   */
+  protected parentScope(): SQL | undefined {
+    return undefined;
   }
 
   /**
@@ -192,12 +203,16 @@ export abstract class ChildRepository<
   }
 
   /**
-   * The header must exist and be live. With `lock` (writes) it is locked first (`FOR UPDATE`) and
-   * passed to `assertParentWritable`.
+   * The header must exist, be live and be in scope. With `lock` (writes) it is locked first
+   * (`FOR UPDATE`) and passed to `assertParentWritable`.
    */
   private async requireLiveParent(parentId: string, lock: boolean): Promise<void> {
     const parent: PgTable = this.parent;
-    const live = and(eq(this.parent.id, parentId), isNull(this.parent.deletedAt));
+    const live = and(
+      eq(this.parent.id, parentId),
+      isNull(this.parent.deletedAt),
+      asOneCondition(this.parentScope()),
+    );
     if (!lock) {
       const rows = await this.txHost.tx.select({ id: this.parent.id }).from(parent).where(live);
       if (rows.length === 0) throw new NotFoundError();

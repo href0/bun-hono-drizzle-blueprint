@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
+import { sql, type SQL } from 'drizzle-orm';
 import { BadRequestError, ConflictError, InternalServerError, NotFoundError } from '../core/errors';
 import { ChildRepository } from './child.repository';
 import { createSqlRecorder, rowOf } from '../../test/helpers/sql-recorder';
@@ -7,10 +8,12 @@ import {
   anOrder,
   ORDER_ID,
   OTHER_ORDER_ID,
+  TestDocumentPagesRepository,
   TestOrderLinesRepository,
   testOrderLines,
   testOrders,
 } from '../../test/helpers/repository-fixtures';
+import { asUser } from '../../test/helpers/signed-in';
 
 const LINE_A = '0192f1d0-0000-7000-8000-00000000000a';
 const LINE_B = '0192f1d0-0000-7000-8000-00000000000b';
@@ -293,6 +296,44 @@ describe('ChildRepository', () => {
       await guarded.createForParent(ORDER_ID, { item: 'x', qty: 1 });
       expect(guarded.seen).toHaveLength(1);
     });
+  });
+
+  it('parentScope() joins the header check of every read and the header lock of every write (D107)', async () => {
+    const pages = new TestDocumentPagesRepository(recorder.txHost);
+    const owned =
+      'where ("test_documents"."id" = $1 and "test_documents"."deleted_at" is null and ("test_documents"."owner_id" = $2))';
+    const read = [expect.stringMatching(/^select "id" from "test_documents"/) as string];
+    const write = ['BEGIN', expect.stringMatching(/ for update$/) as string, 'ROLLBACK'];
+
+    const attempts: [() => Promise<unknown>, string[]][] = [
+      [() => pages.findAllForParent(ORDER_ID), read],
+      [() => pages.findByIdForParent(ORDER_ID, LINE_A), read],
+      [() => pages.createForParent(ORDER_ID, { body: 'x' }), write],
+      [() => pages.updateForParent(ORDER_ID, LINE_A, { body: 'x' }), write],
+      [() => pages.deleteForParent(ORDER_ID, LINE_A), write],
+      [() => pages.syncForParent(ORDER_ID, []), write],
+    ];
+    for (const [attempt, statements] of attempts) {
+      recorder.reset();
+      await expect(asUser('stranger', attempt)).rejects.toBeInstanceOf(NotFoundError);
+      expect(sqls()).toEqual(statements);
+      const check = recorder.statements.find((statement) => statement.sql.startsWith('select'));
+      expect(check?.sql).toContain(owned);
+      expect(check?.params).toEqual([ORDER_ID, 'stranger']);
+    }
+  });
+
+  it('a raw "or" in parentScope() cannot undo the header id', async () => {
+    class SharedLines extends TestOrderLinesRepository {
+      protected override parentScope(): SQL {
+        return sql`${testOrders.code} = 'a' or ${testOrders.code} = 'b'`;
+      }
+    }
+    const attempt = new SharedLines(recorder.txHost).findAllForParent(ORDER_ID);
+    await expect(attempt).rejects.toBeInstanceOf(NotFoundError);
+    expect(sqls()[0]).toEndWith(
+      `"deleted_at" is null and ("test_orders"."code" = 'a' or "test_orders"."code" = 'b'))`,
+    );
   });
 
   it('refuses a parent column that is not a column of the detail table', () => {

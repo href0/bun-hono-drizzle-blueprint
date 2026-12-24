@@ -1,3 +1,4 @@
+import type { SQL } from 'drizzle-orm';
 import {
   DependentRepository,
   defaultTxHost,
@@ -6,6 +7,7 @@ import {
   type TransactionHost,
 } from '../../../database';
 import { projectTasks, projects, type ProjectTask } from '../../../database/schema';
+import { ownedProjects } from '../projects.repository';
 import type { ProjectTaskListQueryDto, ProjectTaskSortField } from './project-tasks.dto';
 
 /** The list's allowlist (D41): sortable fields → columns, and the columns `q` searches. */
@@ -19,10 +21,9 @@ const PROJECT_TASK_LIST_COLUMNS: ListColumns<ProjectTaskSortField> = {
 };
 
 /**
- * ProjectTasks of a project. When the domain needs it, override:
- * - `parentScope()` — ownership of the parent (e.g. its `createdBy` is the caller): another
- *   owner's project is then a 404 for every read and write;
- * - `assertParentWritable(parent)` — refuse writes by the parent's state (e.g. submitted).
+ * ProjectTasks of a project the signed-in user owns: under another owner's project every read and
+ * write is a 404. When the domain needs it, override `assertParentWritable(parent)` to refuse
+ * writes by the parent's state (e.g. submitted).
  */
 export class ProjectTasksRepository extends DependentRepository<
   typeof projectTasks,
@@ -30,6 +31,10 @@ export class ProjectTasksRepository extends DependentRepository<
 > {
   constructor(txHost: TransactionHost = defaultTxHost) {
     super(projectTasks, projects, projectTasks.projectId, txHost);
+  }
+
+  protected override parentScope(): SQL {
+    return ownedProjects();
   }
 
   /** A page of the project's live rows matching the list query, and the total. */

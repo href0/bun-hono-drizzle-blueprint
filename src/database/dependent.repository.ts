@@ -12,6 +12,7 @@ import {
   type BaseTable,
   type PageQuery,
 } from './base.repository';
+import { asOneCondition } from './row-scope';
 import { NOW } from './schema/columns';
 import { defaultTxHost, type TransactionHost } from './transaction-host';
 
@@ -70,9 +71,9 @@ export abstract class DependentRepository<
   }
 
   /**
-   * Extra conditions on the parent table that every read and write must satisfy — typically
-   * ownership (`eq(projects.ownerId, …)`). A parent outside the scope is treated as missing.
-   * Default: no extra condition.
+   * Extra conditions on the parent table that every read and write must satisfy — the `rowScope()`
+   * of the parent's own repository, typically ownership (D107). A parent outside the scope is
+   * treated as missing. Default: no extra condition.
    */
   protected parentScope(): SQL | undefined {
     return undefined;
@@ -261,7 +262,7 @@ export abstract class DependentRepository<
   // -------------------------------------------------------------------------------------------
 
   private visibleParent(): SQL | undefined {
-    return and(isNull(this.parent.deletedAt), this.parentScope());
+    return and(isNull(this.parent.deletedAt), asOneCondition(this.parentScope()));
   }
 
   private liveOfParent(parentId: string): SQL | undefined {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql, type SQL } from 'drizzle-orm';
 import { Temporal } from 'temporal-polyfill';
 import { runWithRequestContext } from '../core/context/request-context';
 import { InternalServerError } from '../core/errors';
@@ -8,9 +8,14 @@ import { createSqlRecorder, rowOf } from '../../test/helpers/sql-recorder';
 import {
   anOrder,
   ORDER_ID,
+  TestAllDocumentsRepository,
+  type TestDocument,
+  testDocuments,
+  TestDocumentsRepository,
   TestOrdersRepository,
   testOrders,
 } from '../../test/helpers/repository-fixtures';
+import { asUser as asSignedIn } from '../../test/helpers/signed-in';
 
 const COLUMNS =
   '"id", "code", "note", "secret", "created_at", "updated_at", "created_by", "updated_by", "deleted_at"';
@@ -289,6 +294,151 @@ describe('BaseRepository', () => {
       expect(await orders.restoreById(ORDER_ID)).toBeNull();
       expect(sqls()).toHaveLength(3);
     });
+  });
+});
+
+describe('BaseRepository limited to a scope (D107)', () => {
+  const OWNER = '0192f1d0-0000-7000-8000-0000000000aa';
+  const STRANGER = '0192f1d0-0000-7000-8000-0000000000bb';
+  const DOCUMENT_ID = '0192f1d0-0000-7000-8000-0000000000d1';
+  const LIVE_AND_OWNED =
+    '"test_documents"."deleted_at" is null and ("test_documents"."owner_id" = $1)';
+
+  const aDocument = (overrides: Partial<TestDocument> = {}): TestDocument => {
+    const { createdAt, updatedAt, createdBy, updatedBy, deletedAt } = anOrder();
+    return {
+      id: DOCUMENT_ID,
+      ownerId: OWNER,
+      title: 'mine',
+      createdAt,
+      updatedAt,
+      createdBy,
+      updatedBy,
+      deletedAt,
+      ...overrides,
+    };
+  };
+
+  const recorder = createSqlRecorder();
+  const documents = new TestDocumentsRepository(recorder.txHost);
+  const sqls = (): string[] => recorder.statements.map((statement) => statement.sql);
+
+  beforeEach(() => {
+    recorder.reset();
+  });
+
+  it('joins the page, the total and the detail', async () => {
+    recorder.respondWith([], [[0]], []);
+    await asSignedIn(OWNER, async () => {
+      await documents.findList({ page: 1, perPage: 10 }, { sort: {}, search: [] });
+      await documents.findById(DOCUMENT_ID);
+    });
+
+    expect(sqls()).toEqual([
+      expect.stringContaining(`where (${LIVE_AND_OWNED}) order by`) as string,
+      `select count(*) from "test_documents" where (${LIVE_AND_OWNED})`,
+      expect.stringContaining(
+        `where (${LIVE_AND_OWNED} and "test_documents"."id" = $2) limit $3`,
+      ) as string,
+    ]);
+    for (const { params } of recorder.statements) expect(params[0]).toBe(OWNER);
+  });
+
+  it('create fills the scope itself: an owner smuggled into the input is dropped', async () => {
+    recorder.respondWith([rowOf(testDocuments, aDocument())]);
+
+    await asSignedIn(OWNER, () =>
+      documents.create({ title: 'mine', ...({ ownerId: STRANGER } as object) }),
+    );
+
+    const insert = recorder.statements.at(0);
+    expect(insert?.sql).toStartWith('insert into "test_documents" ("id", "owner_id", "title"');
+    expect(insert?.params[1]).toBe(OWNER);
+    expect(insert?.params).not.toContain(STRANGER);
+  });
+
+  it('update, soft delete and restore lock inside the scope; a row outside it is null, unwritten', async () => {
+    const owned = '("test_documents"."id" = $1 and ("test_documents"."owner_id" = $2))';
+    for (const [write, where] of [
+      [() => documents.updateById(DOCUMENT_ID, { title: 'x' }), owned],
+      [() => documents.softDeleteById(DOCUMENT_ID), owned],
+      [
+        () => documents.restoreById(DOCUMENT_ID),
+        '(("test_documents"."id" = $1 and "test_documents"."deleted_at" is not null) and ("test_documents"."owner_id" = $2))',
+      ],
+    ] as const) {
+      recorder.reset();
+      expect(await asSignedIn(STRANGER, write)).toBeNull();
+      expect(sqls()).toEqual([
+        'BEGIN',
+        expect.stringContaining(`where ${where} order by`) as string,
+        'COMMIT',
+      ]);
+      expect(sqls()[1]).toEndWith('for update');
+      expect(recorder.statements.at(1)?.params).toEqual([DOCUMENT_ID, STRANGER]);
+    }
+  });
+
+  it('update never hands a row to somebody else', async () => {
+    recorder.respondWith(
+      [rowOf(testDocuments, aDocument())],
+      [rowOf(testDocuments, aDocument({ title: 'new' }))],
+    );
+
+    await asSignedIn(OWNER, () =>
+      documents.updateById(DOCUMENT_ID, { title: 'new', ...({ ownerId: STRANGER } as object) }),
+    );
+
+    expect(sqls()[2]).toStartWith('update "test_documents" set "title" = $1, "updated_at" = now()');
+    expect(JSON.stringify(recorder.statements)).not.toContain(STRANGER);
+  });
+
+  it('a raw "or" in the scope stays one condition: it cannot undo the id or the live-row check', async () => {
+    class SharedDocuments extends TestAllDocumentsRepository {
+      protected override rowScope(): SQL {
+        return sql`${testDocuments.ownerId} = ${OWNER} or ${testDocuments.title} = 'shared'`;
+      }
+    }
+    const shared = new SharedDocuments(recorder.txHost);
+
+    await shared.findById(DOCUMENT_ID);
+    await shared.updateById(DOCUMENT_ID, { title: 'x' });
+
+    const scope = `("test_documents"."owner_id" = $N or "test_documents"."title" = 'shared')`;
+    expect(sqls()[0]).toContain(
+      `"deleted_at" is null and ${scope.replace('$N', '$1')} and "test_documents"."id" = $2)`,
+    );
+    expect(sqls()[2]).toContain(
+      `where ("test_documents"."id" = $1 and ${scope.replace('$N', '$2')})`,
+    );
+  });
+
+  it('without a signed-in user every method refuses and nothing reaches a row', async () => {
+    for (const attempt of [
+      () => documents.findById(DOCUMENT_ID),
+      () => documents.findPage({ page: 1, perPage: 10 }),
+      () => documents.count(),
+      () => documents.create({ title: 'x' }),
+      () => documents.updateById(DOCUMENT_ID, { title: 'x' }),
+      () => documents.softDeleteById(DOCUMENT_ID),
+      () => documents.restoreById(DOCUMENT_ID),
+    ]) {
+      await expect(attempt()).rejects.toBeInstanceOf(InternalServerError);
+    }
+    expect(sqls().filter((sql) => sql !== 'BEGIN' && sql !== 'ROLLBACK')).toEqual([]);
+  });
+
+  it('a repository without the scope sees every row and must name the owner (D109)', async () => {
+    const all = new TestAllDocumentsRepository(recorder.txHost);
+    recorder.respondWith([[2]], [rowOf(testDocuments, aDocument())]);
+
+    expect(await all.count()).toBe(2);
+    await all.create({ title: 'for somebody', ownerId: OWNER });
+
+    expect(sqls()[0]).toBe(
+      'select count(*) from "test_documents" where "test_documents"."deleted_at" is null',
+    );
+    expect(recorder.statements.at(1)?.params).toContain(OWNER);
   });
 });
 

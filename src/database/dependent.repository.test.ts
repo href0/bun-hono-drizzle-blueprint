@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
-import { eq, type SQL } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import { ConflictError, InternalServerError, NotFoundError } from '../core/errors';
 import { DependentRepository } from './dependent.repository';
 import { createSqlRecorder, rowOf } from '../../test/helpers/sql-recorder';
@@ -356,6 +356,18 @@ describe('DependentRepository', () => {
       ]);
       expect(recorder.statements.at(0)?.params).toContain('user:owner');
     });
+  });
+
+  it('a raw "or" in parentScope() cannot undo the parent id', async () => {
+    class SharedNotes extends TestOrderNotesRepository {
+      protected override parentScope(): SQL {
+        return sql`${testOrders.code} = 'a' or ${testOrders.code} = 'b'`;
+      }
+    }
+    await new SharedNotes(recorder.txHost).findById(NOTE_ID);
+    expect(sqls()[0]).toContain(
+      `("test_orders"."deleted_at" is null and ("test_orders"."code" = 'a' or "test_orders"."code" = 'b'))`,
+    );
   });
 
   describe('assertParentWritable()', () => {

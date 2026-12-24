@@ -68,6 +68,7 @@ Every rule marked `[review-only]` in `ARCHITECTURE.md` §12 is here (`test/docs-
 | R56 | Does every cache key come from `CACHE_KEYS` or a `defineCachePrefix()` prefix? |
 | R81 | Did the acceptance run pass on the release commit, and are the skipped stages named? |
 | R97 | Was this review done as §2 and §3 ask? |
+| R98 | Do rows that belong to somebody have their scope in every repository that reaches them (the table's own, its details and dependents), and in cache keys, raw queries and ids taken from a body? |
 
 Notes marked `[review-only]` inside a standard belong to the files of the areas touched.
 

@@ -13,6 +13,7 @@ const record: Project = {
   createdBy: 'system',
   updatedBy: 'system',
   deletedAt: null,
+  ownerId: '0192f1d0-7c2e-7a51-9b3e-00000000000a',
 };
 
 describe('toProjectResponse', () => {

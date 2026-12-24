@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { and, asc, eq, ilike, isNull, type SQL } from 'drizzle-orm';
-import { ConflictError, NotFoundError } from '../../src/core/errors';
+import { ConflictError, InternalServerError, NotFoundError } from '../../src/core/errors';
 import { db } from '../../src/database/connection';
 import { recordChanges, users } from '../../src/database/schema';
-import { defaultTxHost } from '../../src/database/transaction-host';
+import { defaultTxHost, transactionStorage } from '../../src/database/transaction-host';
 import { runInTransaction } from '../../src/database/transactional.decorator';
 import { isUniqueViolation } from '../../src/database/unique-violation';
 import { UsersRepository } from '../../src/modules/users/users.repository';
@@ -15,6 +15,10 @@ import {
   unique,
 } from '../helpers/integration';
 import {
+  TestAllDocumentsRepository,
+  TestDocumentPagesRepository,
+  testDocuments,
+  TestDocumentsRepository,
   testOrderNotes,
   testOrders,
   testOrderShipments,
@@ -24,6 +28,7 @@ import {
   TestOrdersRepository,
   TestOrderShipmentsRepository,
 } from '../helpers/repository-fixtures';
+import { asUser } from '../helpers/signed-in';
 
 /**
  * The data layer on a real PostgreSQL: what the SQL recorder of the unit tests
@@ -316,6 +321,99 @@ describe('DependentRepository on PostgreSQL (D33)', () => {
 
     expect(outcomes.every((outcome) => outcome.status === 'fulfilled')).toBe(true);
     expect(await orders.findById(parent.id)).toBeNull();
+  });
+});
+
+describe('rows limited to their owner on PostgreSQL (D107)', () => {
+  const documents = new TestDocumentsRepository(defaultTxHost);
+  const allDocuments = new TestAllDocumentsRepository(defaultTxHost);
+  const pages = new TestDocumentPagesRepository(defaultTxHost);
+  const page = { page: 1, perPage: 10 };
+
+  it('two owners: neither sees, counts, changes, deletes or restores the rows of the other', async () => {
+    const [ada, bob] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()];
+    const mine = await asUser(ada, () => documents.create({ title: 'ada 1' }));
+    const deleted = await asUser(ada, () => documents.create({ title: 'ada 2' }));
+    await asUser(ada, () => documents.softDeleteById(deleted.id));
+    const theirs = await asUser(bob, () => documents.create({ title: 'bob 1' }));
+
+    const listed = await asUser(bob, () => documents.findList(page, { sort: {}, search: [] }));
+    expect(listed.rows.map((row) => row.id)).toEqual([theirs.id]);
+    expect(listed.total).toBe(1);
+    expect(await asUser(bob, () => documents.findById(mine.id))).toBeNull();
+    expect(await asUser(bob, () => documents.updateById(mine.id, { title: 'x' }))).toBeNull();
+    expect(await asUser(bob, () => documents.softDeleteById(mine.id))).toBeNull();
+    expect(await asUser(bob, () => documents.restoreById(deleted.id))).toBeNull();
+
+    const stored = await db.select().from(testDocuments).where(eq(testDocuments.ownerId, ada));
+    expect(stored.map((row) => [row.title, row.deletedAt === null]).sort()).toEqual([
+      ['ada 1', true],
+      ['ada 2', false],
+    ]);
+    expect(await historyOf('test_documents', mine.id)).toEqual([]);
+    expect(await asUser(ada, () => documents.restoreById(deleted.id))).not.toBeNull();
+  });
+
+  it('an owner in the input is never stored, neither on create nor on update', async () => {
+    const [ada, bob] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()];
+    const smuggled = { ownerId: bob } as object;
+    const created = await asUser(ada, () => documents.create({ title: 'a', ...smuggled }));
+    await asUser(ada, () => documents.updateById(created.id, { title: 'b', ...smuggled }));
+
+    const [stored] = await db.select().from(testDocuments).where(eq(testDocuments.id, created.id));
+    expect(stored).toMatchObject({ title: 'b', ownerId: ada });
+  });
+
+  it('details under a header of another owner are not found, for reads and writes', async () => {
+    const [ada, bob] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()];
+    const header = await asUser(ada, () => documents.create({ title: 'a' }));
+    const detail = await asUser(ada, () => pages.createForParent(header.id, { body: 'p1' }));
+
+    for (const attempt of [
+      () => pages.findAllForParent(header.id),
+      () => pages.findByIdForParent(header.id, detail.id),
+      () => pages.createForParent(header.id, { body: 'x' }),
+      () => pages.updateForParent(header.id, detail.id, { body: 'x' }),
+      () => pages.deleteForParent(header.id, detail.id),
+      () => pages.syncForParent(header.id, []),
+    ] as (() => Promise<unknown>)[]) {
+      expect(await rejectionOf(asUser(bob, attempt))).toBeInstanceOf(NotFoundError);
+    }
+    const kept = await asUser(ada, () => pages.findAllForParent(header.id));
+    expect(kept.map((row) => row.body)).toEqual(['p1']);
+  });
+
+  it('a row handed over while an update waits for its lock is no longer the first owner’s', async () => {
+    const [ada, bob] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()];
+    const document = await asUser(ada, () => documents.create({ title: 'a' }));
+
+    let waiting: Promise<unknown> = Promise.resolve();
+    await runInTransaction(async () => {
+      await allDocuments.updateById(document.id, { ownerId: bob });
+      // Outside this transaction: a request of its own that now waits for the row lock.
+      waiting = transactionStorage.exit(() =>
+        asUser(ada, () => documents.updateById(document.id, { title: 'late' })),
+      );
+      await Bun.sleep(100);
+    });
+
+    expect(await waiting).toBeNull();
+    expect(await asUser(bob, () => documents.findById(document.id))).toMatchObject({ title: 'a' });
+  });
+
+  it('without a signed-in user the scoped repository refuses; the one without a scope sees all (D109)', async () => {
+    const document = await asUser(Bun.randomUUIDv7(), () => documents.create({ title: 'a' }));
+
+    // asActor() has an actor text but no signed-in user, like a job.
+    for (const attempt of [
+      () => documents.findById(document.id),
+      () => documents.count(),
+      () => documents.create({ title: 'x' }),
+      () => documents.softDeleteById(document.id),
+    ] as (() => Promise<unknown>)[]) {
+      expect(await rejectionOf(asActor(attempt))).toBeInstanceOf(InternalServerError);
+    }
+    expect((await allDocuments.findById(document.id))?.title).toBe('a');
   });
 });
 

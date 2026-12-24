@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { NotFoundError } from '../../../core/errors';
 import { ProjectTasksRepository } from './project-tasks.repository';
+import { asUser } from '../../../../test/helpers/signed-in';
 import { createSqlRecorder } from '../../../../test/helpers/sql-recorder';
 
 const ID = '0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e';
 const PARENT_ID = '0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9a';
+const OWNER = '0192f1d0-7c2e-7a51-9b3e-00000000000a';
 
 describe('ProjectTasksRepository (Unit)', () => {
   const recorder = createSqlRecorder();
@@ -14,17 +16,18 @@ describe('ProjectTasksRepository (Unit)', () => {
     recorder.reset();
   });
 
-  it('reads a live row only while its project is live', async () => {
-    expect(await repository.findById(ID)).toBeNull();
+  it('reads a live row only while its project is live and belongs to the signed-in user', async () => {
+    expect(await asUser(OWNER, () => repository.findById(ID))).toBeNull();
     expect(recorder.statements.at(0)?.sql).toContain(
-      'where ("project_tasks"."deleted_at" is null and exists (select 1 from "projects" where ("projects"."id" = "project_tasks"."project_id" and "projects"."deleted_at" is null)) and "project_tasks"."id" = $1)',
+      'where ("project_tasks"."deleted_at" is null and exists (select 1 from "projects" where ("projects"."id" = "project_tasks"."project_id" and ("projects"."deleted_at" is null and ("projects"."owner_id" = $1)))) and "project_tasks"."id" = $2)',
     );
+    expect(recorder.statements.at(0)?.params).toEqual([OWNER, ID, 1]);
   });
 
-  it('creates under a live project only (locked first, rolled back otherwise)', async () => {
+  it('creates under a live project of the owner only (locked first, rolled back otherwise)', async () => {
     let failure: unknown;
     try {
-      await repository.createForParent(PARENT_ID, { name: 'Sample' });
+      await asUser(OWNER, () => repository.createForParent(PARENT_ID, { name: 'Sample' }));
     } catch (error) {
       failure = error;
     }
@@ -35,25 +38,27 @@ describe('ProjectTasksRepository (Unit)', () => {
       expect.stringMatching(/^select .* from "projects" where .* for share$/) as string,
       'ROLLBACK',
     ]);
-    expect(recorder.statements.at(1)?.params).toEqual([PARENT_ID]);
+    expect(recorder.statements.at(1)?.params).toEqual([PARENT_ID, OWNER]);
   });
 
   it("lists the project's rows by the allowlist: sort and q on the page and the total", async () => {
     recorder.respondWith([[PARENT_ID]], [[PARENT_ID]], [], [[0]]);
 
     expect(
-      await repository.findProjectTaskList(PARENT_ID, {
-        page: 1,
-        perPage: 10,
-        sort: [{ field: 'name', direction: 'asc' }],
-        q: 'sam',
-      }),
+      await asUser(OWNER, () =>
+        repository.findProjectTaskList(PARENT_ID, {
+          page: 1,
+          perPage: 10,
+          sort: [{ field: 'name', direction: 'asc' }],
+          q: 'sam',
+        }),
+      ),
     ).toEqual({ rows: [], total: 0 });
     const rowQueries = recorder.statements
       .map((statement) => statement.sql)
       .filter((sql) => !sql.startsWith('select "id" from "projects"'));
     expect(rowQueries.at(0)).toContain(
-      '"project_tasks"."project_id" = $1 and "project_tasks"."name" ilike $2) order by "project_tasks"."name" asc, "project_tasks"."id" asc limit $3',
+      '"project_tasks"."project_id" = $2 and "project_tasks"."name" ilike $3) order by "project_tasks"."name" asc, "project_tasks"."id" asc limit $4',
     );
     expect(rowQueries.at(1)).toStartWith('select count(*) from "project_tasks"');
   });
