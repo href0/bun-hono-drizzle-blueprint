@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1 selesai dikerjakan, menunggu review user; belum di-commit |
+| Status | ACTIVE — Langkah 1 di-commit (`707302e`), acceptance 1–4 lulus, menunggu PR |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `c299d20`. Langkah 1 ada di branch lokal `feat/row-ownership`, belum di-commit dan belum di-push.
+**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `c299d20`. Langkah 1 ada di branch lokal `feat/row-ownership` @ `707302e`, belum di-push.
 **Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107, D108, dan D109, ketiganya (a); cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7.
-**Berikutnya**: review user atas Langkah 1, commit atas permintaan, acceptance `--combo a` pada commit itu (dijalankan user), lalu PR. Sesudahnya Langkah 2, dimulai dari dua pertanyaan desimal di tabel *Diputuskan di awal langkahnya*.
+**Berikutnya**: push dan PR atas izin user; acceptance 1–4 pada `707302e` sudah lulus, tahap D (Docker) dibuktikan CI di PR. Sesudahnya Langkah 2, dimulai dari dua pertanyaan desimal di tabel *Diputuskan di awal langkahnya*.
 
 ## Cakupan
 
@@ -49,7 +49,7 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
-| 1 | Kepemilikan data | 🔍 | 👀 |  |
+| 1 | Kepemilikan data | 🔍 | 👀 | `707302e` |
 | 2 | Desimal tepat dan CHECK |  | ⬜ |  |
 | 3 | Penjaga struktur database saat start |  | ⬜ |  |
 | 4 | Cursor pagination | 🔍 | ⬜ |  |
@@ -149,6 +149,8 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 
 | Tanggal | Pertanyaan | Dijawab sebelum |
 |---|---|---|
+| 2026-12-24 | Proyek milik pengguna yang sudah dihapus: migrasi `0012` memberikannya ke pengguna itu, jadi tidak terbuka lewat route mana pun. Usul: biarkan, pengguna bisa dipulihkan | PR Langkah 1 |
+| 2026-12-24 | Kontrak API belum menyebut bahwa daftar `projects` hanya berisi milik pemanggil. Usul: satu kalimat di ringkasan route, `openapi:update` dijalankan user | Langkah 2 |
 | 2026-12-24 | `drizzle-kit migrate` tidak mencetak error apa pun saat migrasi gagal, hanya keluar dengan kode 1 (ditemukan di Langkah 1; berlaku untuk semua migrasi). Usul: `db:migrate` memakai migrator Drizzle lewat script sendiri yang mencetak error-nya, dikerjakan bersama Langkah 3 | Langkah 3 |
 | 2026-12-24 | Rilis antara setelah Langkah 3, atau sekali saja di akhir. Usul: setelah Langkah 3, supaya proyek pertama bisa mulai memakainya | Langkah 4 |
 
@@ -160,3 +162,4 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-24 | – | v4.0.0 terbit dan Bun naik ke 1.5.0 (PR #35). D107–D109 disetujui, ketiganya (a). Berkas dan dokumen (Wave 4) disisipkan sebelum tenancy; Langkah 5 (simpan massal) menjadi syarat impor spreadsheet di sana |
 | 2026-12-24 | 1 | `rowScope()`, `scopeValues()`, `parentScope()` di `ChildRepository`, `scopeUserId()` (`src/database/row-scope.ts`, menolak tanpa pengguna); `projects` dan kedua dependent-nya memakai satu fungsi `ownedProjects()`; migrasi `0012_project_owner.sql`; R98. Lingkup dipasang di `lockWhere`, jadi setiap penguncian di repository turunan ikut terjaga. Test SQL yang lama lulus tanpa diubah. Penyimpangan: pesan migrasi dikirim juga sebagai `WARNING`, karena `drizzle-kit migrate` menelan error |
 | 2026-12-24 | 1 | Review terpisah, dua putaran: CHANGES REQUESTED (3 "should fix", 8 catatan), lalu APPROVED untuk isi `5e429b03`. Yang diperbaiki: kondisi hook dibungkus tanda kurung (`asOneCondition`), migrasi menyebut versi lama harus dihentikan dulu, cara modul lain memeriksa id, dan test constraint. Terbuka untuk user: proyek milik pengguna terhapus, penjelasan kepemilikan di kontrak API. Satu kalimat CHANGELOG menyusul di Langkah 2: `parentScope()` yang sudah ada kini menghasilkan SQL dengan tanda kurung tambahan |
+| 2026-12-24 | 1 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada `707302e`: tahap A–C lulus di keempat kombinasi, 4m09s; tahap D dilewati karena Docker tidak berjalan |
