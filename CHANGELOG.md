@@ -15,10 +15,11 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Changed
 
-- **`src/core` and `src/database` import `src/config/platform`** (D102), the configuration groups of the platform, no longer the barrel `src/config`, which belongs to the project. A project that added files to `src/core` or `src/database` changes that import; dependency-cruiser (`platform-config-only`) names them.
-- **The partner gateway is a feature of its own, `src/core/partner`** (D103, D104). A project with the gateway imports `currentPartner`, `requirePartner` and `setAuthenticatedPartner` from there, no longer from `core/middlewares` and `core/context`; its codes are `PARTNER_ERRORS`, its cache keys `PARTNER_CACHE_KEYS` (same Redis keys). In `docs/api/openapi.json` the six `ERR_PARTNER_*` codes move to the end of the shared list: run `bun run openapi:update` once; no operation changes.
+- **`src/core` and `src/database` import `src/config/platform`** (D102), the configuration groups of the platform, no longer the barrel `src/config`, which belongs to the project. So do `src/utils` and the platform's own modules (`auth`, `health`, `rbac`, `users` and those of the partner gateway). A project that added files there, or edited those modules, changes that import; dependency-cruiser (`platform-config-only`) names them.
+- **The partner gateway is a feature of its own, `src/core/partner`** (D103, D104). A project with the gateway imports `currentPartner`, `requirePartner` and `setAuthenticatedPartner` from there, no longer from `core/middlewares` and `core/context`; `src/core/security/partner-credentials` is there too, its codes are `PARTNER_ERRORS`, its cache keys `PARTNER_CACHE_KEYS` (same Redis keys). The contract guard allows those codes on the gateway's routes only, no longer on every route. In `docs/api/openapi.json` the six `ERR_PARTNER_*` codes move to the end of the shared list: run `bun run openapi:update` once; no operation changes.
 - **`PUBLIC_ROUTES` moved from `src/core/security/public-routes.ts` to `src/app.ts`** (D105). A project that added entries moves them there; until then their routes answer 401, never open. `isPublicRoute()` takes the list as its first argument, and `authenticate()` takes `publicRoutes` instead of `isPublic`.
-- **The request pipeline moved from `src/app.ts` to `buildApp()` in `src/core/app`** (D106). `src/app.ts` keeps the lists and the routes of the project; `createApp()` is called as before. A project that changed the pipeline itself (a middleware of its own, another order) moves that change to `src/core/app/build-app.ts`; webhook receivers are registered with `webhooks.route('/<vendor>', router)` instead of `app.route(\`${webhooksPath}/<vendor>\`, router)`. The modules `auth` and `rbac` import `src/config/platform`.
+- **The request pipeline moved from `src/app.ts` to `buildApp()` in `src/core/app`** (D106). `src/app.ts` keeps the lists and the routes of the project; `createApp()` is called as before. A project that changed the pipeline itself (a middleware of its own, another order) moves that change to `src/core/app/build-app.ts`; webhook receivers are registered with `webhooks.route('/<vendor>', router)` instead of `app.route(\`${webhooksPath}/<vendor>\`, router)`.
+- `AppErrorCode` also covers the codes a module defines, so it no longer indexes `ERROR_CATALOG`: `errorRegistry.entryOf(code)` answers for every code (D101).
 - `APPEND_ONLY_TABLES` takes the platform's tables from `PLATFORM_APPEND_ONLY_TABLES`; a project keeps its own entries where they are (D105).
 - `bun run acceptance` without an environment asks which one provides PostgreSQL and Redis (dev, test or none) instead of silently skipping the database stage, and its verdict names every stage that was not tested.
 - `openapi:check` and `openapi:update` write a `safe` or `docs` change of a shared component once, with its count, and only the items of a list that changed: one new error code gave 514 lines of 2 KB, now two lines. Labels are unchanged, and a `BREAKING` change still names every operation.
@@ -26,6 +27,64 @@ All notable changes to this boilerplate are documented in this file. The format 
 - `bun run acceptance` runs up to four combinations at once: `--jobs <n>` or a question in the menu (`--jobs 1` = one after another, as before). `--clean` says when it could not check for leftover databases.
 - `bun run setup` removes the boilerplate's own work plans from `docs/plans/` (D111); the guide on writing plans stays.
 - The type `Actor` accepts `<channel>:<caller>` of any channel.
+
+### Fixed
+
+- `bun run acceptance` ends when the cleanup of a combination fails (PostgreSQL went away): that combination fails with the reason, the others go on and the table is printed. Before, the run threw and its timer kept the process alive for good.
+- Ctrl+C during `bun run acceptance` waits for a cleanup that is already running; it could exit before the database was dropped.
+- `test/extension-points.test.ts` holds in a project that added its own codes to `APP_ERROR_CODES`.
+
+### Upgrading a project
+
+On a branch, with every gate green before you start. Tried on two projects set up from v3.0.0, with and without the partner gateway, each with scaffolded modules (`module`, a record, `webhook`, and `partner` where it applies) and an edit of its own in every place named below.
+
+1. **Take what `setup` makes of both releases, not the commits.** This release edits files `bun run setup` had changed in your project (it removed the marked regions), so porting the commits ([git-workflow.md](docs/standards/git-workflow.md) §1.2) conflicts in some 26 files, 20 of them for no reason of yours, and without the partner gateway it also names files you do not have. Repeat your setup on both tags — name, title and options as in `package.json` → `boilerplate.setup`, plus `--no-partner` when `boilerplate.features.partner` is `false` — and apply the difference:
+
+   ```bash
+   git fetch upstream --tags
+   url=$(git remote get-url upstream); tmp=$(mktemp -d); git init -q "$tmp/diff"
+   for v in v3.0.0 v4.0.0; do
+     git clone -q --branch "$v" "$url" "$tmp/$v"
+     (cd "$tmp/$v" && bun install && bun run setup <name> --title "<Title>" <options>)
+     git -C "$tmp/diff" --work-tree="$tmp/$v" add -A
+     git -C "$tmp/diff" commit -qm "setup of $v"
+   done
+   git fetch -q "$tmp/diff" HEAD:boilerplate-v4
+   git diff --binary boilerplate-v4~1 boilerplate-v4 -- . ':!docs/api' ':!drizzle' ':!CHANGELOG.md' ':!package.json' | git apply -3
+   ```
+
+   It applies everything or nothing: when it names a file you deleted, exclude that one too (`':!<path>'`) and repeat the last line. Once it applied, with or without conflicts: `git branch -D boilerplate-v4`, and delete the folder `$tmp`. No table and no dependency changes in this release.
+2. **Resolve the conflicts**, in the files below and only where you edited them (`theirs` is the new release):
+   - `src/app.ts`: take the new version. Your imports, `WEBHOOK_VENDORS` and `v1.route(…)` lines stay; put back the rest. A webhook receiver is `` webhooks.route(`/${vendor.vendor}`, router) ``, your public routes follow `...AUTH_PUBLIC_ROUTES` in `PUBLIC_ROUTES`, and a middleware of your own or another order goes into `src/core/app/build-app.ts` ([bootstrap.md](docs/standards/bootstrap.md) §1).
+   - `src/core/security/public-routes.ts` and its test: take the new version, the list is gone from there.
+   - `src/core/errors/error-catalog.ts`: keep your entries, under the new type `PlatformErrorCode`.
+   - `src/database/schema/append-only-tables.ts`: `...PLATFORM_APPEND_ONLY_TABLES` plus your entries.
+   - `docs/standards/structure.md`: both sides.
+3. **Look for these two first — no compiler or lint rule finds them:**
+   - A public route you forgot to move answers 401. It is never open. The same goes for an `authenticate({ basePath })` you mounted yourself (a `/v2`): without `publicRoutes` it now knows none.
+   - A route that itself sends one of the partner codes (`ERR_PARTNER_…`) names it in `describeEndpoint({ errors: [{ status: 403, codes: [PARTNER_ERRORS.PARTNER_ROUTE_FORBIDDEN] }] })`: the contract guard allowed them everywhere before. A test of that route now gets a 500; production is unchanged.
+4. **Replace the names that moved.** `bun run typecheck` names each one that is left. Only `src/app.ts` and modules may import `src/core/partner` (dependency-cruiser `core-without-partner`): a file of yours in `src/core`, `src/database`, `src/utils` or `src/integrations` that reads the partner takes the caller from `getActor()` (`partner:<code>`) instead, or moves into a module.
+
+   | v3.0.0 | v4.0.0 |
+   |---|---|
+   | `isPublicRoute(method, path)` | `isPublicRoute(PUBLIC_ROUTES, method, path)` |
+   | `authenticate({ basePath, isPublic })` | `authenticate({ basePath, publicRoutes, channels })` |
+   | `ERROR_CATALOG[code]` with an `AppErrorCode` | `errorRegistry.entryOf(code)` (may be `undefined`); `ERROR_CATALOG` takes a `PlatformErrorCode` |
+   | `buildOpenApiDocument(…, { requiresPartnerSignature })` | `inbound: { basePath, channels }` |
+   | `isPartnerRoute(path)`, `PARTNER_ROUTE_PREFIX` | `inboundChannelOf(channels, path) !== undefined` (`src/core/security/inbound-channel`; inside `buildApp()` the list is `channels`) |
+   | `currentPartner`, `requirePartner`, `partnerAuth` and its types from `core/middlewares` | `src/core/partner` |
+   | `setAuthenticatedPartner`, `getAuthenticatedPartner`, `AuthenticatedPartner` from `core/context/request-context` | `src/core/partner` |
+   | `RequestContext.partner` | `getAuthenticatedPartner()` |
+   | `core/security/partner-credentials` (`hashPartnerApiKey`, `issuePartnerApiKey`, `issuePartnerSecret`, `partnerSecretCipher`, …) | `src/core/partner` |
+   | `APP_ERROR_CODES.PARTNER_…` | `PARTNER_ERRORS.PARTNER_…` |
+   | `CACHE_KEYS.partnerCredential()` · `.partnerNonce()`, `CACHE_PREFIX.PARTNER_…` | `PARTNER_CACHE_KEYS.credential()` · `.nonce()` (same Redis keys) |
+   | `CACHE_TTL.PARTNER_CREDENTIAL` · `PARTNER_CREDENTIAL_MISS` | `PARTNER_CACHE_TTL.CREDENTIAL` · `CREDENTIAL_MISS` |
+   | `I18N_MESSAGES.PARTNER_HEADERS_MISSING`, … | `PARTNER_MESSAGES.HEADERS_MISSING`, … (`src/core/partner/partner.messages`) |
+
+5. **Configuration read by the platform**: `bun run lint:arch` (`platform-config-only`) names every file of `src/core`, `src/database`, `src/utils` and the modules `auth`, `health`, `rbac`, `users`, `partner-credentials` and `partner-gateway` that imports `src/config`. For a group of the platform, import `src/config/platform`; for `partnerConfig`, in a module, `src/config/partner`. A group of your own is not in there: give it a checked barrel `src/config/<group>.ts` (`export * from './<group>.config'`, then `configLoader.assertValid()`), import that, and add `'^src/config/<group>\\.ts$'` to `to.pathNot` of `config-through-barrel` in `.dependency-cruiser.cjs` — on a line of its own, first in the list, so that `feature:enable` can still merge the file.
+6. **Set `boilerplate.version` (`4.0.0`) and `boilerplate.commit` (`git rev-parse 'v4.0.0^{commit}'`) in `package.json`.** `bun run feature:enable` starts from that commit: with the old one it refuses, with conflicts in 13 files.
+7. `bun run openapi:check`: without the partner gateway nothing changed. With it, only the six `ERR_PARTNER_…` codes moved in the shared list: `bun run openapi:update`.
+8. `bun run validate:full`, `bun run build`, `bun run env dev test:int`.
 
 ## [3.0.0] - 2026-12-23
 

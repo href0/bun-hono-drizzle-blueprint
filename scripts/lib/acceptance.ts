@@ -1260,7 +1260,8 @@ const merge = (before: StageStatus | undefined, now: StageStatus): StageStatus =
 /**
  * Runs the steps of one combination in order. A failure stops the combination (its remaining steps
  * are shown as skipped); `ctx.releaseDatabase` always runs last, so the server, the database and
- * the Redis keys never outlive the combination.
+ * the Redis keys never outlive the combination. A cleanup that fails (PostgreSQL went away) fails
+ * this combination only: thrown, it would end the run without its table while the others go on.
  */
 export const runCombo = async (
   steps: readonly AcceptanceStep[],
@@ -1284,6 +1285,7 @@ export const runCombo = async (
       ...(merged === 'skipped' ? { reason: stage?.reason ?? reason } : {}),
     };
   };
+  let lastLog: string | undefined;
   reporter.start();
   try {
     for (const [index, step] of steps.entries()) {
@@ -1298,6 +1300,7 @@ export const runCombo = async (
         continue;
       }
       const file = log.open(index, step);
+      lastLog = file;
       reporter.begin(label(index, step));
       try {
         await step.run(ctx);
@@ -1310,7 +1313,15 @@ export const runCombo = async (
       }
     }
   } finally {
-    await ctx.releaseDatabase();
+    await ctx.releaseDatabase().catch((error: unknown) => {
+      reporter.line(
+        `Combination ${String(ctx.combo.id)}: cleanup failed; run bun run env dev acceptance --clean\n${describeError(error)}\n    full log: ${lastLog ?? 'none'}`,
+      );
+      // The step that failed first says more than the cleanup after it.
+      if (result.failedStep !== undefined) return;
+      result.failedStep = 'Cleanup after the last step';
+      result.logFile = lastLog;
+    });
   }
   return result;
 };
@@ -1347,6 +1358,21 @@ export const oneAtATime = (): (<T>(task: () => Promise<T>) => Promise<T>) => {
   };
 };
 
+/**
+ * A call while `task` runs joins that run, so no caller goes on before it is done; a later call runs
+ * it again. The cleanup needs it: Ctrl+C can come while the combination is already cleaning up, and
+ * the process must not exit in the middle of it.
+ */
+export const sharedRun = (task: () => Promise<void>): (() => Promise<void>) => {
+  let running: Promise<void> | undefined;
+  return () => {
+    running ??= task().finally(() => {
+      running = undefined;
+    });
+    return running;
+  };
+};
+
 /** Calls every release even when one fails, then reports the failures together. */
 export const releaseAll = async (releases: Iterable<() => Promise<void>>): Promise<void> => {
   const outcomes = await Promise.allSettled([...releases].map((release) => release()));
@@ -1373,7 +1399,7 @@ export const interruptRun = async ({
   try {
     await release?.();
   } catch (error) {
-    say(`Cleanup failed (${String(error)}); run bun run acceptance --clean.`);
+    say(`Cleanup failed (${String(error)}); run bun run env dev acceptance --clean.`);
   }
   say('Work folder kept (bun run acceptance --clean removes it).');
   exit(130);

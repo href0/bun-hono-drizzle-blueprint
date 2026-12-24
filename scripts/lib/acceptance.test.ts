@@ -23,6 +23,7 @@ import {
   runCombo,
   runPool,
   SETUP_OPTION_COVERAGE,
+  sharedRun,
   StepFailure,
   type AcceptanceContext,
   type AcceptanceStep,
@@ -260,6 +261,32 @@ describe('several combinations at once (--jobs)', () => {
     expect(released).toEqual(['c2']);
     expect(reason).toContain('c1 stuck');
   });
+
+  it('a cleanup that is running is joined, not skipped; a later one runs again', async () => {
+    let finished = 0;
+    const release = sharedRun(async () => {
+      await Bun.sleep(5);
+      finished += 1;
+    });
+    const first = release();
+    // Ctrl+C while the combination cleans up: it may only go on once that is done.
+    await release();
+    expect(finished).toBe(1);
+    await first;
+    await release();
+    expect(finished).toBe(2);
+  });
+
+  it('a cleanup that failed can be tried again', async () => {
+    let calls = 0;
+    const release = sharedRun(() => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(new Error('database busy')) : Promise.resolve();
+    });
+    expect(await release().catch((error: unknown) => String(error))).toContain('database busy');
+    await release();
+    expect(calls).toBe(2);
+  });
 });
 
 describe('Ctrl+C during a run', () => {
@@ -289,7 +316,7 @@ describe('Ctrl+C during a run', () => {
   it('says when the cleanup fails and still exits 130', async () => {
     const { lines, codes } = await interrupt(() => Promise.reject(new Error('database busy')));
     expect(lines).toContain(
-      'Cleanup failed (Error: database busy); run bun run acceptance --clean.',
+      'Cleanup failed (Error: database busy); run bun run env dev acceptance --clean.',
     );
     expect(lines.at(-1)).toContain('Work folder kept');
     expect(codes).toEqual([130]);
@@ -593,6 +620,37 @@ const runAll = async (
   });
   return { result, lines };
 };
+
+describe('a cleanup that fails', () => {
+  const stuck = (): Promise<void> => Promise.reject(new Error('connection refused'));
+  const step = (run: () => Promise<void>): AcceptanceStep => ({
+    stage: 'C',
+    title: 'Start the server',
+    minutes: 0,
+    run,
+  });
+
+  it('fails its combination and names the log, the run goes on', async () => {
+    const work = async (releaseDatabase: () => Promise<void>) =>
+      runAll(fakeMachine(NEW_PROJECT, { releaseDatabase }), [step(() => Promise.resolve())]);
+    const [failed, passed] = await runPool([stuck, () => Promise.resolve()], 1, work);
+    expect(failed.result.failedStep).toBe('Cleanup after the last step');
+    expect(failed.result.logFile).toBe('log-1');
+    expect(failed.lines.join('\n')).toContain('connection refused');
+    expect(failed.lines.join('\n')).toContain('bun run env dev acceptance --clean');
+    expect(failed.lines.join('\n')).toContain('full log: log-1');
+    expect(passed.result.failedStep).toBeUndefined();
+  });
+
+  it('does not hide the step that failed first', async () => {
+    const { result, lines } = await runAll(fakeMachine(NEW_PROJECT, { releaseDatabase: stuck }), [
+      step(() => Promise.reject(new Error('not ready'))),
+    ]);
+    expect(result.failedStep).toBe('Start the server');
+    expect(lines.join('\n')).toContain('not ready');
+    expect(lines.join('\n')).toContain('connection refused');
+  });
+});
 
 describe('the steps against a well-behaved machine', () => {
   it('a new project: every stage passes, the wizard is answered three times plus No and Ctrl+C', async () => {

@@ -13,6 +13,7 @@ import { buildApp } from '../../src/core/app';
 import { cacheService, defineCachePrefix } from '../../src/core/cache';
 import { getActor, setActor } from '../../src/core/context/request-context';
 import {
+  APP_ERROR_CODES,
   ConflictError,
   defineErrorCodes,
   NotFoundError,
@@ -188,8 +189,11 @@ const report = {
   undocumented: await answer('/v1/scanners/undocumented', SCANNER),
   wrongClass: await answer('/v1/scanners/wrong-class', SCANNER),
   routeCodes: document.paths['/api/v1/scanners/sealed'].get.responses['409']['x-error-codes'],
-  envelopeCodes:
-    document.components.schemas.ErrorEnvelope.properties.error.properties.code.enum.slice(-3),
+  // What follows the platform's list, however many codes a project added to that list itself.
+  definedCodes:
+    document.components.schemas.ErrorEnvelope.properties.error.properties.code.enum.slice(
+      Object.keys(APP_ERROR_CODES).length,
+    ),
   readme: markdown.get('README.md')?.includes('| `ERR_PARCEL_SEALED` | 409 | `CONFLICT` |'),
   channel: {
     verified: await answer('/v1/scanners/me', SCANNER),

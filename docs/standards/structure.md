@@ -35,11 +35,10 @@ src/
 │   ├── env-source.ts            # The only reader of process.env (+ TZ=UTC, refuses auto-loaded env files)
 │   ├── load-config.ts           # configLoader: collects the errors of every group, one report (D88)
 │   ├── platform-groups.ts       # The groups of the platform, unchecked; platform.ts = the same, checked: what src/core, src/database and the platform's modules import (D102)
-│   ├── index.ts                 # The project's barrel: the platform's groups + its own (vendors, features), one check
 │   ├── partner.ts               # The partner group, checked: what src/core/partner imports (D103) <!-- partner -->
 │   ├── parse-env.ts             # Validation per group; errors name the variable, never the value; RENAMED_ENV_VARS
 │   ├── <group>.config.ts        # app, auth, database, redis, http, one per optional feature or vendor (`<vendor>.config.ts`)
-│   └── index.ts                 # Barrel; after every group, refuses to start on any collected error
+│   └── index.ts                 # The project's barrel: the platform's groups + its own (vendors, features); after every group, refuses to start on any collected error
 │
 ├── core/                        # Cross-cutting, domain-agnostic building blocks
 │   ├── app/                     # build-app.ts: buildApp(parts), the request pipeline around the parts of a project (D106)
