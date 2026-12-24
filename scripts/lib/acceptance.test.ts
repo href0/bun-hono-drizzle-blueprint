@@ -15,6 +15,7 @@ import {
   parseAcceptanceArgs,
   parseCombos,
   plainText,
+  planSummary,
   planText,
   PROJECT_TITLE,
   readinessText,
@@ -132,6 +133,15 @@ describe('menu and plan', () => {
     expect(plan).toContain(`  [ 1/${String(total)}] A  Clone the commit under test`);
     expect(plan).toContain('Combination 2 — setup --keep-examples');
     expect(plan).toMatch(/Estimated total: ~\d+m$/);
+  });
+
+  it('planSummary names the combinations once and counts the steps instead of listing them', () => {
+    const plan = planSummary(COMBOS, ACCEPTANCE_STEPS, 'HEAD', 4);
+    for (const { id, label } of COMBOS) expect(plan).toContain(`${String(id)}  ${label}`);
+    expect(plan).toContain(`${String(ACCEPTANCE_STEPS.length)} steps each (A `);
+    expect(plan).not.toContain(ACCEPTANCE_STEPS[0]?.title ?? '');
+    expect(plan).toMatch(/Estimated total: ~\d+m, 4 at once$/);
+    expect(planSummary([NEW_PROJECT], ACCEPTANCE_STEPS, 'HEAD', 4)).toMatch(/~\d+m$/);
   });
 });
 
@@ -559,6 +569,7 @@ const silentReporter = (): {
   return {
     lines,
     reporter: {
+      start: () => undefined,
       begin: () => undefined,
       end: () => 1000,
       skipped: (step: StepLabel, reason: string) => {

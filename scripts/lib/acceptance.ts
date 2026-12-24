@@ -14,7 +14,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 // partner:start
 import { partnerSignatureHeaders } from '../../src/utils/partner-signature.util';
 // partner:end
-import type { ComboResult, ProgressReporter, StageResult, StepLabel } from './acceptance-progress';
+import type { ComboResult, StageResult, StepLabel, StepReporter } from './acceptance-progress';
 import type { Prompter } from './prompter';
 import { envFileOf, type Environment } from './with-env';
 
@@ -1203,6 +1203,31 @@ export const planText = (
   ].join('\n\n');
 };
 
+/**
+ * The plan on a terminal, before a run: what is tested and how long it takes. The steps are the
+ * same for every combination, so only `--plan` (and a run without a terminal) lists them.
+ */
+export const planSummary = (
+  combos: readonly Combo[],
+  steps: readonly AcceptanceStep[],
+  ref: string,
+  jobs: number,
+): string => {
+  const perStage = Object.keys(STAGES).map((stage) => {
+    const count = steps.filter((step) => step.stage === stage).length;
+    return `${stage} ${String(count)}`;
+  });
+  const together = Math.min(jobs, combos.length);
+  return [
+    `Testing ${ref}`,
+    '',
+    ...combos.map((combo) => `${String(combo.id)}  ${combo.label}`),
+    '',
+    `${String(steps.length)} steps each (${perStage.join(' · ')}); --plan lists them`,
+    `Estimated total: ${formatMinutes(estimateOf(combos.length, steps, jobs))}${together > 1 ? `, ${String(together)} at once` : ''}`,
+  ].join('\n');
+};
+
 export interface StepLog {
   /** Where the output of the step at this position goes; returns the file. */
   open: (index: number, step: AcceptanceStep) => string;
@@ -1233,7 +1258,7 @@ const merge = (before: StageStatus | undefined, now: StageStatus): StageStatus =
 export const runCombo = async (
   steps: readonly AcceptanceStep[],
   ctx: AcceptanceContext,
-  reporter: Pick<ProgressReporter, 'begin' | 'end' | 'skipped' | 'line'>,
+  reporter: StepReporter,
   log: StepLog,
 ): Promise<ComboResult> => {
   const result: ComboResult = { label: `${String(ctx.combo.id)} — ${ctx.combo.label}`, stages: {} };
@@ -1252,7 +1277,7 @@ export const runCombo = async (
       ...(merged === 'skipped' ? { reason: stage?.reason ?? reason } : {}),
     };
   };
-  reporter.line(`\nCombination ${result.label}`);
+  reporter.start();
   try {
     for (const [index, step] of steps.entries()) {
       if (result.failedStep !== undefined) {

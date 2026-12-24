@@ -1,8 +1,8 @@
 /**
- * What `bun run acceptance` shows while it runs: one line per step — on a terminal a live spinner
- * and timer, rewritten in place; in a pipe or a log file one line per finished step plus a
- * heartbeat — and the table at the end. Pure formatting + a reporter with injected output and
- * clock, so it is unit-tested.
+ * What `bun run acceptance` reports while it runs without a terminal (a pipe, a log file, an AI
+ * agent) — one line per finished step plus a heartbeat — and the table at the end. On a terminal
+ * the board of acceptance-board.ts takes the place of the lines. Pure formatting + a reporter with
+ * injected output and clock, so it is unit-tested.
  */
 
 export interface StepLabel {
@@ -17,10 +17,6 @@ export type StepStatus = 'ok' | 'failed' | 'skipped';
 
 export interface ProgressOutput {
   write: (text: string) => void;
-  /** A terminal can rewrite the running line; a pipe or a file cannot. */
-  isTTY: boolean;
-  /** Width of the terminal; a longer live line would wrap and could not be redrawn. */
-  columns?: number;
 }
 
 export interface Clock {
@@ -49,13 +45,8 @@ export const formatDuration = (ms: number): string => {
   return minutes > 0 ? `${String(minutes)}m${String(rest).padStart(2, '0')}s` : `${String(rest)}s`;
 };
 
-/** Back to the start of the line and erase it (ANSI EL): a shorter line leaves nothing behind. */
-const ESC = '\u001b';
-const REWRITE = `\r${ESC}[K`;
 const WIDTH = 72;
 const SYMBOL: Record<StepStatus, string> = { ok: '✓', failed: '✗', skipped: '-' };
-const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-const TICK_MS = 1000;
 const HEARTBEAT_MS = 60_000;
 
 const stepText = (step: StepLabel): string => {
@@ -77,148 +68,89 @@ export const finishedLine = (
   return `${text}${dotsFor(text)} ${SYMBOL[status]}${time}${note === '' ? '' : `  (${note})`}`;
 };
 
-const runningLine = (step: StepLabel, ms: number, frame: number): string => {
-  const text = stepText(step);
-  return `${text}${dotsFor(text)} ${SPINNER[frame % SPINNER.length] ?? ''} ${formatDuration(ms)} running`;
-};
-
-export class ProgressReporter {
-  private stop: (() => void) | undefined;
-  private startedAt = 0;
-  private frame = 0;
-  private current: StepLabel | undefined;
-
-  constructor(
-    private readonly out: ProgressOutput,
-    private readonly clock: Clock = REAL_CLOCK,
-  ) {}
-
-  line(text: string): void {
-    this.out.write(`${text}\n`);
-  }
-
-  begin(step: StepLabel): void {
-    this.current = step;
-    this.startedAt = this.clock.now();
-    this.frame = 0;
-    if (this.out.isTTY) {
-      this.out.write(`${REWRITE}${runningLine(step, 0, 0)}`);
-      this.stop = this.clock.every(TICK_MS, () => {
-        this.frame += 1;
-        this.out.write(
-          `${REWRITE}${runningLine(step, this.clock.now() - this.startedAt, this.frame)}`,
-        );
-      });
-    } else {
-      this.stop = this.clock.every(HEARTBEAT_MS, () => {
-        const elapsed = formatDuration(this.clock.now() - this.startedAt);
-        this.line(`  ... ${step.title}: still running (${elapsed})`);
-      });
-    }
-  }
-
-  /** Ends the running step and prints its final line; returns the elapsed milliseconds. */
-  end(status: Exclude<StepStatus, 'skipped'>): number {
-    const step = this.current;
-    this.stop?.();
-    this.stop = undefined;
-    const ms = this.clock.now() - this.startedAt;
-    if (step !== undefined) {
-      const text = finishedLine(step, status, ms);
-      this.out.write(this.out.isTTY ? `${REWRITE}${text}\n` : `${text}\n`);
-    }
-    this.current = undefined;
-    return ms;
-  }
-
-  /** A step that did not run: an earlier one failed, or this machine cannot run it. */
-  skipped(step: StepLabel, reason: string): void {
-    this.line(finishedLine(step, 'skipped', 0, reason));
-  }
+/** Which combination a reporter speaks for. */
+export interface ComboName {
+  id: number;
+  label: string;
 }
 
-/** What `runCombo()` needs of a reporter. */
-export type StepReporter = Pick<ProgressReporter, 'begin' | 'end' | 'skipped' | 'line'>;
+/** What `runCombo()` tells while it works through the steps. */
+export interface StepReporter {
+  /** The combination starts. */
+  start: () => void;
+  begin: (step: StepLabel) => void;
+  /** Ends the running step; returns the milliseconds it took. */
+  end: (status: Exclude<StepStatus, 'skipped'>) => number;
+  /** A step that did not run: an earlier one failed, or this machine cannot run it. */
+  skipped: (step: StepLabel, reason: string) => void;
+  line: (text: string) => void;
+}
+
+/** What a run shows of its combinations: these lines, or the board of a terminal. */
+export interface RunProgress {
+  reporterFor: (combo: ComboName) => StepReporter;
+  /** Ends the live part; what is written afterwards starts below it. */
+  close: () => void;
+}
 
 /**
- * Several combinations at once: finished lines go up the screen, each marked with its combination,
- * and below them one live line per running combination. Without a terminal: the finished lines and
- * one heartbeat a minute that names what is running.
+ * One line per finished step and a heartbeat every minute that names what is running. With several
+ * combinations at once (`marked`) every line starts with its combination, `c1` … `c4`.
  */
-export class ParallelProgress {
+export class LineProgress implements RunProgress {
   private readonly running = new Map<string, { step: StepLabel; startedAt: number }>();
-  private drawn = 0;
-  private frame = 0;
   private readonly stop: () => void;
 
   constructor(
     private readonly out: ProgressOutput,
+    private readonly marked: boolean,
     private readonly clock: Clock = REAL_CLOCK,
   ) {
-    this.stop = clock.every(out.isTTY ? TICK_MS : HEARTBEAT_MS, () => {
-      this.frame += 1;
-      if (out.isTTY) this.print('');
-      else if (this.running.size > 0) out.write(`  ... still running: ${this.names()}\n`);
+    this.stop = clock.every(HEARTBEAT_MS, () => {
+      if (this.running.size > 0) out.write(`  ... still running: ${this.names()}\n`);
     });
   }
 
-  reporterFor(name: string): StepReporter {
-    const mark = (text: string): string =>
-      text
-        .split('\n')
-        .map((line) => (line === '' ? '' : `${name} ${line}`))
-        .join('\n');
+  reporterFor({ id, label }: ComboName): StepReporter {
+    const name = this.marked ? `c${String(id)} ` : '';
+    const line = (text: string): void => {
+      const lines = text.split('\n').map((part) => (part === '' ? '' : `${name}${part}`));
+      this.out.write(`${lines.join('\n')}\n`);
+    };
     return {
-      line: (text) => {
-        this.print(`${mark(text)}\n`);
+      line,
+      start: () => {
+        line(`\nCombination ${String(id)} — ${label}`);
       },
       begin: (step) => {
         this.running.set(name, { step, startedAt: this.clock.now() });
-        this.print('');
       },
       end: (status) => {
         const current = this.running.get(name);
-        this.running.delete(name);
         if (current === undefined) return 0;
+        this.running.delete(name);
         const ms = this.clock.now() - current.startedAt;
-        this.print(`${mark(finishedLine(current.step, status, ms))}\n`);
+        line(finishedLine(current.step, status, ms));
         return ms;
       },
       skipped: (step, reason) => {
-        this.print(`${mark(finishedLine(step, 'skipped', 0, reason))}\n`);
+        line(finishedLine(step, 'skipped', 0, reason));
       },
     };
   }
 
-  /** Ends the live lines; what is written afterwards starts below them. */
   close(): void {
     this.stop();
     this.running.clear();
-    this.print('');
   }
 
   private names(): string {
     return [...this.running]
       .map(
         ([name, { step, startedAt }]) =>
-          `${name} ${step.title} (${formatDuration(this.clock.now() - startedAt)})`,
+          `${name}${step.title} (${formatDuration(this.clock.now() - startedAt)})`,
       )
       .join(', ');
-  }
-
-  /** Takes the live lines away, writes `text` in their place, and draws them again below it. */
-  private print(text: string): void {
-    if (!this.out.isTTY) {
-      this.out.write(text);
-      return;
-    }
-    const erase = this.drawn === 0 ? '' : `${ESC}[${String(this.drawn)}A\r${ESC}[J`;
-    const width = (this.out.columns ?? 80) - 1;
-    const live = [...this.running].map(([name, { step, startedAt }]) =>
-      `${name} ${runningLine(step, this.clock.now() - startedAt, this.frame)}`.slice(0, width),
-    );
-    this.out.write(`${erase}${text}${live.map((line) => `${line}\n`).join('')}`);
-    this.drawn = live.length;
   }
 }
 
@@ -253,10 +185,18 @@ export const passedText = (results: readonly ComboResult[]): string => {
   return `Passed, but not tested: ${list}`;
 };
 
-/** The table at the end: one row per combination, one column per stage. */
+/** `text`, at most `width` characters; `…` marks what was left out. */
+export const cut = (text: string, width: number): string =>
+  text.length <= width ? text : `${text.slice(0, Math.max(0, width - 1))}…`;
+
+/**
+ * The table at the end: one row per combination, one column per stage. On a terminal `width` cuts
+ * the labels, so that a row does not wrap.
+ */
 export const summaryTable = (
   results: readonly ComboResult[],
   stages: readonly string[],
+  width = Number.POSITIVE_INFINITY,
 ): string => {
   const header = ['Combination', ...stages.map((stage) => `Stage ${stage}`), 'Total'];
   const rows = results.map((result) => {
@@ -276,8 +216,10 @@ export const summaryTable = (
   const widths = header.map((_, column) =>
     Math.max(...all.map((row) => (row[column] ?? '').length)),
   );
-  const format = (row: readonly string[]): string =>
-    row
+  const others = widths.slice(1).reduce((sum, other) => sum + other + 2, 0);
+  widths[0] = Math.max(header[0]?.length ?? 0, Math.min(widths[0] ?? 0, width - others));
+  const format = ([label = '', ...cells]: readonly string[]): string =>
+    [cut(label, widths[0] ?? 0), ...cells]
       .map((cell, column) => cell.padEnd(widths[column] ?? 0))
       .join('  ')
       .trimEnd();

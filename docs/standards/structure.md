@@ -161,7 +161,8 @@ scripts/
 ├── partner-sign.ts              # `bun run partner:sign`: signs a partner request for manual testing <!-- partner -->
 ├── openapi.ts                   # `bun run openapi:check` / `openapi:update`: the API contract snapshot (docs/api/openapi.json)
 ├── lib/acceptance.ts            # The acceptance stages A–D as data, the wizard driver, the run of a combination (+ lib/acceptance.test.ts)
-├── lib/acceptance-progress.ts   # What the acceptance run shows: live step line, heartbeat, summary table (+ lib/acceptance-progress.test.ts)
+├── lib/acceptance-progress.ts   # What the acceptance run writes without a terminal: a line per step, heartbeat, summary table (+ lib/acceptance-progress.test.ts)
+├── lib/acceptance-board.ts      # What it draws on a terminal: one board for 1–4 combinations at once, redrawn in place (+ lib/acceptance-board.test.ts)
 ├── lib/api-contract/            # Contract engine: document.ts (generation with a fixed config + module of each route), flatten.ts, compare.ts (labels; + compare.test.ts), report.ts, markdown.ts (docs/api/*.md; + markdown.test.ts)
 ├── lib/git-hooks.ts             # Are the Husky hooks active (core.hooksPath)? bun run setup warns when not (+ lib/git-hooks.test.ts)
 ├── lib/read-secret.ts           # CLI secrets: masked through the Prompter or the first line of piped stdin, never argv or env

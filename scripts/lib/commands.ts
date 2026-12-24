@@ -355,10 +355,20 @@ export interface HelpStyle {
 const DEVELOPER_NOTE =
   '* run by a developer on their own database / services, never by an AI agent';
 
-const painter = (color: boolean) => {
+/** The colours of a terminal; without `color` every one leaves the text as it is. */
+export const painter = (color: boolean) => {
   const wrap = (open: number, close: number) => (text: string) =>
     color ? `\u001b[${String(open)}m${text}\u001b[${String(close)}m` : text;
-  return { bold: wrap(1, 22), dim: wrap(2, 22), cyan: wrap(36, 39), yellow: wrap(33, 39) };
+  return {
+    bold: wrap(1, 22),
+    dim: wrap(2, 22),
+    red: wrap(31, 39),
+    green: wrap(32, 39),
+    yellow: wrap(33, 39),
+    magenta: wrap(35, 39),
+    cyan: wrap(36, 39),
+    gray: wrap(90, 39),
+  };
 };
 
 /** `text` in lines of at most `width` characters (a longer word stays whole). */
