@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1 selesai (PR #37), Langkah 2 menunggu review user; belum di-commit |
+| Status | ACTIVE — Langkah 1 selesai (PR #37), Langkah 2 di-commit (`81de87f`), acceptance 1–4 lulus, menunggu PR |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `eba8f39` (Langkah 1 masuk lewat PR #37, CI hijau termasuk job `docker`). Langkah 2 ada di branch lokal `feat/exact-decimals`, belum di-commit dan belum di-push.
+**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `eba8f39` (Langkah 1 masuk lewat PR #37, CI hijau termasuk job `docker`). Langkah 2 ada di branch `feat/exact-decimals` @ `81de87f`.
 **Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109 dan D113–D115, semuanya (a); proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7.
-**Berikutnya**: commit atas permintaan user, acceptance `--combo a` pada commit itu (dijalankan user), dan PR. Sesudahnya Langkah 3, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya* dan `db:migrate` yang mencetak error.
+**Berikutnya**: push dan PR atas izin user; tahap D (Docker) dibuktikan CI di PR. Sesudahnya Langkah 3, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya* dan `db:migrate` yang mencetak error.
 
 ## Cakupan
 
@@ -51,7 +51,7 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
 | 1 | Kepemilikan data | 🔍 | ✅ | `2cfc44a` |
-| 2 | Desimal tepat dan CHECK |  | 👀 |  |
+| 2 | Desimal tepat dan CHECK |  | 👀 | `81de87f` |
 | 3 | Penjaga struktur database saat start |  | ⬜ |  |
 | 4 | Cursor pagination | 🔍 | ⬜ |  |
 | 5 | Simpan massal dan nomor unik |  | ⬜ |  |
@@ -165,3 +165,4 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-24 | 1 | PR #37 di-merge (`2cfc44a`, `eba8f39`), CI hijau termasuk job `docker`. Diputuskan user: proyek milik pengguna yang sudah dihapus dibiarkan; kalimat kepemilikan ditambahkan ke kontrak API (dikerjakan di Langkah 2) |
 | 2026-12-24 | 2 | D113–D115 disetujui. `decimal.util.ts`, `exactDecimal()`, `decimalField()`, `decimalString()`; larangan `numeric(` dan sejenisnya di file schema; `amount` + CHECK di `project_budgets` (migrasi `0013_budget_amount.sql`); R99; standar CHECK di `database.md` §3. Tambahan di luar daftar langkah: `AuditedRepository.diff` menyamakan ejaan desimal, supaya nilai yang dibuat service juga tidak tercatat sebagai perubahan palsu. Kontrak API: 0 BREAKING. Sembilan chaos test tertangkap |
 | 2026-12-24 | 2 | Review terpisah, dua putaran: CHANGES REQUESTED (1 "should fix", 6 catatan), lalu APPROVED untuk isi `0fcc7a74`. Yang diperbaiki: total tanpa baris (`coalesce`), `min` yang salah tulis, nol di belakang skala, `NaN` di CHECK, dan test transformer. Ditunda ke Langkah 4: kalimat kontrak untuk `amount` yang tidak dikirim. Sesudahnya hanya satu kalimat di `http-contract.md` §2 yang disesuaikan, direview penulis. Acceptance 1–4 `--no-db` lulus pada isi yang di-review |
+| 2026-12-24 | 2 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada `81de87f`: tahap A–C lulus di keempat kombinasi, 3m47s; tahap D dilewati karena Docker tidak berjalan |
