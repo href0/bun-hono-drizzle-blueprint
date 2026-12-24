@@ -153,7 +153,7 @@ describe('DependentRepository', () => {
       ]) {
         recorder.reset();
         const attempt = read();
-        expect(attempt).rejects.toBeInstanceOf(NotFoundError);
+        await expect(attempt).rejects.toBeInstanceOf(NotFoundError);
         await attempt.catch(() => undefined);
         expect(sqls()).toEqual([VISIBLE_PARENT]);
       }
@@ -180,7 +180,7 @@ describe('DependentRepository', () => {
     it('rolls back with NotFoundError when the parent is not visible', async () => {
       const create = notes.createForParent(ORDER_ID, { body: 'x' });
 
-      expect(create).rejects.toBeInstanceOf(NotFoundError);
+      await expect(create).rejects.toBeInstanceOf(NotFoundError);
       await create.catch(() => undefined);
       expect(sqls()).toEqual(['BEGIN', `${PARENT_LOCK} for share`, 'ROLLBACK']);
     });
@@ -188,7 +188,7 @@ describe('DependentRepository', () => {
     it('throws when INSERT … RETURNING yields no row', async () => {
       recorder.respondWith(order);
 
-      expect(notes.createForParent(ORDER_ID, { body: 'x' })).rejects.toBeInstanceOf(
+      await expect(notes.createForParent(ORDER_ID, { body: 'x' })).rejects.toBeInstanceOf(
         InternalServerError,
       );
     });
@@ -315,7 +315,7 @@ describe('DependentRepository', () => {
     });
 
     it('upsert is NotFoundError when the parent is not visible', async () => {
-      expect(shipments.upsertForParent(ORDER_ID, { carrier: 'x' })).rejects.toBeInstanceOf(
+      await expect(shipments.upsertForParent(ORDER_ID, { carrier: 'x' })).rejects.toBeInstanceOf(
         NotFoundError,
       );
     });
@@ -331,7 +331,7 @@ describe('DependentRepository', () => {
     });
 
     it('softDeleteForParent is NotFoundError when the parent is not visible', async () => {
-      expect(shipments.softDeleteForParent(ORDER_ID)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(shipments.softDeleteForParent(ORDER_ID)).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 
@@ -389,7 +389,7 @@ describe('DependentRepository', () => {
         recorder.reset();
         recorder.respondWith(...responses);
         const attempt = write();
-        expect(attempt).rejects.toBeInstanceOf(ConflictError);
+        await expect(attempt).rejects.toBeInstanceOf(ConflictError);
         await attempt.catch(() => undefined);
         expect(sqls().at(-1)).toBe('ROLLBACK');
         expect(

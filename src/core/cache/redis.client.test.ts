@@ -11,7 +11,7 @@ import {
 import { redisConfig, type RedisConfig } from '../../config/platform';
 import { logger } from '../logger/logger';
 
-/** Awaits a promise expected to reject and returns the error (Bun types `.rejects` as void). */
+/** Awaits a promise expected to reject and returns the error. */
 const rejectionOf = async (promise: Promise<unknown>): Promise<Error> => {
   try {
     await promise;

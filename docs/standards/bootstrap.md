@@ -32,9 +32,9 @@ Source of truth: `src/index.ts`. `bootstrap()`:
 2. **Redis is fail-open**: connect + `PING`; on failure a `warn` and the server starts degraded while the client keeps reconnecting ([cache.md](cache.md) §4).
 3. `Bun.serve({ port: PORT, fetch: createApp().fetch })`; the startup log carries the health and docs URLs.
 4. **Graceful shutdown** on `SIGINT` / `SIGTERM` (`src/core/lifecycle/graceful-shutdown.ts`, D85):
-   1. New connections are refused; running requests get up to `SHUTDOWN_TIMEOUT_SECONDS` (default 5) to finish. Idle kept-alive connections do not delay it. A request that still arrives over one is answered, with `Connection: close`, so that a load balancer stops reusing the connection.
+   1. New connections are refused; running requests get up to `SHUTDOWN_TIMEOUT_SECONDS` (default 5) to finish. Idle kept-alive connections are closed at once (Bun ≥ 1.4), busy ones after their answer, which carries `Connection: close` so that a load balancer stops reusing the connection. A connection that has sent only part of a request counts as running, up to the same limit.
    2. Only then `sqlClient.end({ timeout: 3 })` and `closeRedisClient()` (falls back to `disconnect()` when `QUIT` is refused), then exit.
-   3. Requests over the limit are cut by the exit. A second signal ends the waiting at once. Never wait for `server.stop(true)` instead: on Bun 1.3.0, after `stop(false)`, it cuts nothing and returns only when the requests are done.
+   3. Requests over the limit are cut by the exit. A second signal ends the waiting at once.
 
    The whole shutdown takes at most the limit + 3 s and must stay below what the platform waits before `SIGKILL` ([deployment.md](../deployment.md) §3).
 

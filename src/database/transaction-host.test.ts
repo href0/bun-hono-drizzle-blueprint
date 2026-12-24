@@ -52,7 +52,7 @@ describe('TransactionHost (Unit)', () => {
 
     const run = recorder.txHost.run(() => Promise.reject(failure));
 
-    expect(run).rejects.toBe(failure);
+    await expect(run).rejects.toBe(failure);
     await run.catch(() => undefined);
     expect(recorder.statements.map((statement) => statement.sql)).toEqual(['BEGIN', 'ROLLBACK']);
   });

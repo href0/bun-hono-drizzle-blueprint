@@ -23,7 +23,7 @@ Arsitektur & alasannya (indeks aturan beserta penegaknya): [ARCHITECTURE.md](ARC
 ## 2. Quick Start
 
 ### Prasyarat
-- [Bun](https://bun.sh/) >= 1.3
+- [Bun](https://bun.sh/) >= 1.5; versi persisnya di `packageManager` pada `package.json`. Dengan [mise](https://mise.jdx.dev/): `mise settings add idiomatic_version_file_enable_tools bun` sekali, lalu `mise install`
 - PostgreSQL 16+ (wajib) dan Redis ≥ 2.6, disarankan 7 (direkomendasikan: tanpa Redis API tetap jalan, tetapi cache, rate limit, dan kunci login mati — [cache.md](docs/standards/cache.md) §6) — terpasang langsung di mesin **atau** lewat Docker Compose (opsional)
 
 ### Setup & Jalankan

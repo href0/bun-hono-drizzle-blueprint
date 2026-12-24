@@ -23,9 +23,11 @@ describe('purgeRefreshTokens', () => {
 
   it('refuses a negative or fractional retention', async () => {
     const recorder = createSqlRecorder();
-    expect(purgeRefreshTokens(-1, recorder.txHost, now)).rejects.toThrow('whole number');
-    expect(purgeRefreshTokens(1.5, recorder.txHost, now)).rejects.toThrow('whole number');
-    expect(countPurgeableRefreshTokens(-1, recorder.txHost, now)).rejects.toThrow('whole number');
+    await expect(purgeRefreshTokens(-1, recorder.txHost, now)).rejects.toThrow('whole number');
+    await expect(purgeRefreshTokens(1.5, recorder.txHost, now)).rejects.toThrow('whole number');
+    await expect(countPurgeableRefreshTokens(-1, recorder.txHost, now)).rejects.toThrow(
+      'whole number',
+    );
     expect(recorder.statements).toEqual([]);
   });
 });

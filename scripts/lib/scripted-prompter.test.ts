@@ -68,10 +68,12 @@ describe('scriptedPrompter', () => {
 
   it('refuses answers a terminal could not give, and CANCEL cancels', async () => {
     const { prompter } = scriptedPrompter('c', [], 'yes', CANCEL);
-    expect(prompter.select('One?', CHOICES)).rejects.toThrow('"c" is not a choice of "One?"');
-    expect(prompter.multiselect('Some?', CHOICES)).rejects.toThrow('needs at least one choice');
-    expect(prompter.confirm('Go?')).rejects.toThrow('answered Yes / No');
-    expect(prompter.confirm('Again?')).rejects.toThrow(CancelledError);
-    expect(prompter.confirm('More?')).rejects.toThrow('no answer left for "More?"');
+    await expect(prompter.select('One?', CHOICES)).rejects.toThrow('"c" is not a choice of "One?"');
+    await expect(prompter.multiselect('Some?', CHOICES)).rejects.toThrow(
+      'needs at least one choice',
+    );
+    await expect(prompter.confirm('Go?')).rejects.toThrow('answered Yes / No');
+    await expect(prompter.confirm('Again?')).rejects.toThrow(CancelledError);
+    await expect(prompter.confirm('More?')).rejects.toThrow('no answer left for "More?"');
   });
 });

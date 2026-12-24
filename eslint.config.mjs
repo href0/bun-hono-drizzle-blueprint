@@ -339,15 +339,15 @@ const TEST_SYNTAX_RULES = [
 
 /*
  * Integration suite (test/integration/**, `bun run test:int`): real PostgreSQL and
- * Redis, through the real code path. In Bun 1.3.0 `expect(promise).rejects` / `.resolves` wait on
- * the promise in a way that can stall real socket I/O (a transaction stuck "idle in transaction");
+ * Redis, through the real code path. Before Bun 1.5 `expect(promise).rejects` / `.resolves` blocked
+ * until the promise settled, which can stall real socket I/O (a transaction "idle in transaction");
  * spies and mocks would replace exactly what the suite exists to exercise.
  */
 const INTEGRATION_TEST_RULES = [
   {
     selector: 'MemberExpression[property.name=/^(rejects|resolves)$/]',
     message:
-      'expect(promise).rejects/.resolves can stall real I/O in Bun 1.3.0. Await first: rejectionOf(promise) from test/helpers/integration.ts, then assert.',
+      'expect(promise).rejects/.resolves could stall real I/O before Bun 1.5. Await first: rejectionOf(promise) from test/helpers/integration.ts, then assert.',
   },
   {
     selector: 'CallExpression[callee.name=/^(spyOn|mock)$/]',

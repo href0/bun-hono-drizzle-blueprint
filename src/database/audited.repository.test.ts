@@ -132,7 +132,7 @@ describe('AuditedRepository', () => {
 
     const update = repository.updateById(USER.id, { fullName: 'After' }, true);
 
-    expect(update).rejects.toThrow('failure after the audit row');
+    await expect(update).rejects.toThrow('failure after the audit row');
     await update.catch(() => undefined);
     expect(kinds(sqls())).toEqual([
       'BEGIN',
@@ -223,10 +223,10 @@ describe('AuditedRepository', () => {
   });
 
   it('refuses to lock or write the audit outside a transaction', async () => {
-    expect(repository.lockOutsideTransaction(USER.id)).rejects.toThrow(
+    await expect(repository.lockOutsideTransaction(USER.id)).rejects.toThrow(
       'users: lockById() must run inside a transaction',
     );
-    expect(repository.writeOutsideTransaction()).rejects.toThrow(
+    await expect(repository.writeOutsideTransaction()).rejects.toThrow(
       'users: writeChange() must run inside a transaction',
     );
     await Promise.allSettled([

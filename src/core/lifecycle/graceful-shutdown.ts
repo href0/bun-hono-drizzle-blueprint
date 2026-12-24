@@ -12,9 +12,9 @@ export interface GracefulShutdownOptions {
 
 export interface GracefulShutdown {
   /**
-   * Wraps the server's `fetch`: answers sent while shutting down carry `Connection: close`. A
-   * kept-alive connection still accepts requests after `server.stop()`, so a busy load balancer
-   * would otherwise keep the shutdown waiting until its time limit.
+   * Wraps the server's `fetch`: answers sent while shutting down carry `Connection: close`, so a
+   * load balancer stops reusing the connection. Since Bun 1.4 `server.stop()` sends it too; kept
+   * so that the header does not depend on the version of Bun.
    */
   wrap: <Args extends unknown[]>(handler: FetchHandler<Args>) => FetchHandler<Args>;
   /**
@@ -39,8 +39,8 @@ export const createGracefulShutdown = (options: GracefulShutdownOptions): Gracef
   let endWaiting: (outcome: 'interrupted') => void = () => undefined;
 
   /**
-   * Requests still running after this are cut when the process exits: on Bun 1.3.0
-   * `server.stop(true)` after `server.stop(false)` neither cuts them nor returns before they end.
+   * Requests still running after this are cut when the process exits, once the resources are
+   * closed; `server.stop(true)` would only cut them earlier.
    */
   const waitForRequests = async (stopped: Promise<void>): Promise<void> => {
     let timer: ReturnType<typeof setTimeout> | undefined;

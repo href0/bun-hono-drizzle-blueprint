@@ -25,6 +25,6 @@ describe('UserPostsService', () => {
       getUserPosts: () => Promise.reject(failure),
     } as unknown as JsonPlaceholderService;
 
-    expect(new UserPostsService(adapter).listExternalPosts()).rejects.toBe(failure);
+    await expect(new UserPostsService(adapter).listExternalPosts()).rejects.toBe(failure);
   });
 });

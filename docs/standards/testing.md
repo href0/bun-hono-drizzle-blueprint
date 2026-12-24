@@ -73,7 +73,7 @@ describe('UsersService (Unit)', () => {
 
     const service = new UsersService(mockRepo);
 
-    expect(
+    await expect(
       service.createUser({ email: 'taken@example.com', fullName: 'Test', password: 'secretpassword' })
     ).rejects.toThrow(ConflictError);
   });
@@ -151,4 +151,4 @@ What the SQL recorder and the fakes cannot prove — row locks, rollbacks, parti
 - **Writing a test**: one file per area (`<area>.int.ts`); data from `unique()` (rows stay until the database is dropped, so never assume an empty table); writes as a request with `asActor()`; through HTTP with `createApp().request()` — the real pipeline, repositories and Redis, no spies. Helpers: `test/helpers/integration.ts`.
 - **When to add one**: a module whose repository has its own queries (`*.queries.ts`, custom `where`), locks, unique indexes (`activeUniqueIndex`, permanent uniques) or Redis behaviour beyond `CacheService` gets `test/integration/<module>.int.ts`. Generic base-repository behaviour is already covered (`data-layer.int.ts`). `bun run test:int` is required before finishing a change to repositories, transactions, migrations, auth, an inbound channel or the cache ([quality-gates.md](quality-gates.md) §1).
 - **Enforced**: ESLint rejects `.rejects` / `.resolves`, `spyOn` and `mock` under `test/integration/`; `test/structure.test.ts` keeps `*.int.ts` directly in `test/integration/` (anywhere else they would never run) and nothing but `<area>.int.ts` + `setup.ts` there.
-- **Never `expect(promise).rejects` / `.resolves` here**: in Bun 1.3.0 they wait on the promise in a way that can stall real socket I/O — the transaction stays `idle in transaction` and the test times out. Await first with `rejectionOf(promise)`, then assert on the error.
+- **Never `expect(promise).rejects` / `.resolves` here**: before Bun 1.5 they blocked until the promise settled, which can stall real socket I/O — the transaction stays `idle in transaction` and the test times out. Await first with `rejectionOf(promise)`, then assert on the error.

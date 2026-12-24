@@ -3,7 +3,8 @@
  * (`--prod`). Developer tools are left out — they never reach the image, and a gate that is often
  * red for them is ignored.
  *
- * Bun 1.3.0 ignores `--audit-level` and `--ignore` together with `--json`, so both are applied here.
+ * Bun ignores `--audit-level` and `--ignore` together with `--json` (checked on 1.5.0), so both are
+ * applied here.
  */
 
 export interface AuditException {

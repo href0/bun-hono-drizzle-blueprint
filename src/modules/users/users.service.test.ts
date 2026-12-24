@@ -62,7 +62,7 @@ describe('UsersService (Unit)', () => {
     const service = new TestUsersService(mockRepo as UsersRepository, mockCache as CacheService);
 
     await runInFakeTransaction(mockTx, async () => {
-      expect(
+      await expect(
         service.createUser({
           email: 'test@example.com',
           fullName: 'Test User',
@@ -107,7 +107,7 @@ describe('UsersService (Unit)', () => {
 
     const service = new TestUsersService(mockRepo as UsersRepository, mockCache as CacheService);
 
-    expect(service.getUserById('non-existent-id')).rejects.toThrow(NotFoundError);
+    await expect(service.getUserById('non-existent-id')).rejects.toThrow(NotFoundError);
   });
 
   it('should return user from getUserById when user exists', async () => {
@@ -209,7 +209,7 @@ describe('UsersService (Unit)', () => {
     const service = new TestUsersService(mockRepo as UsersRepository, cacheSpy().cache);
 
     await runInFakeTransaction(mockTx, async () => {
-      expect(
+      await expect(
         service.createUser({ email: 'a@b.c', fullName: 'A', password: 'password123' }),
       ).rejects.toThrow(ConflictError);
     });
@@ -224,7 +224,7 @@ describe('UsersService (Unit)', () => {
     const service = new TestUsersService(mockRepo as UsersRepository, cacheSpy().cache);
 
     await runInFakeTransaction(mockTx, async () => {
-      expect(
+      await expect(
         service.createUser({ email: 'a@b.c', fullName: 'A', password: 'password123' }),
       ).rejects.toBe(failure);
     });
@@ -252,7 +252,7 @@ describe('UsersService (Unit)', () => {
       const service = new TestUsersService(mockRepo as UsersRepository, cacheSpy().cache);
 
       await runInFakeTransaction(mockTx, async () => {
-        expect(service.updateUser(mockUser.id, { email: other.email })).rejects.toThrow(
+        await expect(service.updateUser(mockUser.id, { email: other.email })).rejects.toThrow(
           ConflictError,
         );
         expect(await service.updateUser(other.id, { email: other.email })).toEqual(
@@ -275,8 +275,12 @@ describe('UsersService (Unit)', () => {
       );
 
       await runInFakeTransaction(mockTx, async () => {
-        expect(service.updateUser(mockUser.id, { fullName: 'x' })).rejects.toThrow(NotFoundError);
-        expect(racing.updateUser(mockUser.id, { email: 'x@y.z' })).rejects.toThrow(ConflictError);
+        await expect(service.updateUser(mockUser.id, { fullName: 'x' })).rejects.toThrow(
+          NotFoundError,
+        );
+        await expect(racing.updateUser(mockUser.id, { email: 'x@y.z' })).rejects.toThrow(
+          ConflictError,
+        );
       });
     });
   });
@@ -295,7 +299,7 @@ describe('UsersService (Unit)', () => {
 
       await runInFakeTransaction({}, () => service.deleteUser(mockUser.id));
       expect(deleted).toEqual(['user:detail:' + mockUser.id]);
-      expect(runInFakeTransaction({}, () => missing.deleteUser(mockUser.id))).rejects.toThrow(
+      await expect(runInFakeTransaction({}, () => missing.deleteUser(mockUser.id))).rejects.toThrow(
         NotFoundError,
       );
     });
@@ -313,7 +317,7 @@ describe('UsersService (Unit)', () => {
 
       expect(await service.restoreUser(mockUser.id)).toEqual(viewOf(mockUser));
       expect(deleted).toEqual(['user:detail:' + mockUser.id]);
-      expect(missing.restoreUser(mockUser.id)).rejects.toThrow(NotFoundError);
+      await expect(missing.restoreUser(mockUser.id)).rejects.toThrow(NotFoundError);
     });
 
     it('restore maps a taken email (activeUniqueIndex) to ConflictError and rethrows others', async () => {
@@ -327,8 +331,8 @@ describe('UsersService (Unit)', () => {
         cacheSpy().cache,
       );
 
-      expect(taken.restoreUser(mockUser.id)).rejects.toThrow(ConflictError);
-      expect(broken.restoreUser(mockUser.id)).rejects.toBe(failure);
+      await expect(taken.restoreUser(mockUser.id)).rejects.toThrow(ConflictError);
+      await expect(broken.restoreUser(mockUser.id)).rejects.toBe(failure);
     });
   });
 });
@@ -379,7 +383,7 @@ describe('UsersService password reset and self-lockout', () => {
       cache,
     );
 
-    expect(service.setPassword(user.id, { password: 'new password 1' })).rejects.toThrow(
+    await expect(service.setPassword(user.id, { password: 'new password 1' })).rejects.toThrow(
       NotFoundError,
     );
   });
@@ -393,13 +397,13 @@ describe('UsersService password reset and self-lockout', () => {
     const service = new TestUsersService(repo as UsersRepository, cache);
     const self = `user:${user.id}` as const;
 
-    expect(
+    await expect(
       asActor(self, () => runInFakeTransaction({}, () => service.deleteUser(user.id))),
     ).rejects.toThrow(ForbiddenError);
     await runInFakeTransaction({}, async () => {
-      expect(asActor(self, () => service.updateUser(user.id, { isActive: false }))).rejects.toThrow(
-        ForbiddenError,
-      );
+      await expect(
+        asActor(self, () => service.updateUser(user.id, { isActive: false })),
+      ).rejects.toThrow(ForbiddenError);
       // Harmless changes of one's own account are fine.
       expect(
         await asActor(self, () => service.updateUser(user.id, { fullName: 'Renamed' })),

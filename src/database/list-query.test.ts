@@ -63,7 +63,7 @@ describe('list query SQL (D41)', () => {
 
     for (const search of [undefined, []]) {
       queried = false;
-      expect(run(search)).rejects.toBeInstanceOf(InternalServerError);
+      await expect(run(search)).rejects.toBeInstanceOf(InternalServerError);
       await run(search).catch(() => undefined);
       expect(queried).toBe(false);
     }

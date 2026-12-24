@@ -2,6 +2,24 @@
 
 All notable changes to this boilerplate are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) — what MAJOR, MINOR and PATCH mean for a project created from it: [git-workflow.md](docs/standards/git-workflow.md) §1.1. A project created from the boilerplate takes a release by porting it (§1.2). The IDs (`D13`) point to [docs/decisions.md](docs/decisions.md).
 
+## [Unreleased]
+
+### Changed
+
+- **Bun 1.5.0** instead of 1.3.0 (`packageManager`, `@types/bun`, both Docker images, R84). What a project notices: `expect(promise).rejects` / `.resolves` return a promise and need `await` — without it the test goes on before the assertion ran; `bun run lint` names each one (`no-floating-promises`). During a shutdown Bun closes idle kept-alive connections at once instead of answering on them; running requests still finish, and a connection that has sent only part of a request is waited for up to `SHUTDOWN_TIMEOUT_SECONDS`.
+- **A request header sent twice is joined with a comma** (Bun ≥ 1.4); before, the last one won. With `TRUST_PROXY_HOPS` of 2 or more and proxies that add their own `X-Forwarded-For` line, the client IP is now the right one; a repeated `X-Request-ID` is replaced, and a repeated signature header is refused.
+- Bun 1.5 counts more lines in the coverage report: a file just above the limit of 90% can fall below it.
+
+### Added
+
+- A test that passwords get the full argon2id cost everywhere but in tests (`hashOptionsFor()` in `src/core/security/password.ts`); the hashes do not change.
+
+### Upgrading a project
+
+1. Take the four pins together: `packageManager` and `@types/bun` in `package.json`, `FROM oven/bun:` in `Dockerfile` and `Dockerfile.dev`. Install exactly that Bun (README → *Prasyarat* for mise), then `bun install`.
+2. `bun run lint`: put `await` before every assertion it names and make the test `async`. Lint does not see `expect(asyncFunction).toThrow()`: search for it, it needs `await` too.
+3. `bun run validate:full`, `bun run build` and `bun run test:int`. A test of your own that sends a request over a kept-alive connection during a shutdown finds it closed.
+
 ## [4.0.0] - 2026-12-24
 
 **Breaking (MAJOR).** A project adds its own error codes, configuration, public routes and inbound channels without editing `src/core` (D101–D106), so later updates of the platform meet fewer of its edits. For that, names and lists moved: a project follows *Upgrading a project* below. The API contract does not change.
