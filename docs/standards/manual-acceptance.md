@@ -32,27 +32,36 @@ Options: `--ref <commit|tag>` (what is tested; default `HEAD`), `--no-db` (skip 
 Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`, R91): an option that changes what the project contains (`--keep-examples`, `--no-partner`) is chosen by at least one combination and left out by another; one that changes no code (`--title`, `--description`, `--dry-run`) says why it needs none. A new option — a feature setup can prune, a preset — fails `bun run test` until it is classified, so its plan adds the combination with it.
 
 - **The environment** (a terminal, no `--combo` / `--no-db`): when no PostgreSQL is configured the menu first asks which one provides PostgreSQL and Redis — dev (the first choice), test, or none (skip stage C); only environments whose file exists, never stg / demo / prod — and runs itself again through `bun run env <environment> acceptance`. It asks and never assumes: a local command names its environment ([configuration.md](configuration.md), D62). With `--combo` nothing is asked: name it yourself.
-- **The menu** (a terminal, no `--combo`): first the stages and what this machine can run — stage C with the PostgreSQL / Redis it would use, or `skipped: <reason>`; stage D `Docker is running`, or skipped —, then the combinations, all ticked (Space toggles one), the plan, and `Start the run?` (default No). Without a terminal nothing is asked: `--combo` is required.
-- **Several at once** (`--jobs <n>`, or the menu; default 4): each combination has its own work folder, port, database and Redis prefix, and needs about 1.6 GB of memory; on a smaller or busy machine choose fewer. Every line starts with its combination (`c1` … `c4`), with one live line per running one; image builds (stage D) wait for each other. A failing combination does not stop the others; Ctrl+C releases all of them. The table shows the time of each combination, `Elapsed` the time of the run.
+- **The menu** (a terminal, no `--combo`): first the stages and what this machine can run — stage C with the PostgreSQL / Redis it would use, or `skipped: <reason>`; stage D `Docker is running`, or skipped —, then the combinations, all ticked (Space toggles one), the plan (what is tested and the estimate; `--plan` lists every step), and `Start the run?` (default No). Without a terminal nothing is asked: `--combo` is required.
+- **Several at once** (`--jobs <n>`, or the menu; default 4): each combination has its own work folder, port, database and Redis prefix, and needs about 1.6 GB of memory; on a smaller or busy machine choose fewer; image builds (stage D) wait for each other. A failing combination does not stop the others; Ctrl+C releases all of them. The table shows the time of each combination, `Elapsed` the time of the run.
 - **What it tests**: the commit `--ref` (default the last commit), cloned into a work folder `_acceptance/acceptance-<date>-<time>/` **next to** this repository — never the working tree; it says so when there are uncommitted changes.
-- **While it runs**: one line per step; on a terminal a spinner and a timer that keeps counting, then `✓ 1m52s` / `✗` / `-` (skipped, with the reason). In a pipe or a log file: one line per finished step plus a heartbeat every minute. At the end, a table: one row per combination, one column per stage, and the verdict: `All passed`, or `Passed, but not tested: stage C (<reason>)` when a stage was skipped — a release needs C.
-- **Output**: every command writes to the step's log (`combo-<n>/logs/<nn>-<stage>.log`), never to the screen. A failing step shows the expected and the actual result, the last 30 lines of its log and the log's path; the remaining steps of that combination are shown as skipped, and the next combination still runs. A command still running after 15 minutes is killed and reported as `timed out after 15 min`, not as an ordinary failure.
+- **While it runs**, on a terminal: one board, redrawn in place, the same for one combination at a time and for four — per combination its stages (`✓` passed, `•` at it, `·` not yet, `–` skipped, `✗` failed), the steps done, the time and the step it is at; with one or two at once also the last finished steps; at the bottom the whole run. In a pipe or a log file: one line per finished step (`✓ 1m52s` / `✗` / `-` skipped, with the reason) plus a heartbeat every minute; with several at once each line starts with its combination (`c1` … `c4`). The board leaves no line per step behind: to keep the time of every step, pipe the run (`bun run env dev acceptance --combo a | tee acceptance.log`).
+- **At the end**, a table: one row per combination, one column per stage, and the verdict: `All passed`, or `Passed, but not tested: stage C (<reason>)` when a stage was skipped — a release needs C.
+- **Output**: every command writes to the step's log (`combo-<n>/logs/<nn>-<stage>.log`), never to the screen. A failing step shows the expected and the actual result, the last 30 lines of its log and the log's path; the remaining steps of that combination are skipped, and the next combination still runs. A command still running after 15 minutes is killed and reported as `timed out after 15 min`, not as an ordinary failure.
 - **The wizards**: started with `SCAFFOLD_WIZARD_STDIN=1` / `SETUP_WIZARD_STDIN=1`, the switches that let a program answer them through a pipe (`scripts/scaffold.ts`, `scripts/setup.ts`), and `TERM=xterm-256color`, so the prompts draw the same symbols from any terminal (on Windows a plain PowerShell or cmd window would get the ASCII fallback the runner cannot read) — `WIZARD_ENV` in `scripts/lib/acceptance.ts`; the runner waits for each question, moves to the option by its label, types, presses Enter, answers No, presses Ctrl+C. The notes and spinner lines around the questions (plan, changes, next steps) are only read for the result line (`Project initialization completed`).
 - **Services (stage C)**: PostgreSQL and Redis from `TEST_DATABASE_URL` / `TEST_REDIS_*`, or the local development settings on a developer machine only, given through `bun run env dev acceptance …` (D62: no env file is loaded otherwise) — the same rules as `bun run test:int` ([testing.md](testing.md), `scripts/lib/test-services.ts`). Not reachable (or `--no-db`) → stage C is skipped with the reason. Each combination gets its own database `<name>_acceptance_c<n>` (marked by a comment) and Redis prefix.
 - **Cleanup**: the server, the database and the Redis keys of a combination go when it ends — also after a failure and on Ctrl+C; the Docker images right after they are built. The work folder is removed when everything passed and kept otherwise (`--keep` always). A new run removes what earlier runs left (only folders and databases this runner names and marks).
 - **AI agents** run it with `--combo` (no questions without a terminal). It creates and drops its own databases on the local PostgreSQL: ask the developer first, as for any database command ([database.md](database.md) §4).
 
-**What you see** (a terminal; the running line counts up in place, then turns into the result):
+**What you see** on a terminal:
 
 ```text
-Combination 1 — new project: setup removes the examples (default)
-  [ 1/28] A  Clone the commit under test into the work folder .......... ✓ 2s
-  [ 2/28] A  bun install ............................................... ✓ 5s
-  [ 3/28] A  bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2) ... ✓ 3s
-  [ 4/28] A  First commit of the project, through its own Git hooks ........... ✓ 15s
-  [ 5/28] A  bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it ... -  (combination 4 only)
-  [ 6/28] A  Gates of the new project: validate:full + build ........... ⠹ 31s running
+◇  Running 4 combinations, 2 at once
+│
+│  ◇ 1  new project                      A ✓  B ✓  C ✓  D –  28/28    3m51s
+│  ◐ 2  setup --keep-examples            A ✓  B •  C ·  D ·  16/28    1m52s
+│       ✓ Wizard: answering No, then Ctrl+C, writes nothing  1s
+│       ✓ Refusals: a taken name, a dependent parent, --dry-run, no terminal  0s
+│       db:generate, then the API contract: check fails, update, che…  6s
+│  ◐ 3  setup --no-partner               A •  B ·  C ·  D ·   1/28       1s
+│       ✓ Clone the commit under test into the work folder  0s
+│       bun install  1s
+│  ○ 4  setup --no-partner, then feat…   A ·  B ·  C ·  D ·   0/28  waiting
+│
+│  ━━━━━━━━━━━━──────────────────  45/112 steps  3m52s
 ```
+
+At the end:
 
 ```text
 Combination                                                    Stage A  Stage B  Stage C  Stage D  Total
@@ -64,16 +73,16 @@ Combination                                                    Stage A  Stage B 
 All passed. Work folder removed.
 ```
 
-A failing step instead (its combination stops; the next one still runs; the work folder is kept):
+A failing step stays above the board (its combination stops; the next one still runs; the work folder is kept):
 
 ```text
-  [18/28] B  Gates with every generated module: validate:full + build ... ✗ 46s
-    expected: `bun run validate:full` succeeds
-    actual:   exit 1 (the log lines below)
-    │ [Setup] Error: example modules out of sync with the codebase:
-    │ …
-    full log: …\_acceptance\acceptance-20261024-0857\combo-2\logs\18-B.log
-  [19/28] C  Database: create, db:migrate, seed:admin .................. -  (an earlier step failed)
+■  Combination 2 failed at step 18/28, stage B (46s)
+│  Gates with every generated module: validate:full + build
+│      expected: `bun run validate:full` succeeds
+│      actual:   exit 1 (the log lines below)
+│      │ [Setup] Error: example modules out of sync with the codebase:
+│      │ …
+│      full log: …/_acceptance/acceptance-20261024-0857/combo-2/logs/18-B.log
 ```
 
 The estimates in the menu and `--plan` are rough: a run takes a few minutes per combination, depending on the machine.

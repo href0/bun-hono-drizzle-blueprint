@@ -45,6 +45,7 @@ import {
   oneAtATime,
   parseAcceptanceArgs,
   plainText,
+  planSummary,
   planText,
   PROJECT_NAME,
   releaseAll,
@@ -64,13 +65,14 @@ import {
   interruptRun,
   WIZARD_ENV,
 } from './lib/acceptance';
+import { BoardProgress, guided } from './lib/acceptance-board';
 import {
   passedText,
   formatDuration,
-  ParallelProgress,
-  ProgressReporter,
+  LineProgress,
   summaryTable,
   type ComboResult,
+  type RunProgress,
 } from './lib/acceptance-progress';
 import { exitOnHelp } from './lib/cli-args';
 import { isSkipped } from './lib/feature-enable';
@@ -92,6 +94,20 @@ const TAIL_LINES = 30;
 
 const say = (text: string): void => {
   process.stdout.write(`${text}\n`);
+};
+
+/** On a terminal a run is one clack session (D40), its board included; a pipe gets plain lines. */
+const TERMINAL = process.stdout.isTTY;
+const COLOR = TERMINAL && (process.env.NO_COLOR ?? '') === '';
+
+/** A line of the run itself: inside the session on a terminal. */
+const tell = (text: string): void => {
+  say(TERMINAL ? guided(text, COLOR) : text);
+};
+
+/** The same after an empty line, for the result at the end. */
+const tellApart = (text: string): void => {
+  tell(TERMINAL ? text : `\n${text}`);
 };
 
 const tailOf = (text: string, lines = TAIL_LINES): string =>
@@ -640,10 +656,19 @@ const contextFor = (run: Run, combo: Combo, port: number): ComboRuntime => {
 const workdirName = (now: Date): string =>
   `acceptance-${now.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}`;
 
+/**
+ * Whether typed keys show on the terminal. Off while the board is drawn: an echoed Enter moves the
+ * cursor, and the next redraw would leave a line behind. Ctrl+C keeps working, unlike in raw mode.
+ */
+const echoKeys = (on: boolean): void => {
+  if (!TERMINAL || !process.stdin.isTTY || Bun.which('stty') === null) return;
+  Bun.spawnSync(['stty', on ? 'echo' : '-echo'], { stdin: 'inherit' });
+};
+
 /** What the running combinations hold (Ctrl+C releases all of it). */
 const releases = new Set<() => Promise<void>>();
 let interrupted = false;
-let progress: ParallelProgress | undefined;
+let progress: RunProgress | undefined;
 
 /** Whether stages C and D can run on this machine, and with what (shown before the menu). */
 const readinessOf = async (
@@ -673,7 +698,11 @@ const chooseCombos = async (
 ): Promise<{ combos: Combo[]; jobs: number }> => {
   if (args.combos !== undefined) {
     const jobs = args.jobs ?? DEFAULT_JOBS;
-    say(`\n${planText(args.combos, ACCEPTANCE_STEPS, args.ref, jobs)}\n`);
+    if (TERMINAL && !args.plan) {
+      terminalPrompter.note(planSummary(args.combos, ACCEPTANCE_STEPS, args.ref, jobs), 'Plan');
+    } else {
+      say(`\n${planText(args.combos, ACCEPTANCE_STEPS, args.ref, jobs)}\n`);
+    }
     return { combos: args.combos, jobs };
   }
   const probe = terminalPrompter.spinner();
@@ -682,7 +711,8 @@ const chooseCombos = async (
   probe.stop('Checked PostgreSQL, Redis and Docker');
   const combos = await askCombos(terminalPrompter, ACCEPTANCE_STEPS, readiness);
   const jobs = args.jobs ?? (await askJobs(terminalPrompter, combos, ACCEPTANCE_STEPS));
-  terminalPrompter.note(planText(combos, ACCEPTANCE_STEPS, args.ref, jobs), 'Plan');
+  const plan = args.plan ? planText : planSummary;
+  terminalPrompter.note(plan(combos, ACCEPTANCE_STEPS, args.ref, jobs), 'Plan');
   return { combos, jobs };
 };
 
@@ -736,6 +766,8 @@ const main = async (): Promise<void> => {
         return;
       }
     }
+  } else if (TERMINAL && !args.plan) {
+    terminalPrompter.intro('bun run acceptance');
   }
   const { combos, jobs } = await chooseCombos(args, services);
   if (args.plan) {
@@ -749,12 +781,12 @@ const main = async (): Promise<void> => {
   if (!/^[0-9a-f]{40}$/.test(commit))
     throw new Error(`--ref ${args.ref}: not a commit or tag here`);
   if ((await quiet(['git', 'status', '--porcelain'])).output.trim() !== '') {
-    say(
+    tell(
       `Note: uncommitted changes are not part of the run (it tests ${args.ref} = ${commit.slice(0, 7)}).`,
     );
   }
   if (!asking) {
-    say(
+    tell(
       typeof services === 'string'
         ? `Stage C: ${args.db ? `skipped — ${services}` : 'skipped (--no-db)'}`
         : `Stage C services: PostgreSQL ${services.adminUrl.host} (${services.databaseSource}), Redis ${services.redis.host}:${String(services.redis.port)} (${services.redisSource})`,
@@ -765,25 +797,34 @@ const main = async (): Promise<void> => {
   }
   const leftovers = await cleanLeftovers(services);
   if (leftovers.length > 0) {
-    say(`Removed what earlier runs left:\n${leftovers.map((item) => `  ${item}`).join('\n')}`);
+    tell(`Removed what earlier runs left:\n${leftovers.map((item) => `  ${item}`).join('\n')}`);
   }
 
   const workdir = join(WORK_ROOT, workdirName(new Date()));
   mkdirSync(workdir, { recursive: true });
-  say(`Work folder: ${workdir}`);
+  tell(`Work folder: ${workdir}`);
   const run: Run = { args, commit, workdir, services, docker: oneAtATime() };
-  const output = {
-    write: (text: string): void => {
-      process.stdout.write(text);
-    },
-    isTTY: process.stdout.isTTY,
-    get columns(): number {
-      return process.stdout.columns;
-    },
+  const write = (text: string): void => {
+    process.stdout.write(text);
   };
-  const single = new ProgressReporter(output);
-  const parallel = Math.min(jobs, combos.length) > 1 ? new ParallelProgress(output) : undefined;
-  progress = parallel;
+  const together = Math.min(jobs, combos.length);
+  echoKeys(false);
+  process.once('exit', () => {
+    echoKeys(true);
+  });
+  const reporting = TERMINAL
+    ? new BoardProgress(combos, ACCEPTANCE_STEPS, together, {
+        write,
+        color: COLOR,
+        get columns(): number {
+          return process.stdout.columns;
+        },
+        get rows(): number {
+          return process.stdout.rows;
+        },
+      })
+    : new LineProgress({ write }, together > 1);
+  progress = reporting;
   const ports = freePorts(combos.length);
 
   const started = Date.now();
@@ -792,8 +833,7 @@ const main = async (): Promise<void> => {
     const release = (): Promise<void> => ctx.releaseDatabase();
     releases.add(release);
     try {
-      const reporter = parallel?.reporterFor(`c${String(combo.id)}`) ?? single;
-      return await runCombo(ACCEPTANCE_STEPS, ctx, reporter, {
+      return await runCombo(ACCEPTANCE_STEPS, ctx, reporting.reporterFor(combo), {
         open: (step, { stage }) => openLog(step, stage),
         tail: (file) => (existsSync(file) ? tailOf(readFileSync(file, 'utf8')) : ''),
       });
@@ -802,27 +842,29 @@ const main = async (): Promise<void> => {
     }
   };
   const results = await runPool([...combos.entries()], jobs, runOne, () => interrupted);
-  parallel?.close();
+  reporting.close();
 
   const stages = [...new Set(ACCEPTANCE_STEPS.map((step) => step.stage))];
-  say(`\n${summaryTable(results, stages)}\n\nElapsed: ${formatDuration(Date.now() - started)}`);
+  const table = summaryTable(results, stages, TERMINAL ? process.stdout.columns - 4 : undefined);
+  tellApart(`${table}\n\nElapsed: ${formatDuration(Date.now() - started)}`);
   const failed = results.filter((result) => result.failedStep !== undefined);
-  // The session that started with the menu ends like every other one (D40).
+  // On a terminal the session ends with the verdict, like every other one (D40).
   const end = (text: string): void => {
-    if (asking) terminalPrompter.outro(text);
+    if (TERMINAL) terminalPrompter.outro(text);
+    else say(`\n${text}`);
   };
   if (failed.length === 0 && !args.keep) {
     rmSync(workdir, { recursive: true, force: true, maxRetries: 5 });
-    say(`\n${passedText(results)}. Work folder removed.`);
-    end(passedText(results));
+    end(`${passedText(results)}. Work folder removed.`);
     return;
   }
-  for (const result of failed) {
-    say(
-      `\nFailed: combination ${result.label} at "${result.failedStep ?? ''}" — log: ${result.logFile ?? ''}`,
+  // On a terminal the board already shows each failure with its log, right above the table.
+  for (const result of TERMINAL ? [] : failed) {
+    tellApart(
+      `Failed: combination ${result.label} at "${result.failedStep ?? ''}" — log: ${result.logFile ?? ''}`,
     );
   }
-  say(`\nWork folder kept: ${workdir} (bun run acceptance --clean removes it)`);
+  tellApart(`Work folder kept: ${workdir} (bun run acceptance --clean removes it)`);
   if (failed.length > 0) process.exitCode = 1;
   end(failed.length > 0 ? 'Acceptance failed: see the combinations above' : passedText(results));
 };

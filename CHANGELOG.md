@@ -21,6 +21,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - `APPEND_ONLY_TABLES` takes the platform's tables from `PLATFORM_APPEND_ONLY_TABLES`; a project keeps its own entries where they are (D105).
 - `bun run acceptance` without an environment asks which one provides PostgreSQL and Redis (dev, test or none) instead of silently skipping the database stage, and its verdict names every stage that was not tested.
 - `openapi:check` and `openapi:update` write a `safe` or `docs` change of a shared component once, with its count, and only the items of a list that changed: one new error code gave 514 lines of 2 KB, now two lines. Labels are unchanged, and a `BREAKING` change still names every operation.
+- `bun run acceptance` draws one board on a terminal, redrawn in place — a row per combination with its stages, the step it is at and the time — instead of a line per step, and the plan of the menu no longer repeats the steps of every combination. A pipe or a log file still gets a line per step.
 - `bun run acceptance` runs up to four combinations at once: `--jobs <n>` or a question in the menu (`--jobs 1` = one after another, as before). `--clean` says when it could not check for leftover databases.
 - The type `Actor` accepts `<channel>:<caller>` of any channel.
 

@@ -3,36 +3,12 @@ import {
   finishedLine,
   formatDuration,
   passedText,
-  ParallelProgress,
-  ProgressReporter,
+  LineProgress,
   summaryTable,
-  type Clock,
   type StepLabel,
 } from './acceptance-progress';
 
 const STEP: StepLabel = { index: 2, total: 12, stage: 'A', title: 'bun install' };
-
-/** A clock moved by hand; `tick()` fires the interval as if `ms` passed. */
-const manualClock = (): Clock & { advance: (ms: number) => void; ticks: number } => {
-  let now = 0;
-  let tick: (() => void) | undefined;
-  const clock = {
-    ticks: 0,
-    now: () => now,
-    every: (_ms: number, fn: () => void) => {
-      tick = fn;
-      return () => {
-        tick = undefined;
-      };
-    },
-    advance: (ms: number) => {
-      now += ms;
-      clock.ticks += 1;
-      tick?.();
-    },
-  };
-  return clock;
-};
 
 describe('formatDuration', () => {
   it('seconds, minutes, hours', () => {
@@ -49,52 +25,6 @@ describe('finishedLine', () => {
     expect(line).toMatch(/^ {2}\[ 2\/12\] A {2}bun install \.+ ✓ 31s$/);
     expect(finishedLine(STEP, 'skipped', 0, '--no-db')).toMatch(/\.+ - {2}\(--no-db\)$/);
     expect(finishedLine(STEP, 'failed', 2_000)).toMatch(/✗ 2s$/);
-  });
-});
-
-describe('ProgressReporter', () => {
-  it('on a terminal: a live spinner and timer, rewritten in place, then the final line', () => {
-    const clock = manualClock();
-    const out: string[] = [];
-    const reporter = new ProgressReporter({ write: (text) => out.push(text), isTTY: true }, clock);
-    reporter.begin(STEP);
-    clock.advance(1000);
-    clock.advance(1000);
-    expect(reporter.end('ok')).toBe(2000);
-    expect(out[0]).toContain('0s running');
-    const rewrite = `\r${String.fromCharCode(27)}[K`;
-    expect(out[1]?.startsWith(rewrite)).toBe(true);
-    expect(out[1]).toEndWith('⠙ 1s running');
-    expect(out[2]).toContain('⠹ 2s running');
-    expect(out[3]?.startsWith(rewrite)).toBe(true);
-    expect(out[3]).toEndWith('✓ 2s\n');
-  });
-
-  it('in a pipe: a heartbeat line while it runs, one line when it ends', () => {
-    const clock = manualClock();
-    const out: string[] = [];
-    const reporter = new ProgressReporter({ write: (text) => out.push(text), isTTY: false }, clock);
-    reporter.begin(STEP);
-    clock.advance(60_000);
-    reporter.end('failed');
-    reporter.skipped(STEP, 'an earlier step failed');
-    reporter.line('done');
-    expect(out).toEqual([
-      '  ... bun install: still running (1m00s)\n',
-      `${finishedLine(STEP, 'failed', 60_000)}\n`,
-      `${finishedLine(STEP, 'skipped', 0, 'an earlier step failed')}\n`,
-      'done\n',
-    ]);
-  });
-
-  it('end without a running step prints nothing', () => {
-    const out: string[] = [];
-    const reporter = new ProgressReporter(
-      { write: (text) => out.push(text), isTTY: true },
-      manualClock(),
-    );
-    expect(reporter.end('ok')).toBe(0);
-    expect(out).toEqual([]);
   });
 });
 
@@ -146,72 +76,71 @@ describe('summaryTable', () => {
       '2 — keep         ✓ 1m00s  -        - skipped  1m00s',
     ]);
   });
+
+  it('cuts the labels to the width of a terminal, never the times', () => {
+    const result = {
+      label: '1 — a long label',
+      stages: { A: { status: 'ok', ms: 1000 } },
+    } as const;
+    const table = (width: number): string[] => summaryTable([result], ['A'], width).split('\n');
+    expect(table(29)).toContain('1 — a long l…  ✓ 1s     1s');
+    expect(table(10).at(-1)).toBe('1 — a long…  ✓ 1s     1s');
+  });
 });
 
-describe('ParallelProgress', () => {
-  const step = (title: string): { index: number; total: number; stage: string; title: string } => ({
-    index: 1,
-    total: 9,
-    stage: 'A',
-    title,
-  });
-  const setup = (isTTY: boolean) => {
+describe('LineProgress', () => {
+  const setup = (marked: boolean) => {
     const written: string[] = [];
     const ticks: (() => void)[] = [];
     let now = 0;
-    const clock = {
+    const progress = new LineProgress({ write: (text) => written.push(text) }, marked, {
       now: () => now,
-      every: (_ms: number, fn: () => void) => {
-        ticks.push(fn);
+      every: (_ms, tick) => {
+        ticks.push(tick);
         return () => ticks.splice(0);
       },
-    };
-    const progress = new ParallelProgress(
-      { write: (text) => written.push(text), isTTY, columns: 60 },
-      clock,
-    );
+    });
     const advance = (ms: number): void => {
       now += ms;
       for (const tick of ticks) tick();
     };
     return { progress, written, ticks, advance };
   };
+  const step = (title: string): StepLabel => ({ ...STEP, title });
 
-  it('keeps one live line per running combination below the finished ones', () => {
-    const { progress, written, ticks } = setup(true);
-    const [one, two] = [progress.reporterFor('c1'), progress.reporterFor('c2')];
-    one.begin(step('Clone'));
-    two.begin(step('Install'));
-    written.length = 0;
-    one.end('ok');
-    const text = written.join('');
-    // Two live lines are taken away, the finished one is written, the other is drawn again.
-    expect(text).toStartWith('\u001b[2A\r\u001b[J');
-    const lines = text.slice(text.indexOf('J') + 1).split('\n');
-    expect(lines[0]).toStartWith('c1 ');
-    expect(lines[0]).toContain('✓');
-    expect(lines[1]).toStartWith('c2 ');
-    expect(lines[1]?.length).toBeLessThan(60);
-    expect(lines).toHaveLength(3);
+  it('one at a time: a line per finished step and a heartbeat, without a mark', () => {
+    const { progress, written, ticks, advance } = setup(false);
+    const reporter = progress.reporterFor({ id: 1, label: 'new project' });
+    advance(60_000);
+    reporter.start();
+    reporter.begin(STEP);
+    advance(60_000);
+    expect(reporter.end('failed')).toBe(60_000);
+    expect(reporter.end('failed')).toBe(0);
+    reporter.skipped(STEP, 'an earlier step failed');
+    reporter.line('done');
+    expect(written).toEqual([
+      '\nCombination 1 — new project\n',
+      '  ... still running: bun install (1m00s)\n',
+      `${finishedLine(STEP, 'failed', 60_000)}\n`,
+      `${finishedLine(STEP, 'skipped', 0, 'an earlier step failed')}\n`,
+      'done\n',
+    ]);
     progress.close();
     expect(ticks).toEqual([]);
   });
 
-  it('without a terminal: finished lines, and a heartbeat that names what runs', () => {
-    const { progress, written, advance } = setup(false);
-    const [one, two] = [progress.reporterFor('c1'), progress.reporterFor('c2')];
-    advance(60_000);
-    expect(written).toEqual([]);
+  it('several at once: every line is marked, the heartbeat names all that runs', () => {
+    const { progress, written, advance } = setup(true);
+    const [one, two] = [1, 2].map((id) => progress.reporterFor({ id, label: 'x' }));
     one.begin(step('Clone'));
     two.begin(step('Install'));
     advance(60_000);
-    expect(written.join('')).toContain('still running: c1 Clone (1m00s), c2 Install (1m00s)');
+    expect(written).toEqual(['  ... still running: c1 Clone (1m00s), c2 Install (1m00s)\n']);
     written.length = 0;
-    two.skipped(step('Docker'), 'no Docker');
+    two.end('ok');
     one.line('\nfailed\nlog');
-    expect(written.at(0)).toStartWith('c2 ');
+    expect(written.at(0)).toStartWith('c2   [ 2/12] A  Install ');
     expect(written.at(1)).toBe('\nc1 failed\nc1 log\n');
-    expect(one.end('failed')).toBe(60_000);
-    expect(one.end('failed')).toBe(0);
   });
 });
