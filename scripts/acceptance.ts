@@ -51,6 +51,7 @@ import {
   releaseAll,
   runCombo,
   runPool,
+  sharedRun,
   StepFailure,
   type AcceptanceArgs,
   type AcceptanceContext,
@@ -537,19 +538,19 @@ const contextFor = (run: Run, combo: Combo, port: number): ComboRuntime => {
       }
     },
 
-    releaseDatabase: async () => {
+    releaseDatabase: sharedRun(async () => {
       await stopServer();
       if (!databaseCreated || services === undefined) return;
-      databaseCreated = false;
       const sql = admin(services);
       try {
         await sql.unsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+        databaseCreated = false;
       } finally {
         await sql.end();
       }
       const deleted = await deleteRedisKeys(services.redis, keyPrefix).catch(() => 0);
       write(`database ${databaseName} dropped, ${String(deleted)} Redis key(s) deleted\n`);
-    },
+    }),
 
     startServer: async () => {
       await stopServer();
@@ -841,8 +842,12 @@ const main = async (): Promise<void> => {
       releases.delete(release);
     }
   };
-  const results = await runPool([...combos.entries()], jobs, runOne, () => interrupted);
-  reporting.close();
+  // Also when the run throws: its timer would keep the process alive for good.
+  const results = await runPool([...combos.entries()], jobs, runOne, () => interrupted).finally(
+    () => {
+      reporting.close();
+    },
+  );
 
   const stages = [...new Set(ACCEPTANCE_STEPS.map((step) => step.stage))];
   const table = summaryTable(results, stages, TERMINAL ? process.stdout.columns - 4 : undefined);

@@ -32,11 +32,7 @@ describe('error codes a project defines (D101)', () => {
 
   it('appear in the OpenAPI document and in the contract documents', () => {
     expect(report.routeCodes).toEqual(['ERR_PARCEL_SEALED']);
-    expect(report.envelopeCodes).toEqual([
-      'ERR_INTERNAL',
-      'ERR_PARCEL_SEALED',
-      'ERR_SCANNER_UNKNOWN',
-    ]);
+    expect(report.definedCodes).toEqual(['ERR_PARCEL_SEALED', 'ERR_SCANNER_UNKNOWN']);
     expect(report.readme).toBe(true);
     expect(report.moduleDocument).toBe(true);
   });
