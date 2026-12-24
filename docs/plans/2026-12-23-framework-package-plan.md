@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 2: checkpoint, T1–T8, dan acceptance paralel (T6) selesai; lalu acceptance kombinasi 1–4 dan jeda sebelum Langkah 3 (D97) |
+| Status | PAUSED — Langkah 1 dan 2 selesai; Langkah 3–7 ditunda sampai ada proyek yang siap memakai paket (D97) |
 | Tanggal | 2026-12-23 |
 | Tujuan | Memperbarui bagian dasar di sebuah proyek cukup dengan menaikkan versi paket, bukan menyalin `src/core` dan `src/database` (`decisions.md` §3, Wave 1) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `refactor/extension-points` dari `main` @ `e44c844` (v3.0.0). Butir 1–5 Langkah 2 di-commit (butir 5 = `e04b5ca`), belum di-push, belum ada PR. Perbaikan T1–T7 = `afd1601`, T8 (`buildApp()`, D106) = `5b15e60`. Acceptance paralel (T6) ada di working tree, belum di-commit.
+**Posisi repo**: Langkah 2 selesai di branch `refactor/extension-points`, dari `main` @ `e44c844` (v3.0.0): butir 1–5 = `bd56358` sampai `e04b5ca`, T1–T7 = `afd1601`, T8 (`buildApp()`, D106) = `5b15e60`, acceptance paralel (T6) = `294cb65`. Acceptance kombinasi 1–4 lulus pada `294cb65`. Push, PR, dan merge dilakukan atas permintaan user; keadaannya dilihat di `git status -sb` dan `gh pr list`.
 **Sudah diputuskan — jangan tanya lagi**: D97–D106, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23).
-**Berikutnya**: (1) review dan commit T6; (2) acceptance kombinasi 1–4 dijalankan user, karena `setup` dan `scaffold` berubah; (3) push dan PR bila diminta; (4) Langkah 3–7 menjadi ⏸ sampai ada proyek yang siap memakai paket.
+**Berikutnya**: (1) push dan PR bila diminta; job `docker` di CI (berjalan setelah PR dibuka) membuktikan tahap D, yang belum pernah diuji untuk Langkah 2; (2) setelah itu plan dijeda. Dilanjutkan dari Langkah 3 bila ada proyek yang siap memakai paket: jawab dulu nama paket dan registry (*Pertanyaan terbuka*), lalu rinci Langkah 3 bersama T9.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 
 **Konteks untuk sesi baru**:
@@ -77,12 +77,12 @@ Kode proyek (modul contoh dan template `scaffold-module`) hanya memakai sekitar 
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
 | 1 | Percobaan dan daftar isi paket |  | ✅ | tidak ada (clone sekali pakai) |
-| 2 | Titik sambung di struktur sekarang; nilai ulang (D97) | 🔍 | 🔄 |  |
-| 3 | Workspace, paket runtime, aplikasi contoh |  | ⬜ |  |
-| 4 | Modul platform dan partner ikut paket (D98) | 🔍 | ⬜ |  |
-| 5 | Paket CLI, preset lint, aturan agen; `setup` dan `scaffold` disesuaikan |  | ⬜ |  |
-| 6 | Terbit uji coba, dipakai proyek nyata |  | ⬜ |  |
-| 7 | Review penutupan (`README.md` → *Review checkpoints*), panduan pindah, rilis | 🔍 | ⬜ |  |
+| 2 | Titik sambung di struktur sekarang; nilai ulang (D97) | 🔍 | ✅ | `bd56358`–`294cb65` |
+| 3 | Workspace, paket runtime, aplikasi contoh |  | ⏸ |  |
+| 4 | Modul platform dan partner ikut paket (D98) | 🔍 | ⏸ |  |
+| 5 | Paket CLI, preset lint, aturan agen; `setup` dan `scaffold` disesuaikan |  | ⏸ |  |
+| 6 | Terbit uji coba, dipakai proyek nyata |  | ⏸ |  |
+| 7 | Review penutupan (`README.md` → *Review checkpoints*), panduan pindah, rilis | 🔍 | ⏸ |  |
 
 Legenda: ⬜ belum · 🔄 dikerjakan · 👀 menunggu review · ✅ selesai · ⏸ ditunda
 
@@ -123,7 +123,7 @@ Pertanyaan yang harus terjawab:
 - [x] Kontrak API tidak berubah; `validate:full`, `build`, `test:int`, `verify:scaffold` hijau; acceptance kombinasi 1–4 pada commit terakhir
 - [x] Checkpoint 🔍 dan nilai ulang D97 dilaporkan, lalu STOP
 - [x] T8 diputuskan (D106) dan dikerjakan
-- [ ] Acceptance kombinasi 1–4 pada commit T8
+- [x] Acceptance kombinasi 1–4 pada `294cb65` (T8 dan T6)
 
 **Temuan**:
 
@@ -168,3 +168,4 @@ Pertanyaan yang harus terjawab:
 | 2026-12-23 | 2 | Checkpoint dilaporkan: temuan T2–T8. Nilai ulang D97: jeda sebelum Langkah 3, setelah T8. Perbaikan T1–T6 dikerjakan (T6 baru dicatat), T7 ke backlog. 1.634 test, `test:int` 72, `build`, `docs:build`, dan gate `validate` hijau; kontrak API tidak berubah; `verify:scaffold` hijau di clone. Chaos test: lima kerusakan tertangkap (tiga di T1, satu di T2, satu di T4). Rancangan T8 dicoba di clone sekali pakai: test, `validate`, `verify:scaffold`, dan proyek `setup --no-partner` hijau, dengan satu baris berubah di `setup`, di `scaffold`, dan di test `scaffold`. Bentuk pertamanya (fungsi pemasang rute) gagal typecheck di proyek hasil `setup` karena parameter yang tidak terpakai, jadi proyek menyerahkan router |
 | 2026-12-23 | 2 | T1–T7 di-commit (`afd1601`). D106 disetujui (a). T8: `buildApp()` di `src/core/app`, `src/app.ts` dari 270 menjadi 124 baris, `auth` dan `rbac` membaca `src/config/platform`, proyek contoh berjalan di pipeline sungguhan. 1.637 test, `test:int` 72, `build`, `docs:build`, dan gate `validate` hijau; kontrak API tidak berubah. Di clone dari commit snapshot: `verify:scaffold`, test `feature:enable`, dan proyek `setup` bawaan, `--no-partner`, serta `--keep-examples --no-partner` hijau. Chaos test: delapan kerusakan tertangkap. Temuan baru: T9. Belum: acceptance dan CI |
 | 2026-12-23 | 2 | T8 di-commit (`5b15e60`). T6: `acceptance --jobs <n>` dan pertanyaannya di menu, bawaan 4. 1.646 test, `build`, dan gate `validate` hijau. Run sungguhan di clone, keempat kombinasi sekaligus dengan `--no-db`: tahap A dan B lulus dalam 4m15s; Ctrl+C pada run paralel melepas semuanya. Belum: tahap C paralel dengan database, menu jumlah di terminal sungguhan, Docker, dan CI |
+| 2026-12-24 | 2 | Acceptance kombinasi 1–4 pada `294cb65` dijalankan user lewat menu, keempatnya sekaligus: tahap A, B, dan C lulus (3m51s, 3m57s, 3m43s, 4m21s; seluruhnya 4m21s). Dengan ini tahap C paralel dengan database dan menu di terminal sungguhan juga terbukti. Tahap D dilewati karena Docker tidak berjalan; dibuktikan job `docker` di CI setelah PR dibuka. Langkah 2 selesai, Langkah 3–7 ditunda (D97) |
