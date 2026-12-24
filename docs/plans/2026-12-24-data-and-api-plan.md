@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | DRAFT — menunggu persetujuan D107–D109; Langkah 1 dimulai setelah v4.0.0 terbit |
+| Status | ACTIVE — D107–D109 disetujui 2026-12-24; Langkah 1 belum dimulai |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: `main` @ `fb62ecf` = origin. Belum ada kode untuk plan ini. File plan ini ditulis bersama perubahan review dan dokumen (D110, D111).
-**Sudah diputuskan — jangan tanya lagi** (2026-12-24): v4.0.0 dirilis lebih dulu, terpisah dari plan ini; cakupan di bawah; tenancy punya plan sendiri tepat setelah plan ini, lalu Wave 1 Langkah 3–7.
-**Berikutnya**: persetujuan D107–D109. Lalu rilis v4.0.0 (`git-workflow.md` §1.1): blok *Unreleased* di `CHANGELOG.md` belum punya panduan pindah, dan panduannya dicoba di proyek dari v3.0.0 seperti D95. Setelah itu Langkah 1.
+**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `8510f9c` memakai Bun 1.5.0. Belum ada kode untuk plan ini.
+**Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107, D108, dan D109, ketiganya (a); cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7.
+**Berikutnya**: Langkah 1. Migrasinya berhenti dengan pesan jelas bila ada baris lama tanpa pengguna (`created_by` bukan `user:<id>`, misalnya `system`): developer yang menentukan pemiliknya (disetujui 2026-12-24).
 
 ## Cakupan
 
@@ -31,9 +31,9 @@
 
 | ID | Keputusan | Opsi | Dipilih | Alasan |
 |---|---|---|---|---|
-| D107 | Cara repository membatasi baris | (a) dua hook di base: `rowScope()` = kondisi SQL, seperti `parentScope()`, dan `scopeValues()` = kolom yang diisi repository saat `create` dan dibuang dari input; berlaku untuk baca, kunci, ubah, hapus, dan restore; `ChildRepository` mendapat `parentScope()` · (b) setiap modul meng-override `scoped()` · (c) filter di service | **usul (a)** | Override `scoped()` hanya melindungi baca: `updateById` dan `softDeleteById` mengunci lewat id saja (`base.repository.ts:164`, `:180`), dan detail hanya memeriksa header masih hidup (`child.repository.ts` `requireLiveParent`). (c) bisa terlupa di satu method. Baris di luar lingkup = 404, seperti D33 dan R74 |
-| D108 | Kolom pemilik dan contohnya | (a) `owner_id` (`uuid`, FK `users.id`), diisi dari pengguna yang login, dicontohkan di `projects` beserta dua dependent-nya · (b) memakai `created_by` · (c) contoh di modul baru | **usul (a)** | `created_by` berisi teks aktor (`user:<id>`, `system`), tidak punya FK, dan tidak bisa dipindahtangankan. `projects` punya dua dependent, jadi jalur bertingkat ikut teruji; komentar di repository keduanya sudah menyebut kepemilikan, tetapi mencontohkan `createdBy`, jadi ikut diubah. Kontrak `projects` tidak berubah bentuk, tetapi pengguna lain kini mendapat 404; modul contoh ini dihapus `setup` |
-| D109 | Siapa yang boleh melihat semua baris (admin, job) | (a) jalur terpisah: repository tanpa lingkup, dipakai service / route dengan permission sendiri · (b) permission yang melebarkan route yang sama · (c) `super_admin` otomatis melihat semua | **usul (a)** | Hook berjalan sinkron, sedangkan permission dibaca async (`request-context.ts`). Dengan (b) dan (c) isi jawaban satu route bergantung pada pemanggil, dan satu cabang yang salah membuka semua data. Tanpa pengguna (job, `system`), repository berlingkup menolak dengan error, bukan membuka semuanya |
+| D107 | Cara repository membatasi baris | (a) dua hook di base: `rowScope()` = kondisi SQL, seperti `parentScope()`, dan `scopeValues()` = kolom yang diisi repository saat `create` dan dibuang dari input; berlaku untuk baca, kunci, ubah, hapus, dan restore; `ChildRepository` mendapat `parentScope()` · (b) setiap modul meng-override `scoped()` · (c) filter di service | **(a)** | Override `scoped()` hanya melindungi baca: `updateById` dan `softDeleteById` mengunci lewat id saja (`base.repository.ts:164`, `:180`), dan detail hanya memeriksa header masih hidup (`child.repository.ts` `requireLiveParent`). (c) bisa terlupa di satu method. Baris di luar lingkup = 404, seperti D33 dan R74 |
+| D108 | Kolom pemilik dan contohnya | (a) `owner_id` (`uuid`, FK `users.id`), diisi dari pengguna yang login, dicontohkan di `projects` beserta dua dependent-nya · (b) memakai `created_by` · (c) contoh di modul baru | **(a)** | `created_by` berisi teks aktor (`user:<id>`, `system`), tidak punya FK, dan tidak bisa dipindahtangankan. `projects` punya dua dependent, jadi jalur bertingkat ikut teruji; komentar di repository keduanya sudah menyebut kepemilikan, tetapi mencontohkan `createdBy`, jadi ikut diubah. Kontrak `projects` tidak berubah bentuk, tetapi pengguna lain kini mendapat 404; modul contoh ini dihapus `setup` |
+| D109 | Siapa yang boleh melihat semua baris (admin, job) | (a) jalur terpisah: repository tanpa lingkup, dipakai service / route dengan permission sendiri · (b) permission yang melebarkan route yang sama · (c) `super_admin` otomatis melihat semua | **(a)** | Hook berjalan sinkron, sedangkan permission dibaca async (`request-context.ts`). Dengan (b) dan (c) isi jawaban satu route bergantung pada pemanggil, dan satu cabang yang salah membuka semua data. Tanpa pengguna (job, `system`), repository berlingkup menolak dengan error, bukan membuka semuanya |
 
 Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 
@@ -55,7 +55,7 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 | 4 | Cursor pagination | 🔍 | ⬜ |  |
 | 5 | Simpan massal dan nomor unik |  | ⬜ |  |
 | 6 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
-| 7 | Dokumen akhir, keputusan ke `decisions.md`, rilis v4.1.0 |  | ⬜ |  |
+| 7 | Dokumen akhir, keputusan ke `decisions.md`, rilis |  | ⬜ |  |
 
 Legenda: ⬜ belum · 🔄 dikerjakan · 👀 menunggu review · ✅ selesai · ⏸ ditunda
 
@@ -67,7 +67,7 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 1. `BaseRepository`: `rowScope()` dan `scopeValues()` (D107), dipakai `scoped()`, penguncian, `create`, dan pembuangan input. Tanpa override, SQL yang dihasilkan sama persis dengan sekarang.
 2. `ChildRepository`: `parentScope()` di `requireLiveParent`, seperti `DependentRepository`.
-3. Contoh di `projects`: kolom `owner_id` + index + migrasi yang mengisi baris lama, dan satu fungsi lingkup yang dipakai `projects`, `project-tasks`, dan `project-budgets`.
+3. Contoh di `projects`: kolom `owner_id` + index + migrasi yang mengisi baris lama, dan satu fungsi lingkup yang dipakai `projects`, `project-tasks`, dan `project-budgets`. Komentar yang mencontohkan `createdBy` sebagai pemilik ikut diubah, juga di template (`.agents/skills/scaffold-module/references/dependent.md`, `dependent-one.md`).
 4. Standar: `database.md` §6 dan `new-module.md`; aturan baru di `ARCHITECTURE.md` §12. Termasuk aturan cache: rincian yang di-cache per id melewati lingkup, jadi kuncinya memuat pemilik (pola `users.service.ts:130` tidak boleh disalin begitu saja).
 
 **Selesai bila**:
@@ -137,7 +137,7 @@ Daftar periksa `README.md`, ditambah: keenam bagian dibaca bersama lingkup D107 
 
 ### Langkah 7 — Dokumen akhir dan rilis
 
-D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan dihapus. Rilis v4.1.0 bila tidak ada yang breaking; aturan lint baru di Langkah 2 dinilai dulu terhadap `git-workflow.md` §1.1.
+D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan dihapus. Nomor rilis ditentukan saat itu menurut `git-workflow.md` §1.1: aturan lint baru di Langkah 2 dan pembaruan Bun 1.5.0 (proyek harus menambah `await` di test miliknya) ikut dinilai.
 
 ## Risiko
 
@@ -149,10 +149,11 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 
 | Tanggal | Pertanyaan | Dijawab sebelum |
 |---|---|---|
-| 2026-12-24 | Rilis antara setelah Langkah 3, atau sekali saja di akhir | Langkah 4 |
+| 2026-12-24 | Rilis antara setelah Langkah 3, atau sekali saja di akhir. Usul: setelah Langkah 3, supaya proyek pertama bisa mulai memakainya | Langkah 4 |
 
 ## Log
 
 | Tanggal | Langkah | Catatan |
 |---|---|---|
 | 2026-12-24 | – | Cakupan, urutan, dan rilis v4.0.0 lebih dulu disetujui user. Plan disusun; D107–D109 diusulkan |
+| 2026-12-24 | – | v4.0.0 terbit dan Bun naik ke 1.5.0 (PR #35). D107–D109 disetujui, ketiganya (a). Berkas dan dokumen (Wave 4) disisipkan sebelum tenancy; Langkah 5 (simpan massal) menjadi syarat impor spreadsheet di sana |
