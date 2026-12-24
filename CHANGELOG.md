@@ -2,14 +2,16 @@
 
 All notable changes to this boilerplate are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) — what MAJOR, MINOR and PATCH mean for a project created from it: [git-workflow.md](docs/standards/git-workflow.md) §1.1. A project created from the boilerplate takes a release by porting it (§1.2). The IDs (`D13`) point to [docs/decisions.md](docs/decisions.md).
 
-## [Unreleased]
+## [4.0.0] - 2026-12-24
+
+**Breaking (MAJOR).** A project adds its own error codes, configuration, public routes and inbound channels without editing `src/core` (D101–D106), so later updates of the platform meet fewer of its edits. For that, names and lists moved: a project follows *Upgrading a project* below. The API contract does not change.
 
 ### Added
 
 - **A module defines its own error codes** (D101) in `<module>.errors.ts` with `defineErrorCodes()`: status, meaning, the contract guard and the API documents follow, without editing `src/core/errors/`. Codes a project added to `APP_ERROR_CODES` keep working.
 - **A project adds its own inbound channel** (D103): an `InboundChannel` in `INBOUND_CHANNELS` (`src/app.ts`) states the prefix, guard, headers and errors of callers that do not use an access token; the rate limits, `authenticate()` and the API documents follow.
 - **A project states its own public routes** (D105): `PUBLIC_ROUTES` is a list in `src/app.ts`, read by `authenticate()` and the API documents.
-- **The table conventions are a function**, `schemaViolations(schema, { appendOnlyTables, permanentUniqueIndexes })` in `test/helpers/table-conventions.ts` (D105): a schema that exports no table and an exception without a reason now fail too.
+- **The table conventions are a function**, `schemaViolations(schema, { appendOnlyTables, permanentUniqueIndexes })` in `test/helpers/table-conventions.ts` (D105); an entry of `PERMANENT_UNIQUE_INDEXES` without a reason now fails too.
 - `defineCachePrefix()`: a cache prefix kept outside `cache-keys.ts`, refused when it exists (D103).
 - **Every change is reviewed before it is finished** (R97, D110): the standard `docs/standards/code-review.md`, the skill `review-code`, a step in `finish-change` and a *Review* section in the pull request template. Areas of higher risk need a reviewer who did not write the change; the verdict names the content it read.
 
@@ -21,7 +23,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **The request pipeline moved from `src/app.ts` to `buildApp()` in `src/core/app`** (D106). `src/app.ts` keeps the lists and the routes of the project; `createApp()` is called as before. A project that changed the pipeline itself (a middleware of its own, another order) moves that change to `src/core/app/build-app.ts`; webhook receivers are registered with `webhooks.route('/<vendor>', router)` instead of `app.route(\`${webhooksPath}/<vendor>\`, router)`.
 - `AppErrorCode` also covers the codes a module defines, so it no longer indexes `ERROR_CATALOG`: `errorRegistry.entryOf(code)` answers for every code (D101).
 - `APPEND_ONLY_TABLES` takes the platform's tables from `PLATFORM_APPEND_ONLY_TABLES`; a project keeps its own entries where they are (D105).
-- `bun run acceptance` without an environment asks which one provides PostgreSQL and Redis (dev, test or none) instead of silently skipping the database stage, and its verdict names every stage that was not tested.
+- `bun run acceptance` without an environment asks which one provides PostgreSQL and Redis (dev, test or none) instead of only saying that it skips the database stage, and its verdict names every stage that was not tested.
 - `openapi:check` and `openapi:update` write a `safe` or `docs` change of a shared component once, with its count, and only the items of a list that changed: one new error code gave 514 lines of 2 KB, now two lines. Labels are unchanged, and a `BREAKING` change still names every operation.
 - `bun run acceptance` draws one board on a terminal, redrawn in place — a row per combination with its stages, the step it is at and the time — instead of a line per step, and the plan of the menu no longer repeats the steps of every combination. A pipe or a log file still gets a line per step.
 - `bun run acceptance` runs up to four combinations at once: `--jobs <n>` or a question in the menu (`--jobs 1` = one after another, as before). `--clean` says when it could not check for leftover databases.
@@ -30,9 +32,9 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Fixed
 
-- `bun run acceptance` ends when the cleanup of a combination fails (PostgreSQL went away): that combination fails with the reason, the others go on and the table is printed. Before, the run threw and its timer kept the process alive for good.
+- `bun run acceptance` ends when the cleanup of a combination fails (PostgreSQL went away): that combination fails with the reason, the others go on and the table is printed. Before, the run stopped there, without its table.
 - Ctrl+C during `bun run acceptance` waits for a cleanup that is already running; it could exit before the database was dropped.
-- `test/extension-points.test.ts` holds in a project that added its own codes to `APP_ERROR_CODES`.
+- `.gitignore` ignores only the `logs/` folder of the root: a module named `logs` was never added to Git.
 
 ### Upgrading a project
 
