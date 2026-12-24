@@ -12,11 +12,12 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Added
 
+- **Taking an update has one way** (D112, [git-workflow.md](docs/standards/git-workflow.md) §1.2): the difference between what `setup` makes of both releases, instead of porting commits. `package.json` comes along, so `boilerplate.version` and `boilerplate.commit` move with it.
 - A test that passwords get the full argon2id cost everywhere but in tests (`hashOptionsFor()` in `src/core/security/password.ts`); the hashes do not change.
 
 ### Upgrading a project
 
-1. Take the four pins together: `packageManager` and `@types/bun` in `package.json`, `FROM oven/bun:` in `Dockerfile` and `Dockerfile.dev`. Install exactly that Bun (README → *Prasyarat* for mise), then `bun install`.
+1. Take the release as [git-workflow.md](docs/standards/git-workflow.md) §1.2 describes; it changes the four pins of Bun together. Install exactly that Bun (README → *Prasyarat* for mise) before `bun install`.
 2. `bun run lint`: put `await` before every assertion it names and make the test `async`. Lint does not see `expect(asyncFunction).toThrow()`: search for it, it needs `await` too.
 3. `bun run validate:full`, `bun run build` and `bun run test:int`. A test of your own that sends a request over a kept-alive connection during a shutdown finds it closed.
 

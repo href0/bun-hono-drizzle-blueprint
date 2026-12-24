@@ -20,11 +20,29 @@ Read this file when: creating a branch, writing a commit message, or preparing a
 
 ### 1.2 Taking boilerplate updates in a derived project
 
-A derived project keeps the boilerplate as the remote `upstream` (skill `init-project`, step 7). A full `git merge upstream/main` conflicts by design: `bun run setup` regenerated the migrations and removed the example modules. Instead:
+A derived project keeps the boilerplate as the remote `upstream` (skill `init-project`, step 7). Neither `git merge` nor porting the commits works well: `bun run setup` regenerated the migrations, removed the example modules and the marked regions, so files conflict that the project never touched. Take the difference between what `setup` makes of both releases instead (D112), on a branch of your own, with a clean working tree and green gates:
 
-1. `git fetch upstream --tags`, then read `CHANGELOG.md` of the new tag (`git show vX.Y.Z:CHANGELOG.md`).
-2. Port each change you want on a branch of your own: `git cherry-pick <commit>` for platform changes (`src/core`, `src/database` bases, `scripts/`, `docs/standards/`), resolving conflicts in files you changed; never take the example modules or `drizzle/` of the boilerplate — generate your own migration (`bun run db:generate`) when a platform table changed. Git may take an example module you removed for a renamed module of your own (`orders` for your `invoices`) and edit yours: before `git cherry-pick --continue`, run `git checkout HEAD -- src/modules/<yours>` for each of your modules, and `git rm` the example files it lists as *deleted by us*. The same goes for the boilerplate's work plans, which many of its commits edit: `git rm` every `docs/plans/<date>-….md` listed as *deleted by us*, `git rm -f` one the pick adds — setup removed them (D111). A pick without conflicts commits at once: remove the plan in a commit of its own.
-3. Run the gates (`bun run validate:full`, `bun run build`, `bun run test:int`) before merging.
+1. **Read** what changes: `git fetch upstream --tags`, then `git show vX.Y.Z:CHANGELOG.md`, every release after yours. Where a release has *Upgrading a project*, its steps complete these.
+2. **Repeat your setup on both releases** and apply the difference. `<from>` is `boilerplate.version` in `package.json`; name, title and options are in `boilerplate.setup`, plus `--no-partner` when `boilerplate.features.partner` is `false`:
+
+   ```bash
+   url=$(git remote get-url upstream); tmp=$(mktemp -d); git init -q "$tmp/diff"
+   for v in v<from> v<to>; do
+     git clone -q --branch "$v" "$url" "$tmp/$v"
+     (cd "$tmp/$v" && bun install && bun run setup <name> --title "<Title>" <options>)
+     git -C "$tmp/diff" --work-tree="$tmp/$v" add -A
+     git -C "$tmp/diff" commit -qm "setup of $v"
+   done
+   git fetch -q "$tmp/diff" HEAD:boilerplate-next
+   git diff --binary boilerplate-next~1 boilerplate-next -- . ':!docs/api' ':!drizzle' ':!CHANGELOG.md' ':!bun.lock' | git apply -3
+   ```
+
+   It applies everything or nothing: when it names a file you deleted, exclude that one too (`':!<path>'`) and repeat the last line. Then `git branch -D boilerplate-next` and delete the folder `$tmp`.
+3. **Resolve the conflicts**: they are only where you edited the same lines (`theirs` is the new release). `package.json` comes along with its scripts, dependencies and `boilerplate.version` / `boilerplate.commit`; check that both name the new release, `feature:enable` and the next update start from them.
+4. **Generate what is yours**: `bun install`; `bun run db:generate` when a platform table changed (never take the boilerplate's `drizzle/`); `bun run openapi:check`, then `bun run openapi:update` once its changes are reviewed.
+5. **Run the gates** before merging: `bun run validate:full`, `bun run build`, `bun run test:int`.
+
+A single fix between releases can still be taken with `git cherry-pick <commit>`. Never take the example modules, `drizzle/` or `docs/plans/` with it, and check that Git did not apply a change of a removed example to a module of your own (`git checkout HEAD -- src/modules/<yours>` before `--continue`).
 
 Bringing back a feature `bun run setup` removed is not an update: `bun run feature:enable <feature>` takes it from the release the project started from ([project-setup.md](project-setup.md) §4.3).
 
