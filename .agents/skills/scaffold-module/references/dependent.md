@@ -174,8 +174,8 @@ const <UPPER_SINGULAR>_LIST_COLUMNS: ListColumns<<PascalSingular>SortField> = {
 
 /**
  * <PascalPlural> of a <parentCamelSingular>. When the domain needs it, override:
- * - `parentScope()` — ownership of the parent (e.g. its `createdBy` is the caller): another
- *   owner's <parentCamelSingular> is then a 404 for every read and write;
+ * - `parentScope()` — ownership of the parent: return the `rowScope()` condition of the parent's
+ *   own repository; another owner's <parentCamelSingular> is then a 404 for every read and write;
  * - `assertParentWritable(parent)` — refuse writes by the parent's state (e.g. submitted).
  */
 export class <PascalPlural>Repository extends DependentRepository<

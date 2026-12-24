@@ -114,6 +114,8 @@ afterAll(() => {
 });
 ```
 
+Rows that belong to a user (R98) get an integration test with two users: the second one gets a 404 on every route of the module and its dependents, and a list without the rows of the first (`test/integration/projects.int.ts`, an example removed by `bun run setup` unless `--keep-examples`). In a repository test, `asUser(id, fn)` (`test/helpers/signed-in.ts`) is the signed-in user.
+
 Repository behaviour is not re-tested per module: the bases are tested once (`src/database/*.repository.test.ts`) against test-only tables in `test/helpers/repository-fixtures.ts` (`test_orders` header, `test_order_lines` detail, `test_events` record); a module repository test checks only what the module adds.
 
 ## 6. Blackbox E2E HTTP Testing (`test/health.e2e.test.ts`)

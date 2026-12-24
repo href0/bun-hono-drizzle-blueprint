@@ -8,18 +8,21 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 - **Bun 1.5.0** instead of 1.3.0 (`packageManager`, `@types/bun`, both Docker images, R84). What a project notices: `expect(promise).rejects` / `.resolves` return a promise and need `await` — without it the test goes on before the assertion ran; `bun run lint` names each one (`no-floating-promises`). During a shutdown Bun closes idle kept-alive connections at once instead of answering on them; running requests still finish, and a connection that has sent only part of a request is waited for up to `SHUTDOWN_TIMEOUT_SECONDS`.
 - **A request header sent twice is joined with a comma** (Bun ≥ 1.4); before, the last one won. With `TRUST_PROXY_HOPS` of 2 or more and proxies that add their own `X-Forwarded-For` line, the client IP is now the right one; a repeated `X-Request-ID` is replaced, and a repeated signature header is refused.
+- **The example `projects` belongs to its creator** (`owner_id`, migration `0012`): another user gets a 404 on its routes and those of its tasks and budget, a super admin too. Only a project that kept the examples notices; its fields do not change.
 - Bun 1.5 counts more lines in the coverage report: a file just above the limit of 90% can fall below it.
 
 ### Added
 
 - **Taking an update has one way** (D112, [git-workflow.md](docs/standards/git-workflow.md) §1.2): the difference between what `setup` makes of both releases, instead of porting commits. `package.json` comes along, so `boilerplate.version` and `boilerplate.commit` move with it.
+- **Rows that belong to a user** (D107–D109, R98, [database.md](docs/standards/database.md) §6): a repository limits itself with `rowScope()` and `scopeValues()`, for reads, totals and locks; `ChildRepository` now has `parentScope()` like `DependentRepository`. `scopeUserId()` is the signed-in user, and refuses without one. A repository that overrides nothing sends the same SQL as before.
 - A test that passwords get the full argon2id cost everywhere but in tests (`hashOptionsFor()` in `src/core/security/password.ts`); the hashes do not change.
 
 ### Upgrading a project
 
 1. Take the release as [git-workflow.md](docs/standards/git-workflow.md) §1.2 describes; it changes the four pins of Bun together. Install exactly that Bun (README → *Prasyarat* for mise) before `bun install`.
 2. `bun run lint`: put `await` before every assertion it names and make the test `async`. Lint does not see `expect(asyncFunction).toThrow()`: search for it, it needs `await` too.
-3. `bun run validate:full`, `bun run build` and `bun run test:int`. A test of your own that sends a request over a kept-alive connection during a shutdown finds it closed.
+3. Only with the example `projects` kept: `bun run db:generate` writes `ADD COLUMN "owner_id" uuid NOT NULL`, which fails on a table with rows. Replace its text with that of the boilerplate's `drizzle/0012_project_owner.sql`: it gives each project to the user who created it, and stops with the list of those without one. Stop the old version before it runs: that one inserts projects without an owner.
+4. `bun run validate:full`, `bun run build` and `bun run test:int`. A test of your own that sends a request over a kept-alive connection during a shutdown finds it closed.
 
 ## [4.0.0] - 2026-12-24
 

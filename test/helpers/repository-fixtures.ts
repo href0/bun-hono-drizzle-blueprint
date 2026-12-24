@@ -2,15 +2,17 @@
  * Test-only tables and repositories for the generic data-layer behaviour: a header
  * (`test_orders`, standalone shape with soft delete), its detail (`test_order_lines`), two dependent
  * tables of it (D33: `test_order_notes` 1:N, `test_order_shipments` 1:1) and a record table
- * (`test_events`). Not exported from the schema barrel, so drizzle-kit never migrates them.
+ * (`test_events`), and rows that belong to a user (`test_documents`, D107). Not exported from the schema barrel, so drizzle-kit never migrates them.
  */
-import { index, integer, text, varchar } from 'drizzle-orm/pg-core';
+import { eq, type SQL } from 'drizzle-orm';
+import { index, integer, text, uuid, varchar } from 'drizzle-orm/pg-core';
 import { Temporal } from 'temporal-polyfill';
 import { AppendOnlyRepository } from '../../src/database/append-only.repository';
 import { BaseRepository } from '../../src/database/base.repository';
 import { ChildRepository } from '../../src/database/child.repository';
 import { DependentRepository } from '../../src/database/dependent.repository';
 import { ReadOnlyRepository } from '../../src/database/read-only.repository';
+import { scopeUserId } from '../../src/database/row-scope';
 import { refRoles } from '../../src/database/schema/reference/ref-roles.schema';
 import {
   activeUniqueIndex,
@@ -84,6 +86,30 @@ export const testEvents = appTable('test_events', {
   ...timestamps(),
 });
 
+/** Standalone rows that belong to a user (no foreign key: the owner's id is all the scope needs). */
+export const testDocuments = appTable('test_documents', {
+  id: uuidPrimaryKey(),
+  ownerId: uuid('owner_id').notNull(),
+  title: varchar('title', { length: 50 }).notNull(),
+  ...timestamps(),
+  ...auditColumns(),
+  ...softDelete(),
+});
+
+/** Details of a document. */
+export const testDocumentPages = appTable(
+  'test_document_pages',
+  {
+    id: uuidPrimaryKey(),
+    documentId: parentReference('document_id', () => testDocuments.id),
+    body: varchar('body', { length: 50 }).notNull(),
+    ...timestamps(),
+    ...auditColumns(),
+  },
+  (table) => [index('test_document_pages_document_idx').on(table.documentId)],
+);
+
+export type TestDocument = typeof testDocuments.$inferSelect;
 export type TestOrder = typeof testOrders.$inferSelect;
 export type TestOrderLine = typeof testOrderLines.$inferSelect;
 export type TestOrderNote = typeof testOrderNotes.$inferSelect;
@@ -130,6 +156,43 @@ export class TestEventsRepository extends AppendOnlyRepository<typeof testEvents
 export class RefRolesRepository extends ReadOnlyRepository<typeof refRoles> {
   constructor(txHost: TransactionHost) {
     super(refRoles, txHost);
+  }
+}
+
+const ownedDocuments = (): SQL => eq(testDocuments.ownerId, scopeUserId());
+
+/** Documents of the signed-in user only (D107). */
+export class TestDocumentsRepository extends BaseRepository<typeof testDocuments, 'ownerId'> {
+  constructor(txHost: TransactionHost) {
+    super(testDocuments, txHost);
+  }
+
+  protected override rowScope(): SQL {
+    return ownedDocuments();
+  }
+
+  protected override scopeValues(): { ownerId: string } {
+    return { ownerId: scopeUserId() };
+  }
+}
+
+/** The same table without the scope: what an administrator's route or a job uses (D109). */
+export class TestAllDocumentsRepository extends BaseRepository<typeof testDocuments> {
+  constructor(txHost: TransactionHost) {
+    super(testDocuments, txHost);
+  }
+}
+
+export class TestDocumentPagesRepository extends ChildRepository<
+  typeof testDocumentPages,
+  typeof testDocuments
+> {
+  constructor(txHost: TransactionHost) {
+    super(testDocumentPages, testDocuments, testDocumentPages.documentId, txHost);
+  }
+
+  protected override parentScope(): SQL {
+    return ownedDocuments();
   }
 }
 

@@ -5,6 +5,7 @@ export * from './dependent.repository';
 export * from './health-probe';
 export * from './list-query';
 export * from './read-only.repository';
+export * from './row-scope';
 export * from './transaction-host';
 export * from './transactional.decorator';
 export * from './unique-violation';

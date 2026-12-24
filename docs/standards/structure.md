@@ -59,11 +59,12 @@ src/
 ├── database/                    # Drizzle infrastructure & data layer
 │   ├── connection.ts            # PostgreSQL pool (postgres driver), session timezone UTC
 │   ├── audited.repository.ts    # AuditedRepository: lock, diff, record_changes in the same transaction
-│   ├── base.repository.ts       # BaseRepository: soft-delete scope, actor stamps, audited update / soft delete / restore
+│   ├── base.repository.ts       # BaseRepository: soft-delete scope, row scope (D107), actor stamps, audited update / soft delete / restore
 │   ├── child.repository.ts      # ChildRepository: details only through their header (no IDOR), sync
 │   ├── dependent.repository.ts  # DependentRepository: own-page rows under a live, in-scope parent (D33)
 │   ├── append-only.repository.ts # AppendOnlyRepository: record tables (append + read)
 │   ├── read-only.repository.ts  # ReadOnlyRepository: reference views (read only)
+│   ├── row-scope.ts             # scopeUserId(): the signed-in user a row scope is about; refuses without one (D107)
 │   ├── unique-violation.ts      # isUniqueViolation(): SQLSTATE 23505 → services throw ConflictError
 │   ├── transaction-host.ts      # TransactionHost (active transaction or pool), afterCommit() (work after the outermost commit, D63), runInFakeTransaction() for service tests
 │   ├── transactional.decorator.ts # @Transactional() and runInTransaction()
@@ -118,9 +119,9 @@ src/
 ```
 test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
-├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), table-conventions.ts (+ table-conventions.test.ts; schemaViolations(): the table conventions, R25), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
+├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), table-conventions.ts (+ table-conventions.test.ts; schemaViolations(): the table conventions, R25), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono, asUser(id, fn) for a scoped repository), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
-├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, … (*.int.ts)
+├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, projects (example), … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
 ├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel, webhook vendor, cache prefix, public routes and tables without editing src/core, on the real pipeline (D101–D106)

@@ -5,6 +5,7 @@ import type { ListQuery } from '../core/dto/list-query.dto';
 import { InternalServerError } from '../core/errors';
 import { AuditedRepository, type AuditedTable, type AuditOptions } from './audited.repository';
 import { listPage, type ListColumns } from './list-query';
+import { asOneCondition } from './row-scope';
 import { NOW } from './schema/columns';
 import { defaultTxHost, type TransactionHost } from './transaction-host';
 
@@ -42,6 +43,9 @@ export type UpdatePatch<TTable extends PgTable> = Partial<
   Omit<TTable['$inferSelect'], ManagedColumn>
 >;
 
+/** Property names of a table that `scopeValues()` may fill. */
+type InsertKey<TTable extends PgTable> = keyof TTable['$inferInsert'] & string;
+
 export interface PageQuery {
   page: number;
   perPage: number;
@@ -68,8 +72,16 @@ export const withoutManagedColumns = (input: object): Record<string, unknown> =>
  * - Updates, soft deletes and restores lock the row, write only what changed with
  *   `updated_at = now()` (database clock) and append the change to `record_changes` in the same
  *   transaction. There is no hard delete.
+ * - Rows can be limited to a scope, typically their owner (D107): `rowScope()` joins every read
+ *   and every lock, `scopeValues()` fills the scope's columns. A row outside the scope is treated
+ *   as missing (`null` → 404), so another owner's data is never confirmed to exist.
+ *
+ * `TScoped` names the columns `scopeValues()` fills (`'ownerId'`): callers cannot pass them.
  */
-export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRepository<TTable> {
+export abstract class BaseRepository<
+  TTable extends BaseTable,
+  TScoped extends InsertKey<TTable> = never,
+> extends AuditedRepository<TTable> {
   protected constructor(
     table: TTable,
     txHost: TransactionHost = defaultTxHost,
@@ -78,9 +90,35 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
     super(table, txHost, audit);
   }
 
-  /** `deleted_at IS NULL` and the given conditions. */
+  /**
+   * The rows this repository may see and change, e.g. `eq(projects.ownerId, scopeUserId())`.
+   * Default: no limit. A scope on a column of the table needs `scopeValues()` too: without it,
+   * `create` stores whatever owner the caller passes.
+   */
+  protected rowScope(): SQL | undefined {
+    return undefined;
+  }
+
+  /**
+   * Values of the scope's columns, e.g. `{ ownerId: scopeUserId() }`: written by `create`, and
+   * dropped from caller input, so a row is never created for, or handed to, somebody else. Naming
+   * the column in `TScoped` without overriding this leaves it empty on `create`.
+   */
+  protected scopeValues(): Pick<TTable['$inferInsert'], TScoped> {
+    return {} as Pick<TTable['$inferInsert'], TScoped>;
+  }
+
+  /** `deleted_at IS NULL`, the row scope and the given conditions. */
   protected scoped(...conditions: (SQL | undefined)[]): SQL | undefined {
-    return and(isNull(this.table.deletedAt), ...conditions);
+    return and(isNull(this.table.deletedAt), asOneCondition(this.rowScope()), ...conditions);
+  }
+
+  /**
+   * Every lock stays inside the row scope: update, soft delete and restore lock first, and write
+   * only a row they could lock.
+   */
+  protected override async lockWhere(where: SQL | undefined): Promise<TTable['$inferSelect'][]> {
+    return super.lockWhere(and(where, asOneCondition(this.rowScope())));
   }
 
   async findById(id: string): Promise<TTable['$inferSelect'] | null> {
@@ -116,7 +154,7 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
 
   /**
    * A list query (D41): its page and its total under the same conditions — `q` over
-   * `columns.search`, `where` (the module's typed filters) and the live-row scope.
+   * `columns.search`, `where` (the module's typed filters), live rows and the row scope.
    */
   async findList<TField extends string>(
     query: ListQuery<TField>,
@@ -134,8 +172,11 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
     });
   }
 
-  /** Inserts a row stamped with the current actor. Not audited: the row itself is the record. */
-  async create(input: CreateInput<TTable>): Promise<TTable['$inferSelect']> {
+  /**
+   * Inserts a row stamped with the current actor and the scope's values. Not audited: the row
+   * itself is the record.
+   */
+  async create(input: Omit<CreateInput<TTable>, TScoped>): Promise<TTable['$inferSelect']> {
     const actor = getActor();
     const id = (input as { id?: unknown }).id;
     const table: PgTable = this.table;
@@ -144,6 +185,7 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
       .values({
         ...withoutManagedColumns(input),
         ...(typeof id === 'string' ? { id } : {}),
+        ...this.scopeValues(),
         createdBy: actor,
         updatedBy: actor,
       })
@@ -157,14 +199,18 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
 
   /**
    * Applies `patch` to a live row: lock → diff → update → audit. Returns the row unchanged (no
-   * write, no audit) when nothing changes, `null` when the row does not exist or is soft-deleted.
+   * write, no audit) when nothing changes, `null` when the row does not exist, is soft-deleted or
+   * is outside the row scope.
    */
-  async updateById(id: string, patch: UpdatePatch<TTable>): Promise<TTable['$inferSelect'] | null> {
+  async updateById(
+    id: string,
+    patch: Omit<UpdatePatch<TTable>, TScoped>,
+  ): Promise<TTable['$inferSelect'] | null> {
     return this.inTransaction(async () => {
       const before = await this.lockById(id);
       if (!before || this.isDeleted(before)) return null;
 
-      const values = withoutManagedColumns(patch);
+      const values = this.withoutScopeColumns(withoutManagedColumns(patch));
       const changes = this.diff(before, values);
       if (Object.keys(changes).length === 0) return before;
 
@@ -174,7 +220,7 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
     });
   }
 
-  /** Hides a live row (`deleted_at = now()`); `null` when it does not exist or is already deleted. */
+  /** Hides a live row (`deleted_at = now()`); `null` when it is missing, deleted or out of scope. */
   async softDeleteById(id: string): Promise<TTable['$inferSelect'] | null> {
     return this.inTransaction(async () => {
       const before = await this.lockById(id);
@@ -190,7 +236,7 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
     });
   }
 
-  /** Brings a soft-deleted row back; `null` when it does not exist or is not deleted. */
+  /** Brings a soft-deleted row back; `null` when it is missing, not deleted or out of scope. */
   async restoreById(id: string): Promise<TTable['$inferSelect'] | null> {
     return this.inTransaction(async () => {
       const before = (
@@ -206,6 +252,12 @@ export abstract class BaseRepository<TTable extends BaseTable> extends AuditedRe
 
   private isDeleted(row: TTable['$inferSelect']): boolean {
     return (row as { deletedAt?: unknown }).deletedAt != null;
+  }
+
+  /** A row never leaves its scope through an update. */
+  private withoutScopeColumns(values: Record<string, unknown>): Record<string, unknown> {
+    const filled = Object.keys(this.scopeValues());
+    return Object.fromEntries(Object.entries(values).filter(([key]) => !filled.includes(key)));
   }
 
   /** UPDATE by id with `updated_at = now()` and `updated_by = actor`, returning the new row. */

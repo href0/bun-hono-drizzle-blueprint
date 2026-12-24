@@ -279,7 +279,7 @@ src/modules/projects/
 
 - **Routes** (shallow nesting): the collection under the parent, a row by its own id — the table in §2.3. The parent always comes from the path, never from the body; no list across parents is generated (add one deliberately, with the owner filter it needs).
 - **The parent rules** live in `DependentRepository` ([database.md](database.md) §6): rows of a deleted parent are hidden (and come back with it), writes lock the parent, the parent reference never changes, changes are audited under the parent.
-- **Ownership** (who may see a parent's rows): override `parentScope()` in the generated repository — another owner's parent then answers 404 for every route of the rows. **Parent state** (rows locked once the parent is submitted, …): override `assertParentWritable(parent)`. Add a test for each override.
+- **Ownership** (who may see a parent's rows): return the condition of the parent's `rowScope()` from `parentScope()` in the generated repository, as `project-tasks/` and `project-budgets/` do — another owner's parent then answers 404 for every route of the rows. The CLI does not add it, also when the parent is owned. The whole pattern, the parent's own repository included: [database.md](database.md) §6, *Rows that belong to somebody*. **Parent state** (rows locked once the parent is submitted, …): override `assertParentWritable(parent)`. Add a test for each override.
 - **Delete**: rows are soft-deleted and restorable on their own; a deleted parent hides them without changing them.
 - **Two levels at most**: a dependent's parent is a standalone or header table. Turning an existing standalone table into a dependent (adding the parent column to it) is a hand-written migration, not a CLI run.
 

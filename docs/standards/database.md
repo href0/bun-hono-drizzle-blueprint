@@ -124,6 +124,7 @@ Source of truth: `drizzle.config.ts` (a standalone drizzle-kit config, allowed t
 - `bun run db:check` (part of `validate` and CI, R92) fails when a schema change has no migration in `drizzle/`. It accepts only drizzle-kit's own "No schema changes": drizzle-kit exits with 0 even when it could not compare. After renaming a column or table, run `bun run db:generate` in a terminal — it asks whether it is a rename.
 - `bun run db:migrate` runs the migrations, then the permission registry sync (`scripts/sync-permissions.ts`, `src/database/rbac/permission-sync.ts`): rows the code owns (API permissions, the system roles `super_admin` / `user`) are kept in step by code on every migrate, not by hand-written migration data — `bun run setup` regenerates the migrations of a new project from scratch and would lose such data. The server refuses to start while a registry key is not a live, unretired API permission.
 - A migration that must move existing data (e.g. `0010_rbac.sql`: `users.role` → `user_roles`) appends hand-written statements after the generated DDL, behind a `-- Data (hand-written …)` comment, and an integration test runs them against rows shaped like the old data (`test/integration/rbac.int.ts`). Inserted ids are UUID v7 built in SQL, never `gen_random_uuid()` (v4).
+- A migration that cannot decide something for the developer (a new `NOT NULL` column whose value is unknown for some old rows) stops instead of guessing, and says which rows and what to do. It sends the text twice, `RAISE WARNING` and then `RAISE EXCEPTION`: `drizzle-kit migrate` prints a warning, but on an error it only ends with code 1 and no message. Everything runs in one transaction, so nothing stays half done. On a table a running version still writes to, the new column stays nullable for one release and becomes `NOT NULL` in the next ([deployment.md](../deployment.md) §3). `0012_project_owner.sql` does it in one because `projects` is an example: there the old version is stopped first.
 - `test/migrations.test.ts` guards the output: no `CREATE SCHEMA`, every table in `public`, ids without a database `gen_random_uuid()` default, the `record_changes` CHECK equal to `RECORD_CHANGE_ACTIONS`, `record_changes` keyed `(id, changed_at)` without foreign keys, `parent_table`/`parent_id` paired by a CHECK.
 
 ---
@@ -201,7 +202,8 @@ export class OrderLinesRepository extends ChildRepository<typeof orderLines, typ
 ```
 
 **`BaseRepository`** — `findById`, `findPage({ page, perPage, orderBy?, where? })` (default `created_at DESC, id DESC`), `count(where?)`, `findList(query, columns, where?)`, `create`, `updateById`, `softDeleteById`, `restoreById`:
-- Reads see live rows only (`scoped()` = `deleted_at IS NULL` + your conditions); there is no hard delete.
+- Reads see live rows only (`scoped()` = `deleted_at IS NULL` + the row scope + your conditions); there is no hard delete.
+- `protected rowScope()` and `scopeValues()` limit the repository to the rows of one owner — *Rows that belong to somebody* below.
 - `create` stamps `created_by` / `updated_by` with the request actor. Managed columns (`createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`; `id` on update) are dropped from caller input, even when a DTO spread smuggles them in.
 - `updateById` locks the row, diffs, and writes only when something changed: `updated_at = now()` (database clock, set explicitly — drizzle binds `$onUpdate` results as parameters), `updated_by = actor`, plus the `record_changes` row. `null` = missing or soft-deleted; the unchanged row = nothing to write.
 - `softDeleteById` / `restoreById` set or clear `deleted_at` and audit `SOFT_DELETE` / `RESTORE`. A restore can hit an `activeUniqueIndex` conflict (a live row took the value meanwhile) — the service maps it to a `ConflictError`.
@@ -211,12 +213,13 @@ export class OrderLinesRepository extends ChildRepository<typeof orderLines, typ
 - Writes lock the live header first, then its details ordered by id — one lock order for every writer, so concurrent edits of one header queue instead of deadlocking. The detail's header reference cannot be changed through input.
 - Every detail change is audited with `parent_table` / `parent_id`, deletes are hard deletes with a snapshot, and the header's `updated_at` / `updated_by` are touched when something changed.
 - `syncForParent(headerId, items)` saves a form's complete list in one transaction: items with `id` are updated (when changed), items without are inserted, details missing from the list are deleted. An unknown `id` is `NotFoundError`, a repeated one `BadRequestError`.
+- `protected parentScope()` limits every read and write to headers in scope; a header outside it is `NotFoundError`, like a missing one (*Rows that belong to somebody* below).
 - `protected assertParentWritable(header)` is called with the locked header before every write (default: always writable); override it to refuse changes by the header's state (e.g. a submitted order → `ConflictError`).
 
 **`DependentRepository`** — a row with its own page and soft delete that always belongs to one parent: `findById`, `findPageForParent`, `countForParent`, `findListForParent`, `createForParent`, `updateById`, `softDeleteById`, `restoreById`, and for 1:1 tables `findOneForParent`, `upsertForParent`, `softDeleteForParent`:
 - Reads see a row only while it is live **and** its parent is live and inside `parentScope()` (an `EXISTS` on the parent). Deleting the parent hides its rows without touching them (no cascade); restoring the parent brings back the rows that were live — a row deleted on its own stays deleted. Restoring a row while its parent is deleted is `null` (404).
 - Writes lock the visible parent first (`FOR SHARE`; `FOR UPDATE` for `upsertForParent`, so concurrent saves of one parent queue), then the row (`FOR UPDATE`), and call `assertParentWritable(parent)`. The parent reference never changes through input. Updates, soft deletes and restores are audited with the parent in `parent_table` / `parent_id`; creating is not (the row is the record).
-- **Ownership**: override `protected parentScope(): SQL | undefined` (e.g. `eq(projects.ownerId, …)`) and every read and write of the rows is limited to parents in scope. A parent that is missing, deleted or out of scope is `NotFoundError` for parent-scoped calls and `null` for calls by id — a 404 either way, so another owner's data is never confirmed to exist. The parent module's own list and detail still need their own owner filter.
+- **Ownership**: override `protected parentScope(): SQL | undefined` and every read and write of the rows is limited to parents in scope. A parent that is missing, deleted or out of scope is `NotFoundError` for parent-scoped calls and `null` for calls by id — a 404 either way, so another owner's data is never confirmed to exist. The parent's own repository needs the same condition as its `rowScope()` (below).
 - 1:1: the `activeUniqueIndex` on the parent column counts live rows only — after a soft delete a new row may be created; restoring the old one while a live one exists is a unique violation (the service maps it to `ConflictError`).
 - At most two levels: the parent is a standalone or header table, never a dependent one (`bun run scaffold` refuses it).
 
@@ -226,7 +229,39 @@ export class OrderLinesRepository extends ChildRepository<typeof orderLines, typ
 
 Every module repository extends one of these five and module code never writes around them — rules in §7.
 
-**List queries** (`http-contract.md` §8): a module repository declares its allowlist once — `const <NAME>_LIST_COLUMNS: ListColumns<<Name>SortField> = { sort: { createdAt: table.createdAt, … }, search: [table.name] }` (a sortable DTO field without a column does not compile) — and one method, e.g. `findUserList(query)`, that passes the module's typed filters as `where` to `findList` / `findListForParent`. `findList` reads the page and the total side by side under the same conditions (live-row and parent scope always included), orders by the sort keys and then `id` (`orderFromSort`), and adds `q` as an OR of `ILIKE` over the search columns (`searchCondition`, `escapeLike`); helpers in `src/database/list-query.ts`, e.g. `instantRange(column, from, to)`. SQL stays in the repository: services pass the DTO through.
+### Rows that belong to somebody (R98, D107–D109)
+
+When a row may be seen only by its owner, the repository limits it, not the service: a filter in a service is forgotten in one method, and an overridden `scoped()` covers reads but no lock. Example: `src/modules/projects/` (removed by `bun run setup` unless `--keep-examples`).
+
+1. **Column**: `ownerId: parentReference('owner_id', () => users.id)` with an index. Not `created_by`: that is the text of an actor (`user:<id>`, `system`), without a foreign key, and it cannot be handed over.
+2. **One condition**, exported by the owning repository and used by every repository of the module folder, its dependents included:
+
+   ```typescript
+   export const ownedProjects = (): SQL => eq(projects.ownerId, scopeUserId());
+
+   export class ProjectsRepository extends BaseRepository<typeof projects, 'ownerId'> {
+     protected override rowScope(): SQL {
+       return ownedProjects();
+     }
+     protected override scopeValues(): { ownerId: string } {
+       return { ownerId: scopeUserId() };
+     }
+   }
+   ```
+
+   `rowScope()` joins every read, total and lock, so update, soft delete and restore of another owner's row are `null` → 404, never 403. `scopeValues()` is written by `create`, and its columns are dropped from caller input; the type parameter (`'ownerId'`) keeps callers from passing them. The three belong together: without `scopeValues()`, `create` stores the owner the caller passes, or none.
+3. **Rows below it**: every `DependentRepository` and `ChildRepository` of that table returns the same condition from `parentScope()`. `bun run scaffold … --parent` does not know that the parent is owned: add it by hand, with a test.
+4. **Who sees every row** (an administrator, a job): a repository of its own without the scope, used by a route with a permission of its own. Never a condition inside the scoped one: a wrong branch there would open every row. For the same reason `scopeUserId()` throws without a signed-in user, and `super_admin` sees no more than others on a scoped route.
+
+What the hooks cannot see, so the author and the reviewer look:
+
+- **Cache**: an entry keyed by the row's id answers any caller. Its key carries the owner ([cache.md](cache.md) §2).
+- **Raw queries** (`*.queries.ts`) and joins write the owner condition themselves, like `deleted_at IS NULL`.
+- **An id from the client that becomes a foreign key** (`project_id` in a body): the database accepts any existing row. Read it through its scoped repository first; `null` is the same 404. Another module may not import that repository (R03): it takes the lookup as a constructor or function parameter ([structure.md](structure.md) §2).
+- **A raw condition with `or`** passed to `scoped(…)` or as `where`: drizzle's `and()` adds no parentheses around it, so it undoes the conditions next to it, the scope included. Use `or(…)`, or write the parentheses. What the hooks themselves return is wrapped by the bases.
+- **A unique value** is unique per owner (`owner_id` first in the index), or the 409 tells that somebody else's row exists.
+
+**List queries** (`http-contract.md` §8): a module repository declares its allowlist once — `const <NAME>_LIST_COLUMNS: ListColumns<<Name>SortField> = { sort: { createdAt: table.createdAt, … }, search: [table.name] }` (a sortable DTO field without a column does not compile) — and one method, e.g. `findUserList(query)`, that passes the module's typed filters as `where` to `findList` / `findListForParent`. `findList` reads the page and the total side by side under the same conditions (live rows, row scope and parent scope always included), orders by the sort keys and then `id` (`orderFromSort`), and adds `q` as an OR of `ILIKE` over the search columns (`searchCondition`, `escapeLike`); helpers in `src/database/list-query.ts`, e.g. `instantRange(column, from, to)`. SQL stays in the repository: services pass the DTO through.
 
 Reference implementations: `src/modules/orders/` (header + detail, generated from the scaffold header-detail template), `src/modules/projects/` with its dependents `project-tasks/` (1:N) and `project-budgets/` (1:1) (generated with `--parent`; both examples removed by `bun run setup <name>` unless `--keep-examples`) and `src/modules/users/` — `UsersRepository extends BaseRepository` (redacts `passwordHash`), the service maps `null` to `NotFoundError` and a unique violation (`isUniqueViolation()` from `src/database`, SQLSTATE 23505) to `ConflictError` on create, update and restore, and evicts the cached detail after every write.
 
@@ -255,4 +290,4 @@ Every change of a domain row goes through a base repository (row lock, soft-dele
 - **The one approved exception** ([decisions.md](../decisions.md) §2): the refresh-token repository `src/modules/auth/auth.repository.ts` (table `auth_refresh_tokens`: high-volume security state without audit columns or soft delete — `revoked_at` + `replaced_by_id` are its trail). A one-file override in `eslint.config.mjs` (`AUTH_TOKEN_REPOSITORY_RULES`) lets it skip the base and `tx.update(authRefreshTokens)` only; updating any other table and `tx.delete` stay rejected.
 - **Seeders** (`src/database/seeds/**`) belong to the database layer, not to a module: the module rules do not apply, but they still write through the base repositories (actor `system`, audited). Example: `seed-admin.ts` (password from a masked prompt / stdin, never argv or env).
 - Roles live in the RBAC tables `roles`, `permissions`, `role_permissions`, `user_roles`, `user_permissions` (standalone shape, unique among live rows, `RESTRICT` foreign keys; `permissions.source` is `api` or `menu`, and only `menu` keys start with `menu.` — CHECKs). The former `users.role` column was moved into `user_roles` by `0010_rbac.sql` and dropped by `0011_drop_users_role.sql` (D58). A new user gets the system role `user` through `src/database/rbac/default-role.ts` (D59), whichever module creates them.
-- `[review-only]`: custom reads inside a `BaseRepository` subclass start from `this.scoped(...)` so deleted rows stay hidden.
+- `[review-only]`: custom reads inside a `BaseRepository` subclass start from `this.scoped(...)` so deleted rows and rows outside the scope stay hidden.

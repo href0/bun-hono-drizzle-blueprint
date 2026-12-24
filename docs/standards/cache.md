@@ -28,8 +28,9 @@ src/core/cache/
    An optional feature or a project keeps its keys in a file of its own instead of editing `cache-keys.ts`: `defineCachePrefix('parcel')` returns `parcel:` and throws for a prefix that exists (D103), so two owners never share one.
 
    Do not add the project/environment prefix yourself — the client adds it (§4).
-3. **Fail-open guarantee.** When Redis is down, slow (> `REDIS_COMMAND_TIMEOUT_MS`), not yet ready, or returns a corrupt entry, every `CacheService` method behaves as if the cache were empty and logs a `warn`. A request **never fails because of Redis** — what is lost while it is away is listed in §6.
-4. **Inject, don't import, in services.** Take `cache: CacheService = cacheService` as a constructor default so unit tests pass `new CacheService(fakeClient)` (see `cache.service.test.ts`) instead of mocking modules.
+3. **An entry answers whoever asks for its key.** For rows that belong to somebody (R98) a hit never reaches the repository, so its row scope is not applied: put the owner into the key (`project:detail:<ownerId>:<id>`) and drop that key on a write — after a row is handed over, the key of its former owner. `userDetail(id)` is no pattern for them: users have no owner, their route checks the caller.
+4. **Fail-open guarantee.** When Redis is down, slow (> `REDIS_COMMAND_TIMEOUT_MS`), not yet ready, or returns a corrupt entry, every `CacheService` method behaves as if the cache were empty and logs a `warn`. A request **never fails because of Redis** — what is lost while it is away is listed in §6.
+5. **Inject, don't import, in services.** Take `cache: CacheService = cacheService` as a constructor default so unit tests pass `new CacheService(fakeClient)` (see `cache.service.test.ts`) instead of mocking modules.
 
 ---
 

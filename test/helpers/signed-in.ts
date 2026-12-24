@@ -1,5 +1,9 @@
 import type { MiddlewareHandler } from 'hono';
-import { getRequestContext, setAuthenticatedUser } from '../../src/core/context/request-context';
+import {
+  getRequestContext,
+  runWithRequestContext,
+  setAuthenticatedUser,
+} from '../../src/core/context/request-context';
 import type { EffectivePermissions } from '../../src/core/security/rbac';
 
 /** The user behind `authorize()` / `signedIn()` — a fixed id so tests can assert actor stamps (`user:<id>`). */
@@ -27,3 +31,19 @@ export const signedIn =
     if (context) context.permissions = () => Promise.resolve(effective);
     await next();
   };
+
+/**
+ * Runs `fn` as a request of the signed-in user, without HTTP: for repositories whose rows belong to
+ * a user (`scopeUserId()`, D107), in unit tests and in the integration suite.
+ */
+export const asUser = <T>(userId: string, fn: () => Promise<T>): Promise<T> =>
+  runWithRequestContext(
+    {
+      requestId: 'as-user',
+      locale: 'en',
+      clientIp: '127.0.0.1',
+      actor: `user:${userId}`,
+      user: { id: userId },
+    },
+    fn,
+  );
