@@ -34,11 +34,18 @@ Semua konfigurasi lewat environment variable. Daftar lengkap dan defaultnya ada 
 1. **Build** kedua image (§1).
 2. **Migrasi** sebelum versi baru naik:
    `docker run --rm --env-file <file-env-production> <app>-tools:<versi>`
-   (perintah default image tools = `bun run db:migrate`: migrasi, lalu sinkron registry permission). Versi lama masih melayani trafik selama migrasi, jadi migrasi harus tetap cocok dengan kode lama: tambah kolom / tabel dulu, hapus yang lama di rilis berikutnya. Hal yang sama berlaku untuk permission: permission yang dihapus dari kode langsung diberi `retired_at` saat migrasi, jadi mengganti nama permission dilakukan dalam dua rilis (tambah yang baru, hapus yang lama di rilis berikutnya). Versi baru menolak start bila ada permission di kodenya yang belum tersinkron.
+   (perintah default image tools = `bun run db:migrate`: migrasi, lalu sinkron registry permission). Versi lama masih melayani trafik selama migrasi, jadi migrasi harus tetap cocok dengan kode lama: tambah kolom / tabel dulu, hapus yang lama di rilis berikutnya. Hal yang sama berlaku untuk permission: permission yang dihapus dari kode langsung diberi `retired_at` saat migrasi, jadi mengganti nama permission dilakukan dalam dua rilis (tambah yang baru, hapus yang lama di rilis berikutnya). Versi baru menolak start bila ada migrasi atau permission di kodenya yang belum ada di database, dan menyebut namanya. Database yang lebih baru dari kode diterima, jadi versi lama tetap bisa di-restart selama deploy.
+   - Migrasi yang gagal: perintah ini berhenti dengan kode 1 dan menampilkan perintah SQL yang gagal. Tidak ada yang tersimpan, karena semuanya satu transaksi.
+   - **User database aplikasi berbeda dari user yang menjalankan migrasi?** Aplikasi perlu membaca catatan migrasi; tanpa hak ini ia menolak start. Jalankan sekali sebagai user migrasi, setelah migrasi pertama:
+
+     ```sql
+     GRANT USAGE ON SCHEMA drizzle TO <user_aplikasi>;
+     GRANT SELECT ON drizzle.__drizzle_migrations TO <user_aplikasi>;
+     ```
 3. **Admin pertama** (sekali, saat database masih kosong), interaktif:
    `docker run --rm -it --env-file <file-env-production> <app>-tools:<versi> bun run seed:admin --email <email>`
    Password ditanyakan di terminal, tidak pernah lewat argumen ([quality-gates.md](standards/quality-gates.md), tabel perintah).
-4. **Jalankan** image runner (port `3000`, atau `PORT`). Saat start, aplikasi memeriksa PostgreSQL dan berhenti bila database tidak terjangkau. Redis direkomendasikan, bukan wajib: tanpa Redis aplikasi tetap jalan dalam mode *degraded*, tetapi cache, rate limit, dan kunci login tidak aktif ([cache.md](standards/cache.md) §6) — di production, jalankan Redis.
+4. **Jalankan** image runner (port `3000`, atau `PORT`). Saat start, aplikasi memeriksa PostgreSQL dan berhenti bila database tidak terjangkau atau belum dimigrasi (langkah 2). Redis direkomendasikan, bukan wajib: tanpa Redis aplikasi tetap jalan dalam mode *degraded*, tetapi cache, rate limit, dan kunci login tidak aktif ([cache.md](standards/cache.md) §6) — di production, jalankan Redis.
 5. **Alihkan trafik** setelah readiness merespons 200 (§4), lalu hentikan versi lama dengan `SIGTERM`. Aplikasi menolak koneksi baru, memberi request yang sedang berjalan waktu untuk selesai, lalu menutup koneksi database dan Redis.
 
 **Waktu tunggu saat berhenti.** `SHUTDOWN_TIMEOUT_SECONDS` (bawaan 5) adalah batas untuk request; menutup database paling lama 3 detik lagi. Jumlahnya harus lebih kecil dari waktu yang diberikan platform sebelum proses dimatikan paksa (`SIGKILL`); kalau tidak, sisa waktunya tidak pernah terpakai.

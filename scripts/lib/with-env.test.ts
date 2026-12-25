@@ -2,7 +2,10 @@ import { describe, expect, it } from 'bun:test';
 import { AUTO_LOADED_ENV_FILES } from '../../src/config/parse-env';
 import { describeDatabase, ENVIRONMENTS, EnvPlanError, envFileOf, planWithEnv } from './with-env';
 
-const SCRIPTS = { 'db:migrate': 'drizzle-kit migrate', 'seed:admin': 'bun scripts/seed-admin.ts' };
+const SCRIPTS = {
+  'db:migrate': 'bun scripts/migrate.ts',
+  'seed:admin': 'bun scripts/seed-admin.ts',
+};
 
 /** A project folder holding exactly `files`. */
 const only =

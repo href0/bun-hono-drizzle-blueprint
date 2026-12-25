@@ -48,7 +48,7 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 
 const SYSTEM = { createdBy: 'system', updatedBy: 'system' } as const;
 
-/** The hand-written data statements of the migration, as `drizzle-kit migrate` runs them. */
+/** The hand-written data statements of the migration, as `bun run db:migrate` runs them. */
 const dataStatements = (): string[] => {
   const migration = readFileSync(MIGRATION, 'utf-8');
   const start = migration.indexOf(DATA_MARKER);

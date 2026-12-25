@@ -1,9 +1,15 @@
 import type { Server } from 'bun';
+import migrationJournal from '../drizzle/meta/_journal.json';
 import { createApp } from './app';
 import { appConfig, redisConfig } from './config';
 import { createGracefulShutdown } from './core/lifecycle/graceful-shutdown';
 import { logger, safeErrorMessage } from './core/logger';
 import { sqlClient } from './database/connection';
+import {
+  findMigrationGaps,
+  migrationGapsMessage,
+  migrationsUnreadableMessage,
+} from './database/migration-gaps';
 import {
   findUnsyncedPermissions,
   unsyncedPermissionsMessage,
@@ -34,7 +40,20 @@ export async function bootstrap(): Promise<Server<unknown>> {
     process.exit(1);
   }
 
-  // 1b. Every permission the code checks is in the database (D49): synced by `bun run db:migrate`
+  // 1b. The database has run every migration of this code (D116): never serve on missing columns
+  try {
+    const gaps = await findMigrationGaps(migrationJournal);
+    const refusal = migrationGapsMessage(gaps);
+    if (refusal !== undefined) {
+      logger.fatal({ migrations: gaps }, refusal);
+      process.exit(1);
+    }
+  } catch (err: unknown) {
+    logger.fatal({ err: safeErrorMessage(err) }, migrationsUnreadableMessage(err));
+    process.exit(1);
+  }
+
+  // 1c. Every permission the code checks is in the database (D49): synced by `bun run db:migrate`
   try {
     const unsynced = await findUnsyncedPermissions(PERMISSION_REGISTRY);
     if (unsynced.length > 0) {
@@ -44,7 +63,7 @@ export async function bootstrap(): Promise<Server<unknown>> {
   } catch (err: unknown) {
     logger.fatal(
       { err: safeErrorMessage(err) },
-      'FATAL: The permissions in the database could not be read (is the database migrated? "bun run db:migrate"). Server startup aborted.',
+      'FATAL: The permissions in the database could not be read. Server startup aborted.',
     );
     process.exit(1);
   }

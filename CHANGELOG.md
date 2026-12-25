@@ -11,6 +11,8 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **The example `projects` belongs to its creator** (`owner_id`, migration `0012`): another user gets a 404 on its routes and those of its tasks and budget, a super admin too. Only a project that kept the examples notices; the fields of `projects` do not change.
 - **The example `project_budgets` has an `amount`** (D115, migration `0013`): an optional exact decimal, never negative.
 - **ESLint refuses `numeric(`, `decimal(`, `real(` and `doublePrecision(` in schema files** (R24): a decimal column is `exactDecimal()`.
+- **The server refuses to start while a migration of the code has not run** (D116–D118, R100, [database.md](docs/standards/database.md) §4), and names it; before, only a database without tables stopped it. A database ahead of the code is accepted. The role of `DATABASE_URL` must be able to read the migration table.
+- **`bun run db:migrate` prints why a migration failed** (D119): it is a script of its own instead of `drizzle-kit migrate`, which ended with code 1 and no message. It refuses a migration older than the newest one the database has run, which was passed over in silence before, and `--help` no longer runs the migrations. A wrong configuration now stops it before the migrations instead of after them. It reads `DATABASE_URL` and `drizzle/`, no longer `drizzle.config.ts`: a project that changed `out`, `migrations` or the credentials there changes `scripts/lib/migrate.ts` too.
 - Bun 1.5 counts more lines in the coverage report: a file just above the limit of 90% can fall below it.
 
 ### Added
@@ -26,7 +28,9 @@ All notable changes to this boilerplate are documented in this file. The format 
 2. `bun run lint`: put `await` before every assertion it names and make the test `async`. Lint does not see `expect(asyncFunction).toThrow()`: search for it, it needs `await` too.
 3. Only with the example `projects` kept: `bun run db:generate` writes `ADD COLUMN "owner_id" uuid NOT NULL`, which fails on a table with rows. Replace its text with that of the boilerplate's `drizzle/0012_project_owner.sql`: it gives each project to the user who created it, and stops with the list of those without one. Stop the old version before it runs: that one inserts projects without an owner.
 4. Only with decimal columns of your own: replace `numeric('x', { precision, scale })` with `exactDecimal('x', { precision, scale })`. The database does not change (`bun run db:check` says so). A column in Drizzle's `mode: 'number'` becomes text, in the API too if you send it: that is a breaking change for its clients. A `real` or `double precision` column changes its type and needs a migration; until then, disable the rule on that line with the reason.
-5. `bun run validate:full`, `bun run build` and `bun run test:int`. A test of your own that sends a request over a kept-alive connection during a shutdown finds it closed.
+5. Only when the application connects with another database role than the one that runs the migrations: before the new version starts, grant it the right to read the migration table ([deployment.md](docs/deployment.md) §3); without it the server refuses to start.
+6. `test/migrations.test.ts` now fails when your migrations are not in the order they were generated. Check then whether every shared database has run the one it names: it may have been passed over. [database.md](docs/standards/database.md) §4 says how to add it, and where to list it afterwards.
+7. `bun run validate:full`, `bun run build` and `bun run test:int`. A test of your own that sends a request over a kept-alive connection during a shutdown finds it closed.
 
 ## [4.0.0] - 2026-12-24
 

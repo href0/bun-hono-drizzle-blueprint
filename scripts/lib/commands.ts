@@ -314,6 +314,12 @@ export const SCRIPT_USAGE: Scripts = {
   Asks the npm registry (bun audit --prod) for known vulnerabilities in the production dependencies
   and fails on a high or critical one, unless AUDIT_EXCEPTIONS (scripts/lib/dependency-audit.ts)
   accepts it with a reason and a review date that has not passed. Also fails without an answer.`,
+  'migrate.ts': `Usage: bun run db:migrate
+  Applies the migrations of drizzle/ that DATABASE_URL has not run, all in one transaction, then
+  syncs the permission registry (like bun run db:sync-permissions). Never asks. On an error it
+  prints the failed statement and applies nothing. Refuses a migration older than the newest one
+  the database has run, which would never be applied: docs/standards/database.md §4 says what to do.
+  The server refuses to start while a migration is missing.`,
   'sync-permissions.ts': `Usage: bun run db:sync-permissions
   Brings the permissions table of DATABASE_URL in step with the code (src/permissions.ts): adds new
   keys, updates labels and groups, retires API permissions the code no longer declares (never

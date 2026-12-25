@@ -45,7 +45,7 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "bun scripts/db-check.ts",
     "deps:audit": "bun scripts/deps-audit.ts",
-    "db:migrate": "drizzle-kit migrate && bun scripts/sync-permissions.ts",
+    "db:migrate": "bun scripts/migrate.ts",
     "db:sync-permissions": "bun scripts/sync-permissions.ts",
     "db:studio": "drizzle-kit studio",
     "seed:admin": "bun scripts/seed-admin.ts",

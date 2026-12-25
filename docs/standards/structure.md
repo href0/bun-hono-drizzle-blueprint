@@ -65,10 +65,11 @@ src/
 │   ├── append-only.repository.ts # AppendOnlyRepository: record tables (append + read)
 │   ├── read-only.repository.ts  # ReadOnlyRepository: reference views (read only)
 │   ├── row-scope.ts             # scopeUserId(): the signed-in user a row scope is about; refuses without one (D107)
-│   ├── unique-violation.ts      # isUniqueViolation(): SQLSTATE 23505 → services throw ConflictError
+│   ├── unique-violation.ts      # isUniqueViolation(): SQLSTATE 23505 → services throw ConflictError; hasSqlState()
 │   ├── transaction-host.ts      # TransactionHost (active transaction or pool), afterCommit() (work after the outermost commit, D63), runInFakeTransaction() for service tests
 │   ├── transactional.decorator.ts # @Transactional() and runInTransaction()
 │   ├── health-probe.ts          # pingDatabase() for health checks
+│   ├── migration-gaps.ts        # findMigrationGaps(): the migrations of the code the database has not run; the server and db:migrate refuse on them (D116–D118)
 │   ├── seeds/                   # seed-admin.ts (`bun run seed:admin`)
 │   ├── maintenance/             # purge-refresh-tokens.ts (`bun run auth:purge-tokens`: the purge and the count it shows first)
 │   ├── rbac/                    # default-role.ts (the system role user of every new user, D59); super-admins.ts (who else can still sign in as super admin: the anti-lockout rule of rbac and users); permission-sync.ts: the permission registry into `permissions` + the system roles (`bun run db:sync-permissions`, run by `db:migrate`), the start check
@@ -119,9 +120,9 @@ src/
 ```
 test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
-├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), table-conventions.ts (+ table-conventions.test.ts; schemaViolations(): the table conventions, R25), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono, asUser(id, fn) for a scoped repository), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique for test:int)
+├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), table-conventions.ts (+ table-conventions.test.ts; schemaViolations(): the table conventions, R25), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono, asUser(id, fn) for a scoped repository), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique, runProcess, resetMigrationTable for test:int)
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
-├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, shutdown, startup, redis, auth, rbac, projects (example), … (*.int.ts)
+├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, migrate, shutdown, startup, redis, auth, rbac, projects (example), … (*.int.ts)
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
 ├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel, webhook vendor, cache prefix, public routes and tables without editing src/core, on the real pipeline (D101–D106)
@@ -155,6 +156,7 @@ scripts/
 ├── with-env.ts                  # `bun run env <environment> <command>`: a script with only .env.<environment> loaded (D62)
 ├── acceptance.ts                # `bun run acceptance`: per setup combination a fresh clone through setup, every scaffold variant (the wizard answered by the runner), a database, a server, HTTP, Docker (manual-acceptance.md)
 ├── seed-admin.ts                # `bun run seed:admin --email <email>`
+├── migrate.ts                   # `bun run db:migrate`: the migrations, then the permission registry (D119)
 ├── sync-permissions.ts          # `bun run db:sync-permissions`: the permission registry into the database (also the second half of `db:migrate`)
 ├── db-check.ts                  # `bun run db:check`: every schema change has its migration (R92)
 ├── deps-audit.ts                # `bun run deps:audit`: no high or critical vulnerability in production dependencies (R94)
@@ -167,6 +169,9 @@ scripts/
 ├── lib/git-hooks.ts             # Are the Husky hooks active (core.hooksPath)? bun run setup warns when not (+ lib/git-hooks.test.ts)
 ├── lib/read-secret.ts           # CLI secrets: masked through the Prompter or the first line of piped stdin, never argv or env
 ├── lib/safe-error.ts            # What scripts that open the database print for an unexpected error: no query values (D86; + lib/safe-error.test.ts)
+├── lib/migrate.ts               # What db:migrate does and prints (tested on a database: test/integration/migrate.int.ts)
+├── lib/postgres-notice.ts       # The messages of PostgreSQL db:migrate prints, e.g. RAISE WARNING (+ lib/postgres-notice.test.ts)
+├── lib/sync-permissions.ts      # The permission sync of db:sync-permissions and db:migrate
 ├── lib/admin-questions.ts       # What bun run seed:admin asks in a terminal: email, name, password twice (+ lib/admin-questions.test.ts)
 ├── lib/cli-args.ts              # The command line of every script: --help / -h → usage, exit 0, before any work; unknown option → exit 1 (+ lib/cli-args.test.ts)
 ├── lib/confirmations.ts         # What openapi:update and auth:purge-tokens show and ask in a terminal before they write (+ lib/confirmations.test.ts)
