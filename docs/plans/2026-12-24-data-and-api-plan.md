@@ -2,7 +2,7 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1–3 selesai (PR #37, #38, #39); rilis antara v5.0.0 disiapkan |
+| Status | ACTIVE — Langkah 1–3 selesai (PR #37, #38, #39); rilis antara v5.0.0 di-commit, acceptance 1–4 lulus, menunggu PR |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
@@ -176,3 +176,4 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-25 | 3 | PR #39 di-merge (`142e120`, `87cabf1`), CI hijau termasuk job `docker`. Rilis antara: v5.0.0, karena proyek turunan harus menambah `await` di test dan mengganti kolom `numeric(` |
 | 2026-12-25 | 3 | Panduan upgrade v5.0.0 dicoba pada dua proyek dari v4.0.0 (dengan gateway partner; tanpa gateway dan dengan modul contoh), masing-masing dengan modul scaffold, kolom desimal, dan test sendiri: tanpa konflik, semua gate dan `test:int` hijau, dan database berisi data lama terbawa. Dua petunjuk di changelog salah dan diperbaiki: mengganti seluruh migrasi dengan teks `0012` membuang `amount` tanpa ada gate yang tahu, dan `await expect(asyncFunction).toThrow()` ditolak lint |
 | 2026-12-25 | 3 | Review terpisah seluruh rentang sejak v4.0.0 (119 file) untuk rilis v5.0.0: tidak ada temuan di kode; dua "should fix" di changelog (pembulatan diam-diam saat tipe kolom desimal diubah, dan file yang ikut berubah bila `drizzle.config.ts` diubah) diperbaiki, lalu APPROVED untuk isi `87867c0e`. Dua petunjuk kecil masuk backlog (`decisions.md` §3) |
+| 2026-12-25 | 3 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada commit rilis `25b9294`: tahap A–C lulus di keempat kombinasi, 112/112 langkah, 3m50s; tahap D dilewati karena Docker tidak berjalan |
