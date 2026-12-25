@@ -44,7 +44,7 @@ src/
 │   ├── app/                     # build-app.ts: buildApp(parts), the request pipeline around the parts of a project (D106)
 │   ├── cache/                   # Redis client (SafeRedis), CacheService, CACHE_KEYS / CACHE_TTL, defineCachePrefix() (keys kept outside core, D103)
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
-│   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, decimal.dto.ts (decimalField), list-query.dto.ts (sort, q, filters of a list — http-contract.md §8)
+│   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, decimal.dto.ts (decimalField), list-query.dto.ts (sort, q, filters of a list — http-contract.md §8), cursor-query.dto.ts (the same with a cursor, D120)
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
@@ -97,6 +97,7 @@ src/
 │   ├── projects/                # Example parent of dependent modules (removed by `bun run setup` unless --keep-examples)
 │   │   ├── project-tasks/       # Example dependent 1:N (/api/v1/projects/:projectId/tasks, /api/v1/project-tasks/:id)
 │   │   ├── project-budgets/     # Example dependent 1:1 (/api/v1/projects/:projectId/budget, /api/v1/project-budgets/:id)
+│   │   ├── project-comments/    # Example dependent 1:N with a cursor list (/api/v1/projects/:projectId/comments, /api/v1/project-comments/:id)
 │   ├── rbac/                    # rbac.service.ts = effective permissions of a user, cached per user, and `forget` (D52–D53, D63); rbac-access.service.ts = every change of roles / role mappings / per-user grants, per item and the checklist replaces (D68–D75); admin API /roles + /permissions (rbac-roles.*, rbac-permissions.*), /users/:id/roles + /users/:id/permissions (rbac-user-access.*), GET /me/permissions (rbac-me.routes.ts); rbac-replace.* = the checklist replace (diffIds, body and answer schemas, D72); rbac-grant-guard.util.ts = no escalation (giving and taking), super_admin only by a super admin; rbac-scope.util.ts = the one filter of every RBAC query (D56)
 │   ├── user-posts/              # Example module consuming an outbound adapter (/api/v1/users/:id/external-posts) (removed by `bun run setup` unless --keep-examples)
 │   └── users/                   # Reference standalone-table module (/api/v1/users)

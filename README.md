@@ -38,7 +38,7 @@ bun run setup          # wizard: nama, judul, deskripsi, pertahankan contoh? →
 # atau dengan flag:
 bun run setup my-backend --title "My Backend API" --description "Deskripsi singkat" # --dry-run untuk preview
 #    modul contoh orders (header + detail), projects (parent + dependent project-tasks /
-#    project-budgets), contoh webhook vendor (demo-pay + payment-notifications) dan contoh
+#    project-budgets / project-comments), contoh webhook vendor (demo-pay + payment-notifications) dan contoh
 #    outbound (jsonplaceholder + user-posts) dihapus & migrasi dibuat ulang dari awal;
 #    tambahkan --keep-examples untuk mempertahankannya sebagai referensi
 # atau via AI agent (Claude Code): /init-project my-backend

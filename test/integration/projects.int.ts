@@ -1,19 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import postgres, { type TransactionSql } from 'postgres';
 import { createApp } from '../../src/app';
 import { databaseConfig } from '../../src/config';
 import { signAccessToken } from '../../src/core/security/jwt';
-import { db } from '../../src/database/connection';
-import { projects } from '../../src/database/schema';
+import { db, sqlClient } from '../../src/database/connection';
+import { projectComments, projects } from '../../src/database/schema';
+import { ProjectCommentsRepository } from '../../src/modules/projects/project-comments/project-comments.repository';
 import { UsersRepository } from '../../src/modules/users/users.repository';
+import { parseInstant } from '../../src/utils/datetime.util';
 import { asActor, rejectionOf, unique } from '../helpers/integration';
+import { asUser } from '../helpers/signed-in';
+import { createSqlRecorder } from '../helpers/sql-recorder';
 
 /**
  * Example module — projects belong to the user who created them (D108), through createApp() on a
- * real PostgreSQL: another user gets a 404 on every route of the project, its tasks and its budget,
- * although both hold every permission. And migration 0012, which gives existing projects an owner.
+ * real PostgreSQL: another user gets a 404 on every route of the project, its tasks, comments and
+ * budget, although both hold every permission. The comments are the example of a cursor list
+ * (D120). And migration 0012, which gives existing projects an owner.
  * Removed with the modules by `bun run setup <name>`.
  */
 
@@ -26,7 +31,18 @@ interface Answer {
   data: { id: string; name: string } & Record<string, unknown>;
   list: { id: string }[];
   total: number | undefined;
+  next: string | null | undefined;
 }
+
+interface PlanNode {
+  'Node Type': string;
+  'Relation Name'?: string;
+  'Index Name'?: string;
+  'Index Cond'?: string;
+  'Actual Rows': number;
+  Plans?: PlanNode[];
+}
+const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodesOf)];
 
 // Every permission for everyone: what separates the two users is ownership alone, and a super admin
 // does not see more on these routes (D109).
@@ -54,12 +70,16 @@ const signUp = async (): Promise<Caller> => {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      const json = (await res.json()) as { data: unknown; meta?: { total_items: number } };
+      const json = (await res.json()) as {
+        data: unknown;
+        meta?: { total_items?: number; next_cursor?: string | null };
+      };
       return {
         status: res.status,
         data: json.data as Answer['data'],
         list: json.data as Answer['list'],
         total: json.meta?.total_items,
+        next: json.meta?.next_cursor,
       };
     },
   };
@@ -74,16 +94,18 @@ describe('projects belong to their owner (D108)', () => {
     bob = await signUp();
   });
 
-  /** A project of ada with a task and a budget. */
+  /** A project of ada with a task, a comment and a budget. */
   const adasProject = async () => {
     const project = (await ada.call('POST', '/projects', { name: unique('project') })).data.id;
     const task = (await ada.call('POST', `/projects/${project}/tasks`, { name: 'Task' })).data.id;
     const budget = (await ada.call('PUT', `/projects/${project}/budget`, { name: 'Q1' })).data.id;
-    return { project, task, budget };
+    const comment = (await ada.call('POST', `/projects/${project}/comments`, { body: 'Hello' }))
+      .data.id;
+    return { project, task, budget, comment };
   };
 
   it('another user gets a 404 on every route of the project and its dependents', async () => {
-    const { project, task, budget } = await adasProject();
+    const { project, task, budget, comment } = await adasProject();
     const routes: [string, string, unknown?][] = [
       ['GET', `/projects/${project}`],
       ['PATCH', `/projects/${project}`, { name: 'taken' }],
@@ -93,6 +115,11 @@ describe('projects belong to their owner (D108)', () => {
       ['GET', `/project-tasks/${task}`],
       ['PATCH', `/project-tasks/${task}`, { name: 'taken' }],
       ['DELETE', `/project-tasks/${task}`],
+      ['GET', `/projects/${project}/comments`],
+      ['POST', `/projects/${project}/comments`, { body: 'taken' }],
+      ['GET', `/project-comments/${comment}`],
+      ['PATCH', `/project-comments/${comment}`, { body: 'taken' }],
+      ['DELETE', `/project-comments/${comment}`],
       ['GET', `/projects/${project}/budget`],
       ['PUT', `/projects/${project}/budget`, { name: 'taken' }],
       ['DELETE', `/projects/${project}/budget`],
@@ -166,6 +193,117 @@ describe('the amount of a budget is an exact decimal (D113)', () => {
   });
 });
 
+describe('the comments of a project are a cursor list (D120)', () => {
+  let ada: Caller;
+  let project: string;
+  let path: string;
+  beforeAll(async () => {
+    ada = await signUp();
+    project = (await ada.call('POST', '/projects', { name: unique('comments') })).data.id;
+    path = `/projects/${project}/comments`;
+  });
+
+  /** Comments at these moments of one second, given as its fraction. */
+  const comments = async (fractions: string[]): Promise<void> => {
+    await db.insert(projectComments).values(
+      fractions.map((fraction) => ({
+        projectId: project,
+        body: fraction,
+        createdAt: parseInstant(`2026-10-05T03:00:00.${fraction}Z`),
+        createdBy: 'system',
+        updatedBy: 'system',
+      })),
+    );
+  };
+  const inOrder = async (): Promise<string[]> =>
+    (
+      await db
+        .select({ id: projectComments.id })
+        .from(projectComments)
+        .where(and(eq(projectComments.projectId, project), sql`deleted_at is null`))
+        .orderBy(sql`created_at desc, id desc`)
+    ).map((row) => row.id);
+
+  it('repeats and skips nothing while comments arrive, also within one microsecond', async () => {
+    await comments(['000001', '000001', '000001', '000002', '000999', '001', '5']);
+    const before = await inOrder();
+
+    const seen: string[] = [];
+    let next: string | null | undefined;
+    while (next !== null) {
+      const page = await ada.call('GET', `${path}?per_page=2${next ? `&cursor=${next}` : ''}`);
+      expect(page.status).toBe(200);
+      seen.push(...page.list.map((row) => row.id));
+      next = page.next;
+      // Newer than everything read so far: `?page=2` would now repeat a row.
+      await ada.call('POST', path, { body: 'in between' });
+    }
+    expect(seen).toEqual(before);
+  });
+
+  it('a filter holds on every page, and a deleted comment is on none', async () => {
+    const range = 'created_from=2026-10-05T03:00:00Z&created_to=2026-10-05T03:00:00.002Z';
+    const all = await ada.call('GET', `${path}?${range}`);
+    expect(all.list).toHaveLength(6);
+    expect(all.next).toBeNull();
+    const first = await ada.call('GET', `${path}?per_page=3&${range}`);
+    await ada.call('DELETE', `/project-comments/${all.list[4]?.id ?? ''}`);
+    const second = await ada.call('GET', `${path}?per_page=3&${range}&cursor=${first.next ?? ''}`);
+    expect(second.list).toEqual([all.list[3], all.list[5]]);
+  });
+
+  it('a broken cursor, or one of the other direction, is a 400', async () => {
+    const { next } = await ada.call('GET', `${path}?per_page=1`);
+    for (const query of ['cursor=nope', `cursor=${next ?? ''}&sort=created_at`, 'page=2']) {
+      expect([query, (await ada.call('GET', `${path}?${query}`)).status]).toEqual([query, 400]);
+    }
+    expect((await ada.call('GET', `${path}?cursor=${next ?? ''}&sort=-created_at`)).status).toBe(
+      200,
+    );
+  });
+
+  it('a cursor of somebody else opens nothing: the project stays a 404', async () => {
+    const { next } = await ada.call('GET', `${path}?per_page=1`);
+    const bob = await signUp();
+    expect((await bob.call('GET', `${path}?cursor=${next ?? ''}`)).status).toBe(404);
+  });
+
+  it('a page deep in the list reads its own rows from the index, not the ones before it', async () => {
+    await sqlClient`
+      insert into project_comments (id, project_id, body, created_at, created_by, updated_by)
+      select gen_random_uuid(), ${project}, 'bulk', timestamptz '2026-01-01' + n * interval '1 second', 'system', 'system'
+      from generate_series(1, 20000) n`;
+    await sqlClient`analyze project_comments`;
+    const start = Buffer.from(
+      JSON.stringify(['-created_at,id', '2026-01-01T01:00:00Z', project]),
+    ).toString('base64url');
+
+    // The statement of the repository itself, recorded and then explained on the real table.
+    const recorder = createSqlRecorder();
+    recorder.respondWith([[project]]);
+    await asUser(ada.id, () =>
+      new ProjectCommentsRepository(recorder.txHost).findProjectCommentList(project, {
+        perPage: 20,
+        cursor: start,
+      }),
+    );
+    const { sql: statement, params } = recorder.statements.at(1) ?? { sql: '', params: [] };
+    const [plan] = await sqlClient.unsafe<{ 'QUERY PLAN': [{ Plan: PlanNode }] }[]>(
+      `explain (analyze, format json) ${statement}`,
+      params as never[],
+    );
+    const nodes = nodesOf(plan['QUERY PLAN'][0].Plan);
+    const read = nodes.filter((node) => node['Relation Name'] === 'project_comments');
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatchObject({
+      'Index Name': 'project_comments_project_created_idx',
+      'Actual Rows': 21,
+    });
+    expect(read[0]['Index Cond']).toContain('ROW(created_at, id) <');
+    expect(nodes.map((node) => node['Node Type'])).not.toContain('Sort');
+  });
+});
+
 const MIGRATION = 'drizzle/0012_project_owner.sql';
 
 class Rollback extends Error {}
@@ -186,6 +324,7 @@ const beforeOwners = async (fn: (sql: TransactionSql) => Promise<void>): Promise
       await sql.unsafe('alter table projects drop column owner_id');
       await sql.unsafe('delete from project_tasks');
       await sql.unsafe('delete from project_budgets');
+      await sql.unsafe('delete from project_comments');
       await sql.unsafe('delete from projects');
       await fn(sql);
       throw new Rollback();

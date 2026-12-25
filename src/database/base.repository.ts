@@ -1,9 +1,11 @@
 import { and, count, desc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { getActor } from '../core/context/request-context';
+import type { CursorQuery } from '../core/dto/cursor-query.dto';
 import type { ListQuery } from '../core/dto/list-query.dto';
 import { InternalServerError } from '../core/errors';
 import { AuditedRepository, type AuditedTable, type AuditOptions } from './audited.repository';
+import { cursorPage, type CursorColumns, type CursorPage } from './cursor-list';
 import { listPage, type ListColumns } from './list-query';
 import { asOneCondition } from './row-scope';
 import { NOW } from './schema/columns';
@@ -169,6 +171,25 @@ export abstract class BaseRepository<
       page: (orderBy, condition) =>
         this.findPage({ page: query.page, perPage: query.perPage, orderBy, where: condition }),
       count: (condition) => this.count(condition),
+    });
+  }
+
+  /**
+   * A cursor list (D120): the page after `query.cursor`, under the conditions of `findList`, and
+   * the cursor of the next one. No total. Default order: `created_at DESC, id DESC`.
+   */
+  async findCursorList<TField extends string>(
+    query: CursorQuery<TField>,
+    columns: CursorColumns<TField>,
+    where?: SQL,
+  ): Promise<CursorPage<TTable['$inferSelect']>> {
+    return cursorPage({
+      query,
+      columns,
+      table: this.table,
+      newestBy: this.table.createdAt,
+      where,
+      page: (request) => this.findPage({ page: 1, ...request }),
     });
   }
 

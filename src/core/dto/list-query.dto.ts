@@ -44,11 +44,12 @@ export type InstantRangeShape<TPrefix extends string> = Record<
 >;
 
 /**
- * `sort`: comma-separated wire names (snake_case), `-` for descending, at most `MAX_SORT_KEYS`,
- * each one once, only from `sortable` (camelCase). Absent = the repository's default order.
+ * `sort`: comma-separated wire names (snake_case), `-` for descending, at most `max` (a cursor
+ * list: 1), each one once, only from `sortable` (camelCase). Absent = the repository's default order.
  */
 export const sortQueryField = <TField extends string>(
   sortable: readonly [TField, ...TField[]],
+  { max = MAX_SORT_KEYS }: { max?: number } = {},
 ): SortQueryField<TField> => {
   const byWire = new Map(sortable.map((field) => [toSnakeCase(field), field]));
   const allowed = [...byWire.keys()].join(', ');
@@ -56,10 +57,10 @@ export const sortQueryField = <TField extends string>(
     .string()
     .transform((raw, ctx): SortKey<TField>[] => {
       const parts = raw.split(',').map((part) => part.trim());
-      if (parts.length > MAX_SORT_KEYS) {
+      if (parts.length > max) {
         ctx.addIssue({
           code: 'custom',
-          message: `At most ${String(MAX_SORT_KEYS)} sort keys`,
+          message: `At most ${String(max)} sort key${max === 1 ? '' : 's'}`,
         });
         return z.NEVER;
       }
@@ -86,7 +87,7 @@ export const sortQueryField = <TField extends string>(
     .optional()
     .meta({
       type: 'string',
-      description: `Comma-separated, \`-\` = descending, at most ${String(MAX_SORT_KEYS)}; allowed: ${allowed}. Default: newest first`,
+      description: `${max === 1 ? 'One field' : 'Comma-separated'}, \`-\` = descending${max === 1 ? '' : `, at most ${String(max)}`}; allowed: ${allowed}. Default: newest first`,
       example: `-${toSnakeCase(sortable[0])}`,
     });
 };

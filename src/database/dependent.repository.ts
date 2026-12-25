@@ -2,9 +2,11 @@ import { and, count, desc, eq, exists, getTableColumns, isNotNull, isNull, sql }
 import type { SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { getActor } from '../core/context/request-context';
+import type { CursorQuery } from '../core/dto/cursor-query.dto';
 import type { ListQuery } from '../core/dto/list-query.dto';
 import { InternalServerError, NotFoundError } from '../core/errors';
 import { AuditedRepository, type AuditOptions, type AuditParent } from './audited.repository';
+import { cursorPage, type CursorColumns, type CursorPage } from './cursor-list';
 import { listPage, type ListColumns } from './list-query';
 import {
   MANAGED_COLUMNS,
@@ -161,6 +163,23 @@ export abstract class DependentRepository<
           where: condition,
         }),
       count: (condition) => this.countForParent(parentId, condition),
+    });
+  }
+
+  /** A cursor list (D120) over the parent's live rows, like `BaseRepository.findCursorList`. */
+  async findCursorListForParent<TField extends string>(
+    parentId: string,
+    query: CursorQuery<TField>,
+    columns: CursorColumns<TField>,
+    where?: SQL,
+  ): Promise<CursorPage<Row<TTable>>> {
+    return cursorPage({
+      query,
+      columns,
+      table: this.table,
+      newestBy: this.table.createdAt,
+      where,
+      page: (request) => this.findPageForParent(parentId, { page: 1, ...request }),
     });
   }
 

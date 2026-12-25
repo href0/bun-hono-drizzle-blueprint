@@ -215,12 +215,14 @@ const EXAMPLE_MODULES: ExampleModule[] = [
     ],
   },
   {
-    label: 'projects + project-tasks (1:N) + project-budgets (1:1) (dependent modules example)',
+    label:
+      'projects + project-tasks (1:N) + project-budgets (1:1) + project-comments (cursor list) (dependent modules example)',
     paths: [
       'src/modules/projects',
       'src/database/schema/domain/projects.schema.ts',
       'src/database/schema/domain/project-tasks.schema.ts',
       'src/database/schema/domain/project-budgets.schema.ts',
+      'src/database/schema/domain/project-comments.schema.ts',
       'test/projects.e2e.test.ts',
       'test/integration/projects.int.ts',
     ],
@@ -233,6 +235,10 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       {
         file: 'src/database/schema/domain/index.ts',
         line: "export * from './project-budgets.schema';",
+      },
+      {
+        file: 'src/database/schema/domain/index.ts',
+        line: "export * from './project-comments.schema';",
       },
       {
         file: 'src/app.ts',
@@ -250,6 +256,10 @@ const EXAMPLE_MODULES: ExampleModule[] = [
         file: 'src/app.ts',
         line: "import {\n  projectBudgetsParentRouter,\n  projectBudgetsRouter,\n} from './modules/projects/project-budgets/project-budgets.routes';",
       },
+      {
+        file: 'src/app.ts',
+        line: "import {\n  projectCommentsParentRouter,\n  projectCommentsRouter,\n} from './modules/projects/project-comments/project-comments.routes';",
+      },
       { file: 'src/app.ts', line: "  v1.route('/projects', projectsRouter);" },
       {
         file: 'src/app.ts',
@@ -262,12 +272,18 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       },
       { file: 'src/app.ts', line: "  v1.route('/project-budgets', projectBudgetsRouter);" },
       {
+        file: 'src/app.ts',
+        line: "  v1.route('/projects/:projectId/comments', projectCommentsParentRouter);",
+      },
+      { file: 'src/app.ts', line: "  v1.route('/project-comments', projectCommentsRouter);" },
+      {
         file: 'src/permissions.ts',
         line: [
           '// Example modules (parent + dependents 1:N / 1:1): removed by `bun run setup <name>` unless --keep-examples.',
           "import { PROJECT_PERMISSIONS } from './modules/projects/projects.permissions';",
           "import { PROJECT_TASK_PERMISSIONS } from './modules/projects/project-tasks/project-tasks.permissions';",
           "import { PROJECT_BUDGET_PERMISSIONS } from './modules/projects/project-budgets/project-budgets.permissions';",
+          "import { PROJECT_COMMENT_PERMISSIONS } from './modules/projects/project-comments/project-comments.permissions';",
         ].join('\n'),
       },
       {
@@ -276,6 +292,7 @@ const EXAMPLE_MODULES: ExampleModule[] = [
           '  ...PROJECT_PERMISSIONS.all,',
           '  ...PROJECT_TASK_PERMISSIONS.all,',
           '  ...PROJECT_BUDGET_PERMISSIONS.all,',
+          '  ...PROJECT_COMMENT_PERMISSIONS.all,',
         ].join('\n'),
       },
       {
@@ -289,6 +306,10 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       {
         file: 'docs/standards/structure.md',
         line: '│   │   ├── project-budgets/     # Example dependent 1:1 (/api/v1/projects/:projectId/budget, /api/v1/project-budgets/:id)',
+      },
+      {
+        file: 'docs/standards/structure.md',
+        line: '│   │   ├── project-comments/    # Example dependent 1:N with a cursor list (/api/v1/projects/:projectId/comments, /api/v1/project-comments/:id)',
       },
     ],
   },

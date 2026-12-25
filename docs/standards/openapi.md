@@ -51,7 +51,7 @@ productRoutes.post(
 ```
 
 - `response.data`: wrapped in the success envelope (`success`, `status_code`, `message`, `data`).
-- `response.paginatedItem`: one item of a list; becomes `data: item[]` + `meta` (`PaginationMeta`).
+- `response.paginatedItem`: one item of a list; becomes `data: item[]` + `meta` (`PaginationMeta`). `response.cursorItem`: the same for a cursor list, with `CursorMeta` ([http-contract.md](http-contract.md) §8).
 - `response.message`: required — the same `*_MESSAGES` constant the controller passes to `ApiResponse`; an array when one status may carry several (one per health state, `received` / `duplicate`).
 - `alsoResponds`: another success status with the same data (an upsert: `201` created, `200` updated), each with its message.
 - `errors`: only the **domain** errors this route returns — `404` stands for its default code (`ERR_NOT_FOUND`; 400 → `ERR_BAD_REQUEST`, 502 → `ERR_EXT_ERROR` + `ERR_EXT_UNREACHABLE`, … `DEFAULT_ERROR_CODES`), `{ status, codes }` lists other codes (`ERR_AUTH_INVALID_CREDENTIALS`, `ERR_SELF_LOCKOUT_FORBIDDEN`). Do not list what the platform documents itself: 400 / 413 of `validate()`, 401 / 403 of authentication and the permission guards, 429 / 500.

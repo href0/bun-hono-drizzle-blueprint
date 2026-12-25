@@ -17,6 +17,7 @@ import { ORDER_PERMISSIONS } from './modules/orders/orders.permissions';
 import { PROJECT_PERMISSIONS } from './modules/projects/projects.permissions';
 import { PROJECT_TASK_PERMISSIONS } from './modules/projects/project-tasks/project-tasks.permissions';
 import { PROJECT_BUDGET_PERMISSIONS } from './modules/projects/project-budgets/project-budgets.permissions';
+import { PROJECT_COMMENT_PERMISSIONS } from './modules/projects/project-comments/project-comments.permissions';
 // scaffold:permission-imports — `bun run scaffold` adds the permissions of new modules above this line; keep it.
 
 /**
@@ -39,5 +40,6 @@ export const PERMISSION_REGISTRY: readonly PermissionDefinition[] = [
   ...PROJECT_PERMISSIONS.all,
   ...PROJECT_TASK_PERMISSIONS.all,
   ...PROJECT_BUDGET_PERMISSIONS.all,
+  ...PROJECT_COMMENT_PERMISSIONS.all,
   // scaffold:permissions — `bun run scaffold` adds the permissions of new modules above this line; keep it.
 ];

@@ -64,4 +64,12 @@ describe('ApiResponse (Unit)', () => {
     expect(json.meta.total_pages).toBe(5);
     expect(json.data[0]?.item_name).toBe('Product A');
   });
+
+  it('should write the meta of a cursor list, with null on the last page', () => {
+    const metaOf = (nextCursor: string | null): unknown =>
+      new ApiResponse([], 'List retrieved', 200, { perPage: 10, nextCursor }).toJSON().meta;
+
+    expect(metaOf('someCursor_-x')).toEqual({ per_page: 10, next_cursor: 'someCursor_-x' });
+    expect(metaOf(null)).toEqual({ per_page: 10, next_cursor: null });
+  });
 });

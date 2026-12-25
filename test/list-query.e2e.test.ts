@@ -9,21 +9,24 @@ import { authorize, createTestApp } from './helpers/authorized-app';
  * The list convention on every paginated endpoint (D41, R85) — found in the OpenAPI document, so a
  * new list (a module of `bun run scaffold` included) is covered without being named here: it
  * documents `sort`, refuses a column outside its allowlist and an unknown parameter before any
- * service runs (validation is the first thing after authentication).
+ * service runs (validation is the first thing after authentication). It takes `page` or `cursor`
+ * (D120), and its `meta` is the one that belongs to it.
  */
+
+type Properties = Partial<Record<string, { $ref?: string }>>;
 
 /** An operation as the document has it: any status, media type or method may be absent. */
 interface Operation {
   parameters?: { in: string; name: string }[];
   responses: Partial<
-    Record<string, { content?: Partial<Record<string, { schema?: { properties?: object } }>> }>
+    Record<string, { content?: Partial<Record<string, { schema?: { properties?: Properties } }>> }>
   >;
 }
 
 const ANY_ID = '0192f1d0-0000-7000-8000-0000000000ff';
 
 let admin: Hono;
-let lists: { path: string; operation: Operation }[] = [];
+let lists: { path: string; operation: Operation; meta: string | undefined }[] = [];
 
 beforeAll(async () => {
   const app = createApp();
@@ -37,7 +40,7 @@ beforeAll(async () => {
     return operation !== undefined &&
       schema?.properties !== undefined &&
       'meta' in schema.properties
-      ? [{ path, operation }]
+      ? [{ path, operation, meta: schema.properties['meta']?.$ref?.split('/').at(-1) }]
       : [];
   });
   admin = await authorize(createTestApp(), 'super_admin');
@@ -73,6 +76,17 @@ describe('every paginated list follows the list convention (D41, R85)', () => {
         ),
     );
     expect(withoutSort.map((list) => list.path)).toEqual([]);
+  });
+
+  it('each one takes page or cursor, never both, and answers with the meta of its kind', () => {
+    const kinds = lists.map(({ path, operation, meta }) => {
+      const names = (operation.parameters ?? []).map((parameter) => parameter.name);
+      const paging = ['page', 'cursor'].filter((name) => names.includes(name)).join(' and ');
+      return `${path}: ${paging} → ${String(meta)}`;
+    });
+    expect(
+      kinds.filter((kind) => !/: (page → PaginationMeta|cursor → CursorMeta)$/.test(kind)),
+    ).toEqual([]);
   });
 
   it('each one refuses an unknown parameter by name (never ignores it)', async () => {

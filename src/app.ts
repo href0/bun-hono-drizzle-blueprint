@@ -39,6 +39,10 @@ import {
   projectBudgetsParentRouter,
   projectBudgetsRouter,
 } from './modules/projects/project-budgets/project-budgets.routes';
+import {
+  projectCommentsParentRouter,
+  projectCommentsRouter,
+} from './modules/projects/project-comments/project-comments.routes';
 // scaffold:imports — `bun run scaffold` adds module and vendor imports above this line; keep it.
 
 /**
@@ -100,6 +104,8 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
   v1.route('/project-tasks', projectTasksRouter);
   v1.route('/projects/:projectId/budget', projectBudgetsParentRouter);
   v1.route('/project-budgets', projectBudgetsRouter);
+  v1.route('/projects/:projectId/comments', projectCommentsParentRouter);
+  v1.route('/project-comments', projectCommentsRouter);
   // scaffold:v1-routes — `bun run scaffold` adds versioned routes above this line; keep it.
 
   // Receivers of the vendors above: each runs behind its vendor's verifier

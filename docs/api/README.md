@@ -38,6 +38,17 @@ List berhalaman menambah `meta`:
 }
 ```
 
+List dengan parameter `cursor` (bukan `page`) tidak punya total. Kirim `next_cursor` sebagai `cursor`, dengan `sort` dan filter yang sama, sampai nilainya `null`:
+
+```json
+{
+  "meta": {
+    "per_page": 20,
+    "next_cursor": null
+  }
+}
+```
+
 Error:
 
 ```json
@@ -71,6 +82,7 @@ Error:
 - [payment-notifications](payment-notifications.md) — 1 endpoint
 - [projects](projects.md) — 6 endpoint
   - [project-budgets](projects/project-budgets.md) — 5 endpoint
+  - [project-comments](projects/project-comments.md) — 6 endpoint
   - [project-tasks](projects/project-tasks.md) — 6 endpoint
 - [rbac](rbac.md) — 27 endpoint
   - [me](rbac/me.md) — 1 endpoint

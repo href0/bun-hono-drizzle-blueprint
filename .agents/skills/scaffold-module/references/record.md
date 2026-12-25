@@ -3,7 +3,7 @@
 Use this variant for high-volume rows that are only ever written once and read back: activity logs, status history, delivery attempts. Read `SKILL.md` first: placeholders, naming, messages, OpenAPI and test rules are the same. This file replaces Steps 2–11 of `SKILL.md`.
 
 - `sequentialPrimaryKey()` (`bigint` identity): cheap inserts in order. It is **never** a public resource id — records are listed and filtered, not fetched by `/:id`.
-- `AppendOnlyRepository`: `append`, `findPage`, `count`, `findList` (the list query, D41); no update, no delete, nothing audited (the table is the record).
+- `AppendOnlyRepository`: `append`, `findPage`, `count`, `findList` (the list query, D41), `findCursorList` (a list that keeps growing, D120); no update, no delete, nothing audited (the table is the record).
 - The table **must** be listed in `APPEND_ONLY_TABLES` (`src/database/schema/append-only-tables.ts`) with its reason — the schema convention test fails otherwise.
 
 ---

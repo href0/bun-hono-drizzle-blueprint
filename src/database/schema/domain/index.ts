@@ -14,3 +14,4 @@ export * from './webhook-events.schema';
 export * from './projects.schema';
 export * from './project-tasks.schema';
 export * from './project-budgets.schema';
+export * from './project-comments.schema';

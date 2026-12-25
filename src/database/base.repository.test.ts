@@ -140,6 +140,32 @@ describe('BaseRepository', () => {
     });
   });
 
+  describe('findCursorList (D120)', () => {
+    const columns = { sort: { code: testOrders.code } };
+
+    it('reads the live rows after the cursor, without an offset and without a count', async () => {
+      const next = anOrder({ id: ORDER_ID.replace(/1$/, '2') });
+      recorder.respondWith([rowOf(testOrders, anOrder()), rowOf(testOrders, next)]);
+      const first = await orders.findCursorList({ perPage: 1 }, columns, eq(testOrders.note, 'x'));
+
+      expect(first.rows).toEqual([anOrder()]);
+      expect(
+        await orders.findCursorList({ perPage: 1, cursor: first.nextCursor ?? '' }, columns),
+      ).toEqual({ rows: [], nextCursor: null });
+      const order = 'order by "test_orders"."created_at" desc, "test_orders"."id" desc';
+      expect(recorder.statements).toEqual([
+        {
+          sql: `select ${COLUMNS} from "test_orders" where ("test_orders"."deleted_at" is null and ("test_orders"."note" = $1)) ${order} limit $2`,
+          params: ['x', 2],
+        },
+        {
+          sql: `select ${COLUMNS} from "test_orders" where ("test_orders"."deleted_at" is null and ("test_orders"."created_at", "test_orders"."id") < ($1, $2)) ${order} limit $3`,
+          params: ['2026-10-05T03:00:00Z', ORDER_ID, 2],
+        },
+      ]);
+    });
+  });
+
   describe('create', () => {
     it('stamps created_by / updated_by with the actor and ignores managed columns from callers', async () => {
       recorder.respondWith([rowOf(testOrders, anOrder())]);
@@ -352,12 +378,14 @@ describe('BaseRepository limited to a scope (D107)', () => {
     recorder.respondWith([], [[0]], []);
     await asSignedIn(OWNER, async () => {
       await documents.findList({ page: 1, perPage: 10 }, { sort: {}, search: [] });
+      await documents.findCursorList({ perPage: 10 }, { sort: {} });
       await documents.findById(DOCUMENT_ID);
     });
 
     expect(sqls()).toEqual([
       expect.stringContaining(`where (${LIVE_AND_OWNED}) order by`) as string,
       `select count(*) from "test_documents" where (${LIVE_AND_OWNED})`,
+      expect.stringContaining(`where (${LIVE_AND_OWNED}) order by`) as string,
       expect.stringContaining(
         `where (${LIVE_AND_OWNED} and "test_documents"."id" = $2) limit $3`,
       ) as string,
@@ -438,6 +466,7 @@ describe('BaseRepository limited to a scope (D107)', () => {
     for (const attempt of [
       () => documents.findById(DOCUMENT_ID),
       () => documents.findPage({ page: 1, perPage: 10 }),
+      () => documents.findCursorList({ perPage: 10 }, { sort: {} }),
       () => documents.count(),
       () => documents.create({ title: 'x' }),
       () => documents.updateById(DOCUMENT_ID, { title: 'x' }),
