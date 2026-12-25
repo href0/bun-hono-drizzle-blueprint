@@ -193,7 +193,7 @@ export const <UPPER_SINGULAR>_PERMISSIONS = crudPermissions('<name>', '<words>')
 
 > Rules for module repositories (which base, no writes around it): `docs/standards/database.md` §6–7.
 
-`BaseRepository` already provides `findById`, `findPage`, `count`, `findList`, `create`, `updateById`, `softDeleteById` and `restoreById`; add only domain lookups, built on `this.scoped(...)`. The list's allowlist (`ListColumns`: sortable fields → columns, the columns `q` searches) and its typed filters live here — `docs/standards/database.md` §6.
+`BaseRepository` already provides `findById`, `findPage`, `count`, `findList`, `findCursorList` (a list that keeps growing, D120), `create`, `updateById`, `softDeleteById` and `restoreById`; add only domain lookups, built on `this.scoped(...)`. The list's allowlist (`ListColumns`: sortable fields → columns, the columns `q` searches) and its typed filters live here — `docs/standards/database.md` §6.
 
 ```typescript
 import { and, eq } from 'drizzle-orm';

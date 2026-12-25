@@ -122,6 +122,23 @@ describe('DependentRepository', () => {
       ]);
     });
 
+    it('findCursorListForParent (D120) checks the parent for every page and stays under it', async () => {
+      const columns = { sort: { createdAt: testOrderNotes.createdAt } };
+      recorder.respondWith(parentIdRow, [...note(), ...note()], parentIdRow, note());
+      const { nextCursor } = await notes.findCursorListForParent(ORDER_ID, { perPage: 1 }, columns);
+      const last = await notes.findCursorListForParent(
+        ORDER_ID,
+        { perPage: 1, cursor: nextCursor ?? '' },
+        columns,
+      );
+
+      expect(last).toEqual({ rows: [aNote()], nextCursor: null });
+      expect(recorder.statements.at(2)).toEqual({ sql: VISIBLE_PARENT, params: [ORDER_ID] });
+      expect(sqls().at(3)).toBe(
+        `select ${NOTE_COLUMNS} from "test_order_notes" where ("test_order_notes"."deleted_at" is null and ${LIVE_PARENT_EXISTS} and "test_order_notes"."order_id" = $1 and ("test_order_notes"."created_at", "test_order_notes"."id") < ($2, $3)) order by "test_order_notes"."created_at" desc, "test_order_notes"."id" desc limit $4`,
+      );
+    });
+
     it('countForParent counts the live rows of the parent', async () => {
       recorder.respondWith(parentIdRow, [[3]]);
 
@@ -149,6 +166,7 @@ describe('DependentRepository', () => {
       for (const read of [
         () => notes.findPageForParent(ORDER_ID, { page: 1, perPage: 10 }),
         () => notes.countForParent(ORDER_ID),
+        () => notes.findCursorListForParent(ORDER_ID, { perPage: 10 }, { sort: {} }),
         () => shipments.findOneForParent(ORDER_ID),
       ]) {
         recorder.reset();

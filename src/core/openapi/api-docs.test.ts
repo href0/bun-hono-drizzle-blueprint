@@ -50,6 +50,20 @@ const buildApp = (): Hono => {
     }),
     (c) => c.text('ok'),
   );
+  app.get(
+    '/events',
+    describeEndpoint({
+      tags: ['Items'],
+      summary: 'Scroll',
+      response: {
+        status: 200,
+        description: 'Page',
+        message: I18N_MESSAGES.SUCCESS,
+        cursorItem: itemSchema,
+      },
+    }),
+    (c) => c.text('ok'),
+  );
   app.get('/undocumented', (c) => c.text('ok'));
   return app;
 };
@@ -113,10 +127,25 @@ describe('buildOpenApiDocument', () => {
     ]);
     expect(doc.paths['/undocumented']).toBeUndefined();
     expect(Object.keys(doc.components.schemas ?? {}).sort()).toEqual([
+      'CursorMeta',
       'ErrorEnvelope',
       'PaginationMeta',
     ]);
     expect(doc.components.securitySchemes).toHaveProperty('bearerAuth');
+  });
+
+  it('wraps the items of a cursor list with the next cursor, null on the last page', async () => {
+    const doc = await buildOpenApiDocument(buildApp(), info);
+    const ok = doc.paths['/events'].get?.responses['200'] as JsonContent;
+
+    expect(ok.content['application/json'].schema.properties).toMatchObject({
+      data: { type: 'array' },
+      meta: { $ref: '#/components/schemas/CursorMeta' },
+    });
+    expect(doc.components.schemas?.['CursorMeta']).toMatchObject({
+      properties: { per_page: { type: 'integer' } },
+      required: ['per_page', 'next_cursor'],
+    });
   });
 
   it('adds the common headers: X-Request-ID / Content-Language / RateLimit-* out, Retry-After on 429', async () => {

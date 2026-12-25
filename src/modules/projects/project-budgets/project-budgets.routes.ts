@@ -39,6 +39,7 @@ parentRouter.put(
   describeEndpoint({
     tags,
     summary: "Save a project's projectBudget (201 created, 200 updated)",
+    description: 'An `amount` that is left out stays as it is; `null` clears it.',
     response: {
       status: 201,
       description: 'Created',

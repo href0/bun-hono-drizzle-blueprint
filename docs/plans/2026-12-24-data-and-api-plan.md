@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1–3 selesai (PR #37, #38, #39); rilis antara v5.0.0 di-commit, acceptance 1–4 lulus, menunggu PR |
+| Status | ACTIVE — Langkah 1–3 selesai (PR #37, #38, #39) dan terbit di v5.0.0; Langkah 4 selesai ditulis, gate hijau, review terpisah APPROVED, menunggu commit |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `87cabf1` (Langkah 1–3 lewat PR #37–#39, CI hijau termasuk job `docker`). Rilis v5.0.0 disiapkan di branch `chore/release-v5.0.0`.
-**Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109 dan D113–D118, semuanya (a); D119; proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7. Sejak 2026-12-25: `db:migrate` memakai script sendiri yang mencetak error-nya, dan rilis antara setelah Langkah 3.
-**Berikutnya**: rilis v5.0.0 (`git-workflow.md` §1.1), lalu Langkah 4, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya*.
+**Posisi repo**: v5.0.0 sudah terbit (`7e4dc86`, PR #40; Langkah 1–3 lewat PR #37–#39). Langkah 4 dikerjakan di branch `feat/cursor-pagination`.
+**Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109, D113–D118, dan D120–D121, semuanya (a); D119; proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7. Sejak 2026-12-25: `db:migrate` memakai script sendiri yang mencetak error-nya, dan rilis antara setelah Langkah 3.
+**Berikutnya**: commit Langkah 4 atas izin user, acceptance 1–4 oleh user, push dan PR. Sesudah di `main`: Langkah 5, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya*.
 
 ## Cakupan
 
@@ -41,12 +41,13 @@
 | D117 | Migrasi yang lebih tua dari yang terakhir dijalankan | (a) `db:migrate` dan server menolak dan menyebutnya; test menjaga urutan jurnal · (b) dijalankan menyusul | **(a)** | Migrator Drizzle melewatinya tanpa pesan. (b) butuh migrator sendiri, dan SQL-nya berjalan di struktur yang berbeda |
 | D118 | Tabel migrasi tidak boleh dibaca | (a) menolak start, menyebut `GRANT` yang kurang · (b) hanya memperingatkan | **(a)** | Dengan (b) penjaganya mati tanpa ada yang tahu |
 | D119 | `db:migrate` yang mencetak error | script sendiri di atas migrator Drizzle | **ya** | `drizzle-kit migrate` hanya keluar dengan kode 1 |
+| D120 | Bentuk `meta` daftar cursor | (a) `per_page` + `next_cursor` (`null` di halaman terakhir) · (b) ditambah `has_more` · (c) ditambah total | **(a)** | (b) mengulang isi `next_cursor`. (c) menghitung semua baris di setiap halaman: 47 ms di 200.000 baris, sedangkan halamannya sendiri 0,04 ms |
+| D121 | Modul contohnya | (a) contoh baru `project-comments` · (b) mengubah daftar `project-tasks` · (c) daftar `payment-notifications` | **(a)** | (b) BREAKING: `page` dan total hilang. (c) tidak menguji pemilik data maupun waktu yang sama |
 
 Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 
 | Langkah | Pertanyaan | Usul awal |
 |---|---|---|
-| 4 | Bentuk `meta` daftar cursor dan modul contohnya | `per_page` + `next_cursor`, tanpa total; satu daftar memakai page atau cursor, tidak keduanya |
 | 5 | Kegagalan sebagian saat simpan massal | semua atau tidak sama sekali |
 
 ## Langkah
@@ -56,7 +57,7 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 | 1 | Kepemilikan data | 🔍 | ✅ | `2cfc44a` |
 | 2 | Desimal tepat dan CHECK |  | ✅ | `3df74a8` |
 | 3 | Penjaga struktur database saat start |  | ✅ | `142e120` |
-| 4 | Cursor pagination | 🔍 | ⬜ |  |
+| 4 | Cursor pagination | 🔍 | 👀 |  |
 | 5 | Simpan massal dan nomor unik |  | ⬜ |  |
 | 6 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
 | 7 | Dokumen akhir, keputusan ke `decisions.md`, rilis |  | ⬜ |  |
@@ -116,11 +117,11 @@ Dua hal yang harus dijaga:
 
 **Selesai bila**:
 
-- [ ] Baris baru yang masuk di antara dua halaman tidak membuat baris terulang atau terlewat, termasuk baris dengan waktu yang sama
-- [ ] Cursor rusak atau dari urutan lain = 400, bukan 500
-- [ ] `EXPLAIN` di database lokal: halaman dalam memakai index, bukan membaca semua baris
-- [ ] `openapi:check`: hanya perubahan `safe`; `openapi:update` dijalankan user. Ikut di sana: dokumentasi `PUT …/budget` menyebut bahwa `amount` yang tidak dikirim tetap dan `null` mengosongkan (catatan review Langkah 2)
-- [ ] Gate hijau; `http-contract.md` §8 dan `database.md` §6 diperbarui
+- [x] Baris baru yang masuk di antara dua halaman tidak membuat baris terulang atau terlewat, termasuk baris dengan waktu yang sama
+- [x] Cursor rusak atau dari urutan lain = 400, bukan 500
+- [x] `EXPLAIN` di database lokal: halaman dalam memakai index, bukan membaca semua baris
+- [x] `openapi:check`: hanya perubahan `safe`; `openapi:update` dijalankan user. Ikut di sana: dokumentasi `PUT …/budget` menyebut bahwa `amount` yang tidak dikirim tetap dan `null` mengosongkan (catatan review Langkah 2)
+- [x] Gate hijau; `http-contract.md` §8 dan `database.md` §6 diperbarui
 
 ### Langkah 5 — Simpan massal dan nomor unik
 
@@ -177,3 +178,7 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-25 | 3 | Panduan upgrade v5.0.0 dicoba pada dua proyek dari v4.0.0 (dengan gateway partner; tanpa gateway dan dengan modul contoh), masing-masing dengan modul scaffold, kolom desimal, dan test sendiri: tanpa konflik, semua gate dan `test:int` hijau, dan database berisi data lama terbawa. Dua petunjuk di changelog salah dan diperbaiki: mengganti seluruh migrasi dengan teks `0012` membuang `amount` tanpa ada gate yang tahu, dan `await expect(asyncFunction).toThrow()` ditolak lint |
 | 2026-12-25 | 3 | Review terpisah seluruh rentang sejak v4.0.0 (119 file) untuk rilis v5.0.0: tidak ada temuan di kode; dua "should fix" di changelog (pembulatan diam-diam saat tipe kolom desimal diubah, dan file yang ikut berubah bila `drizzle.config.ts` diubah) diperbaiki, lalu APPROVED untuk isi `87867c0e`. Dua petunjuk kecil masuk backlog (`decisions.md` §3) |
 | 2026-12-25 | 3 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada commit rilis `25b9294`: tahap A–C lulus di keempat kombinasi, 112/112 langkah, 3m50s; tahap D dilewati karena Docker tidak berjalan |
+| 2026-12-25 | 3 | PR #40 di-merge (`c120f33`, `7e4dc86`), CI `main` hijau; tag `v5.0.0` dan GitHub Release terbit |
+| 2026-12-25 | 4 | D120 dan D121 disetujui setelah diukur di PostgreSQL lokal pada 200.000 baris: halaman ke-9.001 dengan `page` 81 ms (dengan index), cursor 0,04 ms, total 47 ms; bentuk `a < x OR (a = x AND id < y)` tetap membaca semua baris sebelumnya (39 ms), jadi dipakai perbandingan baris. Cursor menyimpan mikrodetik: format API (milidetik) melewatkan baris |
+| 2026-12-25 | 4 | `findCursorList` di `BaseRepository` dan `AppendOnlyRepository`, `findCursorListForParent` di `DependentRepository`, di atas `src/database/cursor-list.ts`; contoh `project-comments` + migrasi `0014`. Gate hijau (1.784 test, 99,47%, `test:int` 106, `verify:scaffold`), 13 chaos test tertangkap, `openapi:update` dijalankan user: 0 BREAKING, 6 safe, 1 docs. `verify:scaffold` dan `setup` tanpa contoh (kombinasi 1 dan 3, `--no-db`) berjalan sebelum dua perbaikan kecil terakhir pada pemeriksa cursor. Review terpisah belum dimulai |
+| 2026-12-25 | 4 | Review terpisah, dua putaran: CHANGES REQUESTED (2 "should fix", 6 catatan), lalu APPROVED untuk isi `b9a5fd95`. Yang diperbaiki: aturan bahwa kolom urut tidak boleh berubah nilainya (baris yang `updated_at`-nya berubah di antara dua halaman terlewat atau terulang), seluruh allowlist diperiksa di request pertama, `or` mentah di filter (daftarnya tidak pernah selesai), `bigint` mode `bigint`, dan query `page` yang diterima diam-diam. Dibiarkan: kunci urut kedua pada query buatan tangan diabaikan tanpa pesan; lewat `cursorQuerySchema` tidak bisa terjadi. Gate diulang pada isi itu: 1.788 test (99,47%), `test:int` 106, `verify:scaffold`, `docs:build`, acceptance kombinasi 1 dan 3 `--no-db`; lima chaos test tertangkap |

@@ -266,20 +266,23 @@ A parent is created first as an ordinary standalone module; its children come la
 bun run scaffold module projects                       # the parent, standalone
 bun run scaffold module tasks --parent=projects        # many tasks per project (1:N) → project-tasks
 bun run scaffold module budgets --parent=projects --one   # one budget per project (1:1) → project-budgets
+bun run scaffold module comments --parent=projects     # then changed by hand to a cursor list → project-comments
 ```
 
 ```text
 src/modules/projects/
 ├── projects.{dto,messages,repository,service,controller,transformer,routes}.ts (+ tests)
 ├── project-tasks/     project-tasks.*.ts     → /projects/:projectId/tasks, /project-tasks/:id
-└── project-budgets/   project-budgets.*.ts   → /projects/:projectId/budget, /project-budgets/:id
+├── project-budgets/   project-budgets.*.ts   → /projects/:projectId/budget, /project-budgets/:id
+└── project-comments/  project-comments.*.ts  → /projects/:projectId/comments, /project-comments/:id
 ```
 
 - **Folder**: one level only, files named after the subfolder, the subfolder holds a `DependentRepository` module, and every module name is used once across `src/modules/` (`test/structure.test.ts`) — the parent-singular prefix is what lets two parents each have their `documents`. Parent and dependents count as one module for `no-cross-module-deps`: the parent's service may use a dependent's repository (e.g. a completeness check before submitting) — `no-circular` still forbids cycles.
 
 - **Routes** (shallow nesting): the collection under the parent, a row by its own id — the table in §2.3. The parent always comes from the path, never from the body; no list across parents is generated (add one deliberately, with the owner filter it needs).
 - **The parent rules** live in `DependentRepository` ([database.md](database.md) §6): rows of a deleted parent are hidden (and come back with it), writes lock the parent, the parent reference never changes, changes are audited under the parent.
-- **Ownership** (who may see a parent's rows): return the condition of the parent's `rowScope()` from `parentScope()` in the generated repository, as `project-tasks/` and `project-budgets/` do — another owner's parent then answers 404 for every route of the rows. The CLI does not add it, also when the parent is owned. The whole pattern, the parent's own repository included: [database.md](database.md) §6, *Rows that belong to somebody*. **Parent state** (rows locked once the parent is submitted, …): override `assertParentWritable(parent)`. Add a test for each override.
+- **Ownership** (who may see a parent's rows): return the condition of the parent's `rowScope()` from `parentScope()` in the generated repository, as the three examples do — another owner's parent then answers 404 for every route of the rows. The CLI does not add it, also when the parent is owned. The whole pattern, the parent's own repository included: [database.md](database.md) §6, *Rows that belong to somebody*. **Parent state** (rows locked once the parent is submitted, …): override `assertParentWritable(parent)`. Add a test for each override.
+- **A list that keeps growing** (comments, activity): the generated list takes `page`; change it to a cursor before clients use it ([http-contract.md](http-contract.md) §8, *Cursor lists*), and take `updatedAt` and every field that can be edited out of `<NAME>_SORTABLE`. The CLI has no flag for it.
 - **Delete**: rows are soft-deleted and restorable on their own; a deleted parent hides them without changing them.
 - **Two levels at most**: a dependent's parent is a standalone or header table. Turning an existing standalone table into a dependent (adding the parent column to it) is a hand-written migration, not a CLI run.
 

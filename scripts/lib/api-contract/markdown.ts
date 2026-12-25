@@ -603,6 +603,10 @@ class ContractMarkdown {
         wire({ meta: { currentPage: 1, perPage: 20, totalItems: 1, totalPages: 1 } }),
       ),
       '',
+      'List dengan parameter `cursor` (bukan `page`) tidak punya total. Kirim `next_cursor` sebagai `cursor`, dengan `sort` dan filter yang sama, sampai nilainya `null`:',
+      '',
+      codeBlock('json', wire({ meta: { perPage: 20, nextCursor: null } })),
+      '',
       'Error:',
       '',
       codeBlock(

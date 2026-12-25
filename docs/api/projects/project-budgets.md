@@ -576,6 +576,8 @@ Pesan: `Data anggaran berhasil diambil` (en: `Budget retrieved successfully`)
 
 **Save a project's projectBudget (201 created, 200 updated)**
 
+An `amount` that is left out stays as it is; `null` clears it.
+
 - Access token: `Authorization: Bearer <access_token>`
 - Hanya: permission `project-budgets.update`
 

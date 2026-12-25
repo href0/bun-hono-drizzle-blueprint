@@ -1,6 +1,6 @@
 /**
  * Example dependent modules (D33) — HTTP contract through createApp(): the parent `projects`
- * (standalone), its `project-tasks` (1:N) and its `project-budgets` (1:1), each child in a subfolder
+ * (standalone), its `project-tasks` and `project-comments` (1:N, the second a cursor list) and its `project-budgets` (1:1), each child in a subfolder
  * of the parent, named after it and mounted in shallow nesting (`/projects/:id/tasks`, `/project-tasks/:id`). The services are stubbed with spyOn (never mock.module()); the parent
  * rules (hidden while the parent is deleted, parentScope, locks) are covered in
  * src/database/dependent.repository.test.ts and against PostgreSQL in the integration suite.
@@ -12,8 +12,9 @@ import { Temporal } from 'temporal-polyfill';
 import { authorize, createTestApp } from './helpers/authorized-app';
 import { NotFoundError } from '../src/core/errors';
 import { projectBudgetsService } from '../src/modules/projects/project-budgets/project-budgets.service';
+import { projectCommentsService } from '../src/modules/projects/project-comments/project-comments.service';
 import { projectTasksService } from '../src/modules/projects/project-tasks/project-tasks.service';
-import type { ProjectBudget, ProjectTask } from '../src/database/schema';
+import type { ProjectBudget, ProjectComment, ProjectTask } from '../src/database/schema';
 
 const AT = Temporal.Instant.from('2026-10-05T03:00:00Z');
 const PROJECT_ID = '0192f1d0-0000-7000-8000-000000000001';
@@ -36,6 +37,13 @@ const BUDGET: ProjectBudget = {
   projectId: PROJECT_ID,
   name: 'Q4',
   amount: null,
+  ...audit,
+};
+
+const COMMENT: ProjectComment = {
+  id: '0192f1d0-0000-7000-8000-00000000000c',
+  projectId: PROJECT_ID,
+  body: 'Looks good',
   ...audit,
 };
 
@@ -62,6 +70,13 @@ describe('Projects with tasks (1:N) and a budget (1:1) — example dependent mod
       }),
       spyOn(projectTasksService, 'getProjectTaskById').mockImplementation(async () => TASK),
       spyOn(projectTasksService, 'deleteProjectTask').mockImplementation(async () => undefined),
+      spyOn(projectCommentsService, 'listProjectComments').mockImplementation(async (projectId) => {
+        ensureProject(projectId);
+        return { records: [COMMENT], nextCursor: null };
+      }),
+      spyOn(projectCommentsService, 'getProjectCommentById').mockImplementation(
+        async () => COMMENT,
+      ),
       spyOn(projectBudgetsService, 'getProjectBudget').mockImplementation(async (projectId) => {
         ensureProject(projectId);
         return BUDGET;
@@ -112,6 +127,13 @@ describe('Projects with tasks (1:N) and a budget (1:1) — example dependent mod
     expect((await call('DELETE', `/project-tasks/${TASK.id}`)).status).toBe(200);
   });
 
+  it('comments: a cursor list, whose meta names the next page instead of a total', async () => {
+    const page = await call('GET', `/projects/${PROJECT_ID}/comments?per_page=10`);
+    expect(page.body.data).toMatchObject([{ project_id: PROJECT_ID, body: 'Looks good' }]);
+    expect(page.body.meta).toEqual({ per_page: 10, next_cursor: null });
+    expect((await call('GET', `/project-comments/${COMMENT.id}`)).status).toBe(200);
+  });
+
   it('budget: the 1:1 section in the singular under its project', async () => {
     expect((await call('GET', `/projects/${PROJECT_ID}/budget`)).body.data).toMatchObject({
       name: 'Q4',
@@ -122,6 +144,7 @@ describe('Projects with tasks (1:N) and a budget (1:1) — example dependent mod
 
   it('a project that is missing, deleted or not visible to the caller is a 404 for its children', async () => {
     expect((await call('GET', `/projects/${OTHER_PROJECT}/tasks`)).status).toBe(404);
+    expect((await call('GET', `/projects/${OTHER_PROJECT}/comments`)).status).toBe(404);
     expect((await call('PUT', `/projects/${OTHER_PROJECT}/budget`, { name: 'x' })).status).toBe(
       404,
     );

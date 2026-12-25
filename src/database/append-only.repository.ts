@@ -1,7 +1,9 @@
 import { count, desc, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import type { CursorQuery } from '../core/dto/cursor-query.dto';
 import type { ListQuery } from '../core/dto/list-query.dto';
 import { InternalServerError } from '../core/errors';
+import { cursorPage, type CursorColumns, type CursorPage } from './cursor-list';
 import { listPage, type ListColumns } from './list-query';
 import { defaultTxHost, type TransactionHost } from './transaction-host';
 
@@ -80,6 +82,24 @@ export abstract class AppendOnlyRepository<TTable extends AppendOnlyTable> {
       page: (orderBy, condition) =>
         this.findPage({ page: query.page, perPage: query.perPage, orderBy, where: condition }),
       count: (condition) => this.count(condition),
+    });
+  }
+
+  /**
+   * A cursor list (D120): the page after `query.cursor` and the cursor of the next one. No total.
+   * Default order: `id DESC`, which the primary key serves.
+   */
+  async findCursorList<TField extends string>(
+    query: CursorQuery<TField>,
+    columns: CursorColumns<TField>,
+    where?: SQL,
+  ): Promise<CursorPage<TTable['$inferSelect']>> {
+    return cursorPage({
+      query,
+      columns,
+      table: this.table,
+      where,
+      page: (request) => this.findPage({ page: 1, ...request }),
     });
   }
 }

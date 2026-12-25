@@ -16,6 +16,7 @@
 **Modul turunan**
 
 - [projects/project-budgets](projects/project-budgets.md)
+- [projects/project-comments](projects/project-comments.md)
 - [projects/project-tasks](projects/project-tasks.md)
 
 ## `GET /api/v1/projects`

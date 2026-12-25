@@ -11,6 +11,13 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
+/** `meta` of a cursor list (D120): no total, counting it would read every row the list has. */
+export interface CursorMeta {
+  perPage: number;
+  /** The `cursor` of the next page; `null` on the last one. */
+  nextCursor: string | null;
+}
+
 export class ApiResponse<T = unknown> {
   public readonly success: boolean;
 
@@ -18,7 +25,7 @@ export class ApiResponse<T = unknown> {
     public readonly data: T,
     public readonly message: MessageInput = I18N_MESSAGES.SUCCESS,
     public readonly statusCode: number = 200,
-    public readonly meta?: PaginationMeta,
+    public readonly meta?: PaginationMeta | CursorMeta,
   ) {
     this.success = statusCode < 400;
   }

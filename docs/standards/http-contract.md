@@ -66,7 +66,7 @@ userRoutes.get('/:id', describeEndpoint({ … }), validate({ params: uuidParamSc
 }
 ```
 
-`meta` appears only on paginated lists.
+`meta` appears only on paginated lists. A cursor list (§8) has another one, without a total: `"meta": { "per_page": 20, "next_cursor": "WyIt…" }`, with `next_cursor: null` on the last page.
 
 ```json
 {
@@ -170,4 +170,19 @@ GET /api/v1/users?page=2&per_page=20&sort=-created_at,full_name&q=ada&role=admin
 
 The allowlist has two halves, kept apart by the layers: the DTO names the sortable fields (`<NAME>_SORTABLE`, the contract), the repository maps each one to a column and names the search columns (`ListColumns`, a missing column does not compile; a DTO with `q` over a repository without search columns fails loudly instead of filtering nothing) — `database.md` §6. Column names never come from input. Sort or filter a column only when it is indexed or the table stays small; `q` scans its columns (a `pg_trgm` index helps large tables).
 
-Every list mounted in `createApp()` is checked by `test/list-query.e2e.test.ts` (it documents `sort`, refuses an unknown parameter and a column outside its allowlist), modules of `bun run scaffold` included. Validation messages are English, like every Zod message (§4).
+### Cursor lists (D120)
+
+`page` is the default. A list takes `cursor` instead — never both — when it keeps growing or is scrolled ("load more"): comments, activity, events. `page=9000` reads and throws away every row before it, and a row that arrives between two pages repeats another one; a cursor list does neither, as long as the field it sorts by does not change. What it gives up: a total, and jumping to a page.
+
+```
+GET /api/v1/projects/:projectId/comments?per_page=20&sort=-created_at
+GET /api/v1/projects/:projectId/comments?per_page=20&sort=-created_at&cursor=WyIt…   ← meta.next_cursor of the page before
+```
+
+- **Same as above**: `per_page`, `q`, the typed filters, the allowlists, and the 400 for an unknown parameter, `page` included. The DTO starts from `cursorQuerySchema(<NAME>_SORTABLE)` (`src/core/dto/cursor-query.dto.ts`) and is finished with `strictListQuery()`; the route documents `cursorItem` ([openapi.md](openapi.md) §2); the controller answers with `{ perPage, nextCursor }`.
+- **`sort`**: one field, and only one the table has an index for ([database.md](database.md) §6). Absent = newest first. Offer only fields that keep the value they were inserted with (`created_at`, a number that is never edited): a row whose `updated_at`, name or price changes between two pages is missed or comes twice.
+- **The cursor is opaque**: a client sends back what it got, with the same `sort` and filters, until it is `null`. A broken one, or one of another order, is a 400 naming `cursor`. It is not signed and holds only the sort value and the id of a row the client has seen: the permission, the owner and the filters are checked on every page. So never sort by a column the response leaves out.
+- **Not a change feed**: a row counts from the moment its transaction started, so one that commits late can land behind a cursor. A client that must not miss a row needs another mechanism.
+- Changing an existing list from `page` to `cursor` is `BREAKING` for its clients: give it a new route.
+
+Every list mounted in `createApp()` is checked by `test/list-query.e2e.test.ts` (it takes `page` or `cursor` with the `meta` that belongs to it, documents `sort`, refuses an unknown parameter and a column outside its allowlist), modules of `bun run scaffold` included. Validation messages are English, like every Zod message (§4).

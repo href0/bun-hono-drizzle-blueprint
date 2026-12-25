@@ -56,6 +56,22 @@ export const instantRange = (
     to === undefined ? undefined : lte(column, to),
   );
 
+/** `q` over the search columns and the module's filters, as one condition of any list. */
+export const listCondition = (
+  { q }: { q?: string },
+  { search = [] }: { search?: readonly AnyPgColumn[] },
+  where?: SQL,
+): SQL | undefined => {
+  // A DTO that accepts `q` with a repository that names no search column would answer with every
+  // row, as if the text matched: a wiring mistake, refused loudly instead of filtering nothing.
+  if (q !== undefined && search.length === 0) {
+    throw new InternalServerError(
+      'List query has q, but the repository declares no search columns (ListColumns.search)',
+    );
+  }
+  return and(searchCondition(q, search), where);
+};
+
 /** A page of a list and its total under the same conditions, read side by side. */
 export const listPage = async <TRow>({
   query,
@@ -72,14 +88,7 @@ export const listPage = async <TRow>({
   page: (orderBy: SQL[] | undefined, where: SQL | undefined) => Promise<TRow[]>;
   count: (where: SQL | undefined) => Promise<number>;
 }): Promise<{ rows: TRow[]; total: number }> => {
-  // A DTO that accepts `q` with a repository that names no search column would answer with every
-  // row, as if the text matched: a wiring mistake, refused loudly instead of filtering nothing.
-  if (query.q !== undefined && (columns.search ?? []).length === 0) {
-    throw new InternalServerError(
-      'List query has q, but the repository declares no search columns (ListColumns.search)',
-    );
-  }
-  const condition = and(searchCondition(query.q, columns.search), where);
+  const condition = listCondition(query, columns, where);
   const [rows, total] = await Promise.all([
     page(orderFromSort(query.sort, columns.sort, id), condition),
     count(condition),

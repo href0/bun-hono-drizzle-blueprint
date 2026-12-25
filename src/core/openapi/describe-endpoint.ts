@@ -6,7 +6,7 @@ import { APP_ERROR_CODES, type AppErrorCode } from '../errors/error-codes';
 import { jsonSchemaOptions } from './json-schema';
 import type { LocalizedMessage } from '../i18n/translate';
 import { CONTRACT_CHECKS } from './contract-guard';
-import { errorEnvelopeSchema, paginatedEnvelope, successEnvelope } from './schemas';
+import { cursorEnvelope, errorEnvelopeSchema, paginatedEnvelope, successEnvelope } from './schemas';
 
 const ERROR_DESCRIPTIONS = {
   400: 'Invalid input or request',
@@ -75,8 +75,12 @@ export interface EndpointDoc {
   tags: string[];
   summary: string;
   description?: string;
-  /** `data`: wrapped in the success envelope · `paginatedItem`: a page of items + `meta`. */
-  response: SuccessDoc & ({ data: z.ZodType } | { paginatedItem: z.ZodType });
+  /**
+   * `data`: wrapped in the success envelope · `paginatedItem`: a page of items + `meta` ·
+   * `cursorItem`: the same for a cursor list, whose `meta` holds the next cursor (D120).
+   */
+  response: SuccessDoc &
+    ({ data: z.ZodType } | { paginatedItem: z.ZodType } | { cursorItem: z.ZodType });
   /** Another success outcome with the same data (an upsert: 201 created or 200 updated). */
   alsoResponds?: readonly SuccessDoc[];
   /**
@@ -163,6 +167,12 @@ const contractOf = (doc: EndpointDoc, errors: readonly ErrorSpec[]): EndpointCon
   };
 };
 
+const envelopeOf = (response: EndpointDoc['response']): z.ZodType => {
+  if ('data' in response) return successEnvelope(response.data);
+  if ('cursorItem' in response) return cursorEnvelope(response.cursorItem);
+  return paginatedEnvelope(response.paginatedItem);
+};
+
 /**
  * OpenAPI metadata for a route, in the standard envelopes. Request body, parameters and the 400 /
  * 413 responses come from the route's `validate()` automatically; only the response side and the
@@ -170,10 +180,7 @@ const contractOf = (doc: EndpointDoc, errors: readonly ErrorSpec[]): EndpointCon
  * so a response that disagrees with it fails the test (`contract-guard.ts`).
  */
 export const describeEndpoint = (doc: EndpointDoc): MiddlewareHandler => {
-  const envelope =
-    'data' in doc.response
-      ? successEnvelope(doc.response.data)
-      : paginatedEnvelope(doc.response.paginatedItem);
+  const envelope = envelopeOf(doc.response);
   const errors: readonly ErrorSpec[] = [...(doc.errors ?? []), ...ALWAYS_POSSIBLE];
   const documented = documentErrors(errors);
 

@@ -76,10 +76,34 @@ describe('AppendOnlyRepository', () => {
     ]);
   });
 
+  it('findCursorList (D120) goes on after the id of the cursor by default', async () => {
+    recorder.respondWith([rowOf(testEvents, EVENT), rowOf(testEvents, { ...EVENT, id: 6 })]);
+    const columns = { sort: { createdAt: testEvents.createdAt } };
+    const { rows, nextCursor } = await events.findCursorList({ perPage: 1 }, columns);
+    await events.findCursorList(
+      { perPage: 1, cursor: nextCursor ?? '' },
+      columns,
+      eq(testEvents.kind, 'login'),
+    );
+
+    expect(rows).toEqual([EVENT]);
+    expect(recorder.statements.at(1)).toEqual({
+      sql: 'select "id", "kind", "created_at", "updated_at" from "test_events" where (("test_events"."kind" = $1) and ("test_events"."id") < ($2)) order by "test_events"."id" desc limit $3',
+      params: ['login', 7, 2],
+    });
+  });
+
   it('offers no way to change or remove a record', () => {
     const methods = Object.getOwnPropertyNames(
       Object.getPrototypeOf(Object.getPrototypeOf(events)),
     );
-    expect(methods.sort()).toEqual(['append', 'constructor', 'count', 'findList', 'findPage']);
+    expect(methods.sort()).toEqual([
+      'append',
+      'constructor',
+      'count',
+      'findCursorList',
+      'findList',
+      'findPage',
+    ]);
   });
 });

@@ -57,6 +57,16 @@ const paginationMetaSchema = z
   })
   .meta({ id: 'PaginationMeta' });
 
+/** Mirrors `CursorMeta` (src/core/response/api-response.ts). */
+const cursorMetaSchema = z
+  .object({
+    perPage: z.number().int(),
+    nextCursor: z.string().nullable().meta({
+      description: 'Send it as `cursor` for the next page; `null` = this is the last page',
+    }),
+  })
+  .meta({ id: 'CursorMeta' });
+
 interface SuccessShape<T extends z.ZodType> extends z.ZodRawShape {
   success: z.ZodLiteral<true>;
   statusCode: z.ZodNumber;
@@ -77,3 +87,8 @@ export const paginatedEnvelope = <T extends z.ZodType>(
   item: T,
 ): z.ZodObject<SuccessShape<z.ZodArray<T>> & { meta: typeof paginationMetaSchema }> =>
   successEnvelope(z.array(item)).extend({ meta: paginationMetaSchema });
+
+export const cursorEnvelope = <T extends z.ZodType>(
+  item: T,
+): z.ZodObject<SuccessShape<z.ZodArray<T>> & { meta: typeof cursorMetaSchema }> =>
+  successEnvelope(z.array(item)).extend({ meta: cursorMetaSchema });

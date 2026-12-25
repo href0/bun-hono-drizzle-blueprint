@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 import { and, asc, eq, ilike, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { integer, varchar } from 'drizzle-orm/pg-core';
 import { ConflictError, InternalServerError, NotFoundError } from '../../src/core/errors';
-import { db } from '../../src/database/connection';
+import { db, sqlClient } from '../../src/database/connection';
+import { cursorPage } from '../../src/database/cursor-list';
 import { recordChanges, users } from '../../src/database/schema';
+import {
+  calendarDate,
+  exactDecimal,
+  instant,
+  sequentialPrimaryKey,
+} from '../../src/database/schema/columns';
+import { appTable } from '../../src/database/schema/schemas';
 import { defaultTxHost, transactionStorage } from '../../src/database/transaction-host';
 import { runInTransaction } from '../../src/database/transactional.decorator';
 import { isUniqueViolation } from '../../src/database/unique-violation';
@@ -20,6 +29,7 @@ import {
   TestDocumentPagesRepository,
   testDocuments,
   TestDocumentsRepository,
+  testEvents,
   testOrderNotes,
   testOrders,
   testOrderShipments,
@@ -516,6 +526,99 @@ describe('list queries on PostgreSQL (D41)', () => {
       `${tag}-user@example.com`,
       `${tag}-admin@example.com`,
     ]);
+  });
+});
+
+describe('cursor lists on PostgreSQL (D120)', () => {
+  it('walks rows that tie, in both directions, without repeating or skipping one', async () => {
+    const tag = unique('cursor');
+    const created = [];
+    for (let index = 0; index < 5; index += 1) {
+      created.push(await asActor(() => orders.create({ code: tag })));
+    }
+    for (const direction of ['asc', 'desc'] as const) {
+      const seen: string[] = [];
+      let cursor: string | null | undefined;
+      while (cursor !== null) {
+        const page: Awaited<ReturnType<typeof orders.findCursorList>> = await orders.findCursorList(
+          { perPage: 2, cursor, sort: [{ field: 'code', direction }] },
+          { sort: { code: testOrders.code } },
+          eq(testOrders.code, tag),
+        );
+        seen.push(...page.rows.map((row) => row.id));
+        cursor = page.nextCursor;
+      }
+      const ids = created.map((order) => order.id).sort();
+      expect(seen).toEqual(direction === 'asc' ? ids : ids.reverse());
+    }
+  });
+
+  it('records go on after the id of the cursor', async () => {
+    const kind = unique('scroll');
+    const ids: number[] = [];
+    for (let index = 0; index < 3; index += 1) ids.push((await events.append({ kind })).id);
+
+    const only = eq(testEvents.kind, kind);
+    const first = await events.findCursorList({ perPage: 2 }, { sort: {} }, only);
+    const cursor = first.nextCursor ?? '';
+    const second = await events.findCursorList({ perPage: 2, cursor }, { sort: {} }, only);
+    expect([first, second].map((page) => page.rows.map((row) => row.id))).toEqual([
+      [ids[2], ids[1]],
+      [ids[0]],
+    ]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  // The check of a cursor promises a 400 instead of a 500: what it lets through, PostgreSQL must
+  // take. So: the furthest value of every type that passes the check.
+  it('PostgreSQL takes every value the check of a cursor lets through', async () => {
+    const extremes = appTable('test_cursor_extremes', {
+      id: sequentialPrimaryKey(),
+      seenAt: instant('seen_at').notNull(),
+      dueDate: calendarDate('due_date').notNull(),
+      rank: integer('rank').notNull(),
+      price: exactDecimal('price', { precision: 20, scale: 2 }).notNull(),
+      code: varchar('code', { length: 255 }).notNull(),
+    });
+    await sqlClient.unsafe(
+      'create table test_cursor_extremes (id bigint generated always as identity primary key, seen_at timestamptz not null, due_date date not null, rank integer not null, price numeric(20, 2) not null, code varchar(255) not null)',
+    );
+    const values: [keyof typeof extremes.$inferSelect, string, unknown][] = [
+      ['seenAt', 'seen_at', '0001-01-01T00:00:00Z'],
+      ['seenAt', 'seen_at', '9999-12-31T23:59:59.999999Z'],
+      ['seenAt', 'seen_at', '2026-12-31T23:59:60Z'],
+      ['dueDate', 'due_date', '0001-01-01'],
+      ['dueDate', 'due_date', '9999-12-31'],
+      ['rank', 'rank', 2 ** 31 - 1],
+      ['rank', 'rank', -(2 ** 31)],
+      ['price', 'price', '999999999999999999.99'],
+      ['price', 'price', '-999999999999999999.99'],
+      ['code', 'code', ''],
+      ['code', 'code', "'; \\ \uD800 \u0001 🙂"],
+      ['code', 'code', 'x'.repeat(1000)],
+    ];
+    for (const [field, column, value] of values) {
+      for (const id of [Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]) {
+        const cursor = Buffer.from(JSON.stringify([`${column},id`, value, id])).toString(
+          'base64url',
+        );
+        const failure = await rejectionOf(
+          cursorPage({
+            query: { perPage: 1, cursor, sort: [{ field, direction: 'asc' }] },
+            columns: { sort: { [field]: extremes[field] } },
+            table: extremes,
+            page: async ({ orderBy, where, perPage }) =>
+              db
+                .select()
+                .from(extremes)
+                .where(where)
+                .orderBy(...orderBy)
+                .limit(perPage),
+          }),
+        );
+        expect([field, value, failure]).toEqual([field, value, undefined]);
+      }
+    }
   });
 });
 

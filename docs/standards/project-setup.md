@@ -32,7 +32,7 @@ The full setup:
    | Example | What goes |
    |---|---|
    | Header + detail | `src/modules/orders` (with `order_items`) |
-   | Dependent modules | `src/modules/projects` and its `project-tasks/` (1:N), `project-budgets/` (1:1) |
+   | Dependent modules | `src/modules/projects` and its `project-tasks/` (1:N), `project-budgets/` (1:1), `project-comments/` (1:N, cursor list) |
    | Vendor webhook | `src/integrations/demo-pay` + `src/modules/payment-notifications`, `DEMO_PAY_*` |
    | Outbound adapter | `src/integrations/jsonplaceholder` + `src/modules/user-posts` (`/users/:id/external-posts`), `JSONPLACEHOLDER_*` |
 
