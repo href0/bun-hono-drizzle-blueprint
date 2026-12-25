@@ -23,7 +23,7 @@ import {
 } from './schema/columns';
 import { appTable } from './schema/schemas';
 
-/** A column of every type a cursor list can be ordered by, and of three it cannot. */
+/** A column of every type a cursor list can be ordered by, of three it cannot, and `updatedAt`. */
 const things = appTable('test_things', {
   id: uuidPrimaryKey(),
   seenAt: instant('seen_at').notNull(),
@@ -35,6 +35,7 @@ const things = appTable('test_things', {
   isOpen: boolean('is_open').notNull(),
   total: bigint('total', { mode: 'bigint' }).notNull(),
   note: varchar('note', { length: 50 }),
+  updatedAt: instant('updated_at').notNull(),
 });
 const events = appTable('test_cursor_events', { id: sequentialPrimaryKey() });
 
@@ -314,6 +315,7 @@ describe('a column a cursor list cannot be ordered by', () => {
     ['a boolean', things.isOpen],
     ['a bigint read as a JS bigint', things.total],
     ['a column of another table', events.id],
+    ['the time of the last change', things.updatedAt],
   ])('%s fails on the first request, whatever it sorts by', async (_label, column) => {
     expect(await failureOf(run({ sort: ['it', 'asc'] }, [], by(column)))).toBeInstanceOf(
       InternalServerError,

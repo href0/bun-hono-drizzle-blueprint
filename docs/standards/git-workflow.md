@@ -39,7 +39,7 @@ A derived project keeps the boilerplate as the remote `upstream` (skill `init-pr
 
    It applies everything or nothing: when it names a file you deleted, exclude that one too (`':!<path>'`) and repeat the last line. Then `git branch -D boilerplate-next` and delete the folder `$tmp`.
 3. **Resolve the conflicts**: they are only where you edited the same lines (`theirs` is the new release). `package.json` comes along with its scripts, dependencies and `boilerplate.version` / `boilerplate.commit`; check that both name the new release, `feature:enable` and the next update start from them.
-4. **Generate what is yours**: `bun install`; `bun run db:generate` when a platform table changed (never take the boilerplate's `drizzle/`); `bun run openapi:check`, then `bun run openapi:update` once its changes are reviewed.
+4. **Generate what is yours**: `bun install`; `bun run db:generate` when a table of the platform, or of an example you kept, changed (never take the boilerplate's `drizzle/`); put into the new file what *Upgrading a project* of a release asks for, and only then run `bun run env dev db:migrate` on your own database, without which the server refuses to start; `bun run openapi:check`, then `bun run openapi:update` once its changes are reviewed.
 5. **Run the gates** before merging: `bun run validate:full`, `bun run build`, `bun run test:int`.
 
 A single fix between releases can still be taken with `git cherry-pick <commit>`. Never take the example modules, `drizzle/` or `docs/plans/` with it, and check that Git did not apply a change of a removed example to a module of your own (`git checkout HEAD -- src/modules/<yours>` before `--continue`).

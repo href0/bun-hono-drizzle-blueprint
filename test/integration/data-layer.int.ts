@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { and, asc, eq, ilike, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { integer, varchar } from 'drizzle-orm/pg-core';
+import { calendarDateField, instantField } from '../../src/core/dto/datetime.dto';
 import { ConflictError, InternalServerError, NotFoundError } from '../../src/core/errors';
 import { db, sqlClient } from '../../src/database/connection';
 import { cursorPage } from '../../src/database/cursor-list';
@@ -15,6 +16,7 @@ import { appTable } from '../../src/database/schema/schemas';
 import { defaultTxHost, transactionStorage } from '../../src/database/transaction-host';
 import { runInTransaction } from '../../src/database/transactional.decorator';
 import { isUniqueViolation } from '../../src/database/unique-violation';
+import { parseCalendarDate, parseInstant } from '../../src/utils/datetime.util';
 import { DecimalError, sumDecimals } from '../../src/utils/decimal.util';
 import { UsersRepository } from '../../src/modules/users/users.repository';
 import {
@@ -526,6 +528,21 @@ describe('list queries on PostgreSQL (D41)', () => {
       `${tag}-user@example.com`,
       `${tag}-admin@example.com`,
     ]);
+  });
+});
+
+describe('time fields of a request on PostgreSQL (D13)', () => {
+  it('the first and the last value a client may send are stored and read back', async () => {
+    for (const at of ['0001-01-01T00:00:00Z', '9999-12-31T23:59:59.999999Z']) {
+      const sent = instantField.parse(at).toString();
+      const [row] = await sqlClient<{ at: string }[]>`select ${sent}::text::timestamptz as at`;
+      expect(parseInstant(row.at).toString()).toBe(at);
+    }
+    for (const day of ['0001-01-01', '9999-12-31']) {
+      const sent = calendarDateField.parse(day).toString();
+      const [row] = await sqlClient<{ day: string }[]>`select ${sent}::text::date as day`;
+      expect(parseCalendarDate(row.day).toString()).toBe(day);
+    }
   });
 });
 

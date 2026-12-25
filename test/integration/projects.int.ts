@@ -135,10 +135,13 @@ describe('projects belong to their owner (D108)', () => {
 
     // Restoring: the rows are deleted by their owner first, and stay deleted.
     await ada.call('DELETE', `/project-tasks/${task}`);
+    await ada.call('DELETE', `/project-comments/${comment}`);
     await ada.call('DELETE', `/projects/${project}/budget`);
     expect((await bob.call('POST', `/project-tasks/${task}/restore`)).status).toBe(404);
+    expect((await bob.call('POST', `/project-comments/${comment}/restore`)).status).toBe(404);
     expect((await bob.call('POST', `/project-budgets/${budget}/restore`)).status).toBe(404);
     expect((await ada.call('POST', `/project-tasks/${task}/restore`)).status).toBe(200);
+    expect((await ada.call('POST', `/project-comments/${comment}/restore`)).status).toBe(200);
     expect((await ada.call('POST', `/project-budgets/${budget}/restore`)).status).toBe(200);
     await ada.call('DELETE', `/projects/${project}`);
     expect((await bob.call('POST', `/projects/${project}/restore`)).status).toBe(404);
@@ -146,6 +149,7 @@ describe('projects belong to their owner (D108)', () => {
 
     // Nothing of what bob tried was written.
     expect((await ada.call('GET', `/project-tasks/${task}`)).data.name).toBe('Task');
+    expect((await ada.call('GET', `/project-comments/${comment}`)).data['body']).toBe('Hello');
     expect((await ada.call('GET', `/projects/${project}/budget`)).data.name).toBe('Q1');
   });
 

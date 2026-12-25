@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1–3 selesai (PR #37, #38, #39) dan terbit di v5.0.0; Langkah 4 di-commit, review terpisah APPROVED, acceptance 1–4 lulus, menunggu PR |
+| Status | ACTIVE — Langkah 1–4 selesai (PR #37, #38, #39, #41); 1–3 terbit di v5.0.0, 4 belum dirilis. Checkpoint Langkah 2–4 selesai, perbaikannya di branch `fix/cursor-checkpoint` |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: v5.0.0 sudah terbit (`7e4dc86`, PR #40; Langkah 1–3 lewat PR #37–#39). Langkah 4 dikerjakan di branch `feat/cursor-pagination`.
+**Posisi repo**: v5.0.0 sudah terbit (`7e4dc86`, PR #40; Langkah 1–3 lewat PR #37–#39). Langkah 4 di `main` (`639ae96`, PR #41), belum dirilis. Perbaikan dari checkpoint dikerjakan di branch `fix/cursor-checkpoint`.
 **Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109, D113–D118, dan D120–D121, semuanya (a); D119; proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7. Sejak 2026-12-25: `db:migrate` memakai script sendiri yang mencetak error-nya, dan rilis antara setelah Langkah 3.
-**Berikutnya**: push dan PR Langkah 4 atas izin user; tahap D (Docker) dibuktikan CI di PR. Sesudah di `main`: Langkah 5, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya*.
+**Berikutnya**: commit, push, dan PR `fix/cursor-checkpoint` atas izin user. Sesudah di `main`: Langkah 5, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya*.
 
 ## Cakupan
 
@@ -49,6 +49,7 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 | Langkah | Pertanyaan | Usul awal |
 |---|---|---|
 | 5 | Kegagalan sebagian saat simpan massal | semua atau tidak sama sekali |
+| 5 | Base mana yang mendapat simpan massal: rencana hanya menyebut `BaseRepository`, padahal tabel log (`AppendOnlyRepository`) paling membutuhkannya | `BaseRepository`, `AppendOnlyRepository`, dan `DependentRepository`, seperti cursor |
 
 ## Langkah
 
@@ -57,7 +58,7 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 | 1 | Kepemilikan data | 🔍 | ✅ | `2cfc44a` |
 | 2 | Desimal tepat dan CHECK |  | ✅ | `3df74a8` |
 | 3 | Penjaga struktur database saat start |  | ✅ | `142e120` |
-| 4 | Cursor pagination | 🔍 | 👀 | `ae3babe` |
+| 4 | Cursor pagination | 🔍 | ✅ | `639ae96` |
 | 5 | Simpan massal dan nomor unik |  | ⬜ |  |
 | 6 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
 | 7 | Dokumen akhir, keputusan ke `decisions.md`, rilis |  | ⬜ |  |
@@ -183,3 +184,7 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-25 | 4 | `findCursorList` di `BaseRepository` dan `AppendOnlyRepository`, `findCursorListForParent` di `DependentRepository`, di atas `src/database/cursor-list.ts`; contoh `project-comments` + migrasi `0014`. Gate hijau (1.784 test, 99,47%, `test:int` 106, `verify:scaffold`), 13 chaos test tertangkap, `openapi:update` dijalankan user: 0 BREAKING, 6 safe, 1 docs. `verify:scaffold` dan `setup` tanpa contoh (kombinasi 1 dan 3, `--no-db`) berjalan sebelum dua perbaikan kecil terakhir pada pemeriksa cursor. Review terpisah belum dimulai |
 | 2026-12-25 | 4 | Review terpisah, dua putaran: CHANGES REQUESTED (2 "should fix", 6 catatan), lalu APPROVED untuk isi `b9a5fd95`. Yang diperbaiki: aturan bahwa kolom urut tidak boleh berubah nilainya (baris yang `updated_at`-nya berubah di antara dua halaman terlewat atau terulang), seluruh allowlist diperiksa di request pertama, `or` mentah di filter (daftarnya tidak pernah selesai), `bigint` mode `bigint`, dan query `page` yang diterima diam-diam. Dibiarkan: kunci urut kedua pada query buatan tangan diabaikan tanpa pesan; lewat `cursorQuerySchema` tidak bisa terjadi. Gate diulang pada isi itu: 1.788 test (99,47%), `test:int` 106, `verify:scaffold`, `docs:build`, acceptance kombinasi 1 dan 3 `--no-db`; lima chaos test tertangkap |
 | 2026-12-25 | 4 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada `ae3babe`: tahap A–C lulus di keempat kombinasi, 112/112 langkah, 3m47s; tahap D dilewati karena Docker tidak berjalan |
+| 2026-12-25 | 4 | PR #41 di-merge (`639ae96`, `d65bdb0`), CI hijau termasuk job `docker` |
+| 2026-12-25 | 2–4 | Checkpoint Langkah 2–4 (`eba8f39..d65bdb0`, isi `674f20ff`) oleh sesi baru: tidak ada blocker, D113–D121 sesuai kode, semua gate hijau. Diperbaiki atas izin user di `fix/cursor-checkpoint`: R85 kini `[review-only]` dan ditanyakan di `code-review.md` §4.1 (sebelumnya `updatedAt` tanpa index lolos semua gate), `updatedAt` ditolak sebagai urutan cursor, test restore komentar oleh pengguna lain, `db:migrate` di panduan upgrade. Masalah lama yang ikut diperbaiki: tanggal di luar tahun 0001–9999 menjadi 400 (sebelumnya 500, terbukti lewat HTTP). `NaN` di urutan cursor masuk `decisions.md` §3 |
+| 2026-12-25 | 2–4 | Review terpisah perbaikan checkpoint, dua putaran: CHANGES REQUESTED (1 "should fix": panduan upgrade menjalankan migrasi sebelum disunting; 2 catatan, ikut diperbaiki), lalu APPROVED untuk isi `df131217`. Dibiarkan: satu kalimat changelog tentang pecahan detik yang bisa dibaca terlalu luas. Gate pada isi itu: 1.797 test (99,47%), `test:int` 107, `verify:scaffold`, `docs:build`; lima chaos test tertangkap |
+| 2026-12-25 | 7 | Dipindahkan ke `decisions.md` §3 saat penutupan, karena sekarang hanya tercatat di log ini atau di vault: kunci urut kedua pada query cursor buatan tangan diabaikan tanpa pesan; dua catatan panduan v5.0.0 (definisi tabel `drizzle.__drizzle_migrations`, dan query pemeriksa pembulatan untuk kolom `real`) |

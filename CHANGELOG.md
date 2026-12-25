@@ -6,12 +6,16 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Added
 
-- **Cursor lists** (D120, [http-contract.md](docs/standards/http-contract.md) §8) for a list that keeps growing or is scrolled: `findCursorList()` in `BaseRepository` and `AppendOnlyRepository`, `findCursorListForParent()` in `DependentRepository`, `cursorQuerySchema()` for the request, `cursorItem` for the documents. Page 10,000 costs as much as page 1, and a row that arrives in between repeats or hides nothing; there is no total. Lists with `page` do not change.
+- **Cursor lists** (D120, [http-contract.md](docs/standards/http-contract.md) §8) for a list that keeps growing or is scrolled: `findCursorList()` in `BaseRepository` and `AppendOnlyRepository`, `findCursorListForParent()` in `DependentRepository`, `cursorQuerySchema()` for the request, `cursorItem` for the documents. Page 10,000 costs as much as page 1, and a row that arrives in between repeats or hides nothing; there is no total. The field it sorts by must keep its value: `updatedAt` is refused. Lists with `page` do not change.
 - The example `project_comments` (D121, migration `0014`): comments of a project as a cursor list. Only a project that kept the examples gets it.
 
 ### Changed
 
 - The API documents of the example `PUT /projects/:projectId/budget` say that an `amount` left out stays as it is, and `null` clears it.
+
+### Fixed
+
+- **A date outside the years 0001 to 9999 is a 400 on its field** (`instantField`, `calendarDateField`), also when only its offset moves it out, or a fraction finer than a microsecond in the last second of 9999. `?created_from=0000-01-01T00:00:00Z` answered 500 on every list with a time filter. The same check now guards the `expires_at` of a permission grant.
 
 ## [5.0.0] - 2026-12-25
 

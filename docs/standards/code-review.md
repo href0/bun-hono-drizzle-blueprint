@@ -67,6 +67,7 @@ Every rule marked `[review-only]` in `ARCHITECTURE.md` §12 is here (`test/docs-
 | R47 | Is a hand-written inbound write unique per caller reference, so that a retry does not run it twice? |
 | R56 | Does every cache key come from `CACHE_KEYS` or a `defineCachePrefix()` prefix? |
 | R81 | Did the acceptance run pass on the release commit, and are the skipped stages named? |
+| R85 | Is every field a cursor list sorts by never changed after the insert, and does the table have the index of [database.md](database.md) §6 for it and for the default order? |
 | R97 | Was this review done as §2 and §3 ask? |
 | R98 | Do rows that belong to somebody have their scope in every repository that reaches them (the table's own, its details and dependents), and in cache keys, raw queries and ids taken from a body? |
 | R99 | Is every amount, rate and measured quantity an `exactDecimal()`, and is it added and compared in SQL or with `decimal.util.ts`, never through `Number()`, `+` or `<`? |
