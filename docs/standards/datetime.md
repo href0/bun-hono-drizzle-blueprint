@@ -48,6 +48,7 @@ export const createMeetingSchema = z.object({
 ```
 
 - Invalid values become 400 `ERR_INVALID_INPUT` with a format message (the submitted value is never echoed).
+- Both take the years 0001 to 9999, an instant after its conversion to UTC and up to `9999-12-31T23:59:59.999999Z` (PostgreSQL rounds a longer fraction up into the next year): PostgreSQL refuses what comes before, and gives a later year back in a form `parseInstant()` does not read. A value from elsewhere (a vendor's payload) has no such check: validate it with the same fields. Nor has a value calculated from an accepted one: `dayRangeInZone()` of the first or the last day can end outside.
 - They are documented in OpenAPI as `string` with `format: date-time` / `date` automatically.
 
 ---

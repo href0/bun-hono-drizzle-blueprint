@@ -40,6 +40,37 @@ describe('datetime DTO fields', () => {
     expect(JSON.stringify(issues)).not.toContain('2026-02-30');
   });
 
+  // PostgreSQL refuses the first ones (a 500), and rounds the last into a year nothing can read.
+  it.each([
+    '0000-12-31T23:59:59Z',
+    '-000001-01-01T00:00:00Z',
+    '+010000-01-01T00:00:00Z',
+    '0001-01-01T00:00:00+07:00',
+    '9999-12-31T23:59:59-05:00',
+    '9999-12-31T23:59:59.9999999Z',
+  ])('an instant PostgreSQL cannot hold is refused: %s', (startsAt) => {
+    const issues = instantField.safeParse(startsAt).error?.issues ?? [];
+    expect(issues.map((issue) => issue.message)).toEqual([
+      'Must be between 0001-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z',
+    ]);
+  });
+
+  it('a calendar date in the year 0 is refused, with one message', () => {
+    const issues = calendarDateField.safeParse('0000-12-31').error?.issues ?? [];
+    expect(issues.map((issue) => issue.message)).toEqual([
+      'Must be between 0001-01-01 and 9999-12-31',
+    ]);
+  });
+
+  it('the first and the last value are accepted', () => {
+    for (const at of ['0001-01-01T00:00:00Z', '9999-12-31T23:59:59.999999Z']) {
+      expect(instantField.parse(at).toString()).toBe(at);
+    }
+    for (const date of ['0001-01-01', '9999-12-31']) {
+      expect(calendarDateField.parse(date).toString()).toBe(date);
+    }
+  });
+
   it('are documented as strings with date-time / date formats', () => {
     const json = z.toJSONSchema(schema, { io: 'input' });
     expect(json).toMatchObject({

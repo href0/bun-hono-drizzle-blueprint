@@ -309,7 +309,7 @@ What the hooks cannot see, so the author and the reviewer look:
 
 - **Index** `[review-only]`: every sortable field, and the default order, needs one on the columns that are always compared for equality (the parent or the owner), then the field, then `id`: `index('project_comments_project_created_idx').on(table.projectId, table.createdAt, table.id)`. It serves the foreign key as well, and both directions. Without it each page sorts all rows again, and the cursor gains little. The default order is `created_at DESC, id DESC`, also when `createdAt` is not sortable; only an `AppendOnlyRepository` has `id DESC`, for which the primary key is enough.
 - **Column**: `CursorColumns` takes a `NOT NULL` column only (does not compile otherwise), because a row without a value would drop out of the list. An instant, a date, a uuid, an integer, an exact decimal or a `varchar` of at most 255; any other type in the allowlist fails on the first request, whatever it sorts by.
-- **A value that stays** `[review-only]`: never `updatedAt` or a field that can be edited ([http-contract.md](http-contract.md) §8, `sort`); it compiles, and rows go missing.
+- **A value that stays** `[review-only]`: never a field that can be edited ([http-contract.md](http-contract.md) §8, `sort`); it compiles, and rows go missing. Only `updatedAt` is refused, on the first request like a wrong type.
 - The cursor keeps the value as the database has it: an instant in the wire form (milliseconds) would skip the other rows of that millisecond.
 
 Example: `src/modules/projects/project-comments/`; `test/integration/projects.int.ts` reads the plan of a page deep in the list (both removed by `bun run setup` unless `--keep-examples`).

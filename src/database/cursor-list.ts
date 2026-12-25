@@ -20,7 +20,7 @@ import { asOneCondition } from './row-scope';
 /**
  * Never empty: PostgreSQL compares nothing with `NULL`, so such rows would drop out of the list.
  * What no type can say: it keeps its value. A row whose sort value changes between two pages is
- * missed or comes twice.
+ * missed or comes twice. `updatedAt` is refused for that; any other field is for the review (R85).
  */
 export type CursorColumn = AnyPgColumn<{ notNull: true }>;
 
@@ -107,6 +107,11 @@ const keyOf = (table: PgTable, column: AnyPgColumn): CursorKey => {
   const property = Object.entries(getTableColumns(table)).find(
     ([, candidate]) => candidate === column,
   )?.[0];
+  if (property === 'updatedAt') {
+    throw new InternalServerError(
+      `A cursor list cannot be ordered by "${column.name}": it changes with every update, and a row that changes between two pages is missed or comes twice`,
+    );
+  }
   const accepts = checkOf(column);
   if (property === undefined || accepts === undefined) {
     throw new InternalServerError(
