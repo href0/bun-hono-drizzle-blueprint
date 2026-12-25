@@ -1,8 +1,12 @@
 # Changelog
 
-All notable changes to this boilerplate are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) — what MAJOR, MINOR and PATCH mean for a project created from it: [git-workflow.md](docs/standards/git-workflow.md) §1.1. A project created from the boilerplate takes a release by porting it (§1.2). The IDs (`D13`) point to [docs/decisions.md](docs/decisions.md).
+All notable changes to this boilerplate are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) — what MAJOR, MINOR and PATCH mean for a project created from it: [git-workflow.md](docs/standards/git-workflow.md) §1.1. A project created from the boilerplate takes a release the way §1.2 there describes. The IDs (`D13`) point to [docs/decisions.md](docs/decisions.md).
 
 ## [Unreleased]
+
+## [5.0.0] - 2026-12-25
+
+**Breaking (MAJOR).** Bun 1.5.0 needs `await` before `expect(…).rejects` / `.resolves`, and a decimal column of a project is written with `exactDecimal()`: a project changes its own code, as *Upgrading a project* below says. New: rows that belong to a user, exact decimals, and a server that refuses to start on a database behind its code. The API contract of the platform does not change.
 
 ### Changed
 
@@ -12,7 +16,7 @@ All notable changes to this boilerplate are documented in this file. The format 
 - **The example `project_budgets` has an `amount`** (D115, migration `0013`): an optional exact decimal, never negative.
 - **ESLint refuses `numeric(`, `decimal(`, `real(` and `doublePrecision(` in schema files** (R24): a decimal column is `exactDecimal()`.
 - **The server refuses to start while a migration of the code has not run** (D116–D118, R100, [database.md](docs/standards/database.md) §4), and names it; before, only a database without tables stopped it. A database ahead of the code is accepted. The role of `DATABASE_URL` must be able to read the migration table.
-- **`bun run db:migrate` prints why a migration failed** (D119): it is a script of its own instead of `drizzle-kit migrate`, which ended with code 1 and no message. It refuses a migration older than the newest one the database has run, which was passed over in silence before, and `--help` no longer runs the migrations. A wrong configuration now stops it before the migrations instead of after them. It reads `DATABASE_URL` and `drizzle/`, no longer `drizzle.config.ts`: a project that changed `out`, `migrations` or the credentials there changes `scripts/lib/migrate.ts` too.
+- **`bun run db:migrate` prints why a migration failed** (D119): it is a script of its own instead of `drizzle-kit migrate`, which ended with code 1 and no message. It refuses a migration older than the newest one the database has run, which was passed over in silence before, and `--help` no longer runs the migrations. A wrong configuration now stops it before the migrations instead of after them. It reads `DATABASE_URL` and `drizzle/`, no longer `drizzle.config.ts`: a project that changed `out`, `migrations` or the credentials there changes `scripts/lib/migrate.ts`, `src/index.ts` (the journal) and `src/database/migration-gaps.ts` (the migration table) too, and the tests that name them.
 - Bun 1.5 counts more lines in the coverage report: a file just above the limit of 90% can fall below it.
 
 ### Added
@@ -24,11 +28,13 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Upgrading a project
 
+On a branch, with every gate green before you start. Tried on two projects set up from v4.0.0 — one with the partner gateway, one without it and with the examples kept —, each with scaffolded modules, a decimal column and tests of its own; the second also with a filled database.
+
 1. Take the release as [git-workflow.md](docs/standards/git-workflow.md) §1.2 describes; it changes the four pins of Bun together. Install exactly that Bun (README → *Prasyarat* for mise) before `bun install`.
-2. `bun run lint`: put `await` before every assertion it names and make the test `async`. Lint does not see `expect(asyncFunction).toThrow()`: search for it, it needs `await` too.
-3. Only with the example `projects` kept: `bun run db:generate` writes `ADD COLUMN "owner_id" uuid NOT NULL`, which fails on a table with rows. Replace its text with that of the boilerplate's `drizzle/0012_project_owner.sql`: it gives each project to the user who created it, and stops with the list of those without one. Stop the old version before it runs: that one inserts projects without an owner.
-4. Only with decimal columns of your own: replace `numeric('x', { precision, scale })` with `exactDecimal('x', { precision, scale })`. The database does not change (`bun run db:check` says so). A column in Drizzle's `mode: 'number'` becomes text, in the API too if you send it: that is a breaking change for its clients. A `real` or `double precision` column changes its type and needs a migration; until then, disable the rule on that line with the reason.
-5. Only when the application connects with another database role than the one that runs the migrations: before the new version starts, grant it the right to read the migration table ([deployment.md](docs/deployment.md) §3); without it the server refuses to start.
+2. `bun run lint`: put `await` before every assertion it names and make the test `async`. Lint does not see `expect(asyncFunction).toThrow(…)`, which no longer waits either: search for it and write `await expect(asyncFunction()).rejects.toThrow(…)`.
+3. Only with the example `projects` kept: `bun run db:generate` writes `ADD COLUMN "owner_id" uuid NOT NULL`, which fails on a table with rows. Replace its three statements about `owner_id` (column, foreign key, index) with the text of the boilerplate's `drizzle/0012_project_owner.sql`, and keep the others in the file, with `--> statement-breakpoint` between them: the `amount` of `project_budgets` and changes of your own. No gate notices a statement that is missing there. The text of `0012` gives each project to the user who created it, and stops with the list of those without one. Stop the old version before it runs: that one inserts projects without an owner.
+4. Only with decimal columns of your own: replace `numeric('x', { precision, scale })` with `exactDecimal('x', { precision, scale })`. The type in the database does not change (`bun run db:check` says so; it asks for a migration when a default was a number, or the scale was left out). A column in Drizzle's `mode: 'number'` becomes text, in the API too if you send it: that is a breaking change for its clients. **A `numeric` without a size, a `real` and a `double precision` change their type, and that migration rounds the stored values without a message**: first look for rows that would lose decimals (`SELECT id, x FROM t WHERE x <> round(x::numeric, 2)`, with your scale) and choose the scale by them. Until then, disable the rule on that line with the reason.
+5. Only when the application connects with another database role than the one that runs the migrations: before the new version starts, grant it the right to read the migration table ([deployment.md](docs/deployment.md) §3); without it the server refuses to start. A database whose migrations were not run by `db:migrate` or `drizzle-kit migrate` (SQL run by hand, `drizzle-kit push`, a dump without the schema `drizzle`) is refused as well: add a row per migration it has, as [database.md](docs/standards/database.md) §4 describes for a single one.
 6. `test/migrations.test.ts` now fails when your migrations are not in the order they were generated. Check then whether every shared database has run the one it names: it may have been passed over. [database.md](docs/standards/database.md) §4 says how to add it, and where to list it afterwards.
 7. `bun run validate:full`, `bun run build` and `bun run test:int`. A test of your own that sends a request over a kept-alive connection during a shutdown finds it closed.
 

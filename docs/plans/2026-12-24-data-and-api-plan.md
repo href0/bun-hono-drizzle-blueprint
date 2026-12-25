@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1 (PR #37) dan Langkah 2 (PR #38) selesai; Langkah 3 di-commit, acceptance 1–4 lulus, menunggu PR |
+| Status | ACTIVE — Langkah 1–3 selesai (PR #37, #38, #39); rilis antara v5.0.0 disiapkan |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `85effd6` (Langkah 1 lewat PR #37, Langkah 2 lewat PR #38, CI hijau termasuk job `docker`). Langkah 3 di branch `feat/schema-guard`.
+**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `87cabf1` (Langkah 1–3 lewat PR #37–#39, CI hijau termasuk job `docker`). Rilis v5.0.0 disiapkan di branch `chore/release-v5.0.0`.
 **Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109 dan D113–D118, semuanya (a); D119; proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7. Sejak 2026-12-25: `db:migrate` memakai script sendiri yang mencetak error-nya, dan rilis antara setelah Langkah 3.
-**Berikutnya**: push dan PR atas izin user; tahap D (Docker) dibuktikan CI di PR. Sesudah Langkah 3 di `main`: rilis antara, lalu Langkah 4.
+**Berikutnya**: rilis v5.0.0 (`git-workflow.md` §1.1), lalu Langkah 4, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya*.
 
 ## Cakupan
 
@@ -55,7 +55,7 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 |---|---|---|---|---|
 | 1 | Kepemilikan data | 🔍 | ✅ | `2cfc44a` |
 | 2 | Desimal tepat dan CHECK |  | ✅ | `3df74a8` |
-| 3 | Penjaga struktur database saat start |  | 👀 | `5dcf111` |
+| 3 | Penjaga struktur database saat start |  | ✅ | `142e120` |
 | 4 | Cursor pagination | 🔍 | ⬜ |  |
 | 5 | Simpan massal dan nomor unik |  | ⬜ |  |
 | 6 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
@@ -173,3 +173,6 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-25 | 3 | D116–D119 disetujui. `src/database/migration-gaps.ts` dipakai server dan `db:migrate`; `scripts/migrate.ts` menggantikan `drizzle-kit migrate` dan menjalankan sinkron permission di script yang sama; test urutan jurnal; R100. Ditemukan: `bun run db:migrate --help` tetap menjalankan migrasi, karena `&&` hanya meneruskan argumen ke perintah kedua; tertutup oleh satu script. Teks `RAISE EXCEPTION` tetap disembunyikan (D86), jadi migrasi yang berhenti sengaja tetap mengirim `WARNING` |
 | 2026-12-25 | 3 | Review terpisah, tiga putaran: CHANGES REQUESTED dua kali (4 "should fix", 8 catatan), lalu APPROVED untuk isi `28dce9bc`. Yang diperbaiki: saran di pesan penolakan (tidak lagi menyuruh membuat ulang migrasi yang mungkin sudah ada di `main`), jalan keluar bila jurnal tidak urut (`APPLIED_OUT_OF_ORDER`), test urutan yang melewatkan migrasi kedua dari satu branch, dan test database kosong yang kini memakai database sendiri. Acceptance 1–4 `--no-db` lulus sebelum perbaikan review (3m41s); tahap C dan D belum dijalankan |
 | 2026-12-25 | 3 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada `5dcf111`: tahap A–C lulus di keempat kombinasi, 3m36s; tahap D dilewati karena Docker tidak berjalan |
+| 2026-12-25 | 3 | PR #39 di-merge (`142e120`, `87cabf1`), CI hijau termasuk job `docker`. Rilis antara: v5.0.0, karena proyek turunan harus menambah `await` di test dan mengganti kolom `numeric(` |
+| 2026-12-25 | 3 | Panduan upgrade v5.0.0 dicoba pada dua proyek dari v4.0.0 (dengan gateway partner; tanpa gateway dan dengan modul contoh), masing-masing dengan modul scaffold, kolom desimal, dan test sendiri: tanpa konflik, semua gate dan `test:int` hijau, dan database berisi data lama terbawa. Dua petunjuk di changelog salah dan diperbaiki: mengganti seluruh migrasi dengan teks `0012` membuang `amount` tanpa ada gate yang tahu, dan `await expect(asyncFunction).toThrow()` ditolak lint |
+| 2026-12-25 | 3 | Review terpisah seluruh rentang sejak v4.0.0 (119 file) untuk rilis v5.0.0: tidak ada temuan di kode; dua "should fix" di changelog (pembulatan diam-diam saat tipe kolom desimal diubah, dan file yang ikut berubah bila `drizzle.config.ts` diubah) diperbaiki, lalu APPROVED untuk isi `87867c0e`. Dua petunjuk kecil masuk backlog (`decisions.md` §3) |

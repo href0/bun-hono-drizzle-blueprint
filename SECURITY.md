@@ -8,7 +8,7 @@ You get an acknowledgement within a few days. A confirmed problem is fixed on `m
 
 ## Supported versions
 
-Only the latest release and `main` receive fixes. A project created from this boilerplate takes a fix by porting it from the template (`upstream`), as described in `CHANGELOG.md`.
+Only the latest release and `main` receive fixes. A project created from this boilerplate takes a fix from the template (`upstream`) as described in [git-workflow.md](docs/standards/git-workflow.md) §1.2.
 
 ## Scope
 
