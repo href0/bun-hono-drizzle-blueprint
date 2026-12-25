@@ -7,6 +7,12 @@ const MIGRATIONS = resolve(import.meta.dir, '../drizzle');
 const sqlFiles = readdirSync(MIGRATIONS).filter((file) => file.endsWith('.sql'));
 const allSql = sqlFiles.map((file) => readFileSync(resolve(MIGRATIONS, file), 'utf-8')).join('\n');
 
+/**
+ * Migrations merged after a newer one, once every shared database has run them
+ * (docs/standards/database.md §4): `when` and the order of the journal must stay as they are.
+ */
+const APPLIED_OUT_OF_ORDER: readonly string[] = [];
+
 describe('generated migrations (drizzle/)', () => {
   it('exist and are listed in the journal', () => {
     const journal = JSON.parse(
@@ -16,6 +22,18 @@ describe('generated migrations (drizzle/)', () => {
     };
     expect(sqlFiles.length).toBeGreaterThan(0);
     expect(journal.entries.map((entry) => `${entry.tag}.sql`).sort()).toEqual([...sqlFiles].sort());
+  });
+
+  it('are in the order they were generated: the migrator passes over one that is older (D117)', () => {
+    const journal = JSON.parse(
+      readFileSync(resolve(MIGRATIONS, 'meta/_journal.json'), 'utf-8'),
+    ) as { entries: { tag: string; when: number }[] };
+    // Two branches each added a migration; what to do: docs/standards/database.md §4.
+    // Compared with every earlier entry: a branch merged late may bring more than one.
+    const older = journal.entries.filter((entry, index) =>
+      journal.entries.slice(0, index).some((earlier) => earlier.when >= entry.when),
+    );
+    expect(older.map((entry) => entry.tag)).toEqual([...APPLIED_OUT_OF_ORDER]);
   });
 
   it('keep tables in the default public schema and never create schemas', () => {

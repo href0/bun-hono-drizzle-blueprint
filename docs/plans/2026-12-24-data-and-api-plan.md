@@ -2,15 +2,15 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | ACTIVE — Langkah 1 selesai (PR #37), Langkah 2 di-commit (`81de87f`), acceptance 1–4 lulus, menunggu PR |
+| Status | ACTIVE — Langkah 1 (PR #37) dan Langkah 2 (PR #38) selesai; Langkah 3 dikerjakan |
 | Tanggal | 2026-12-24 |
 | Tujuan | Proyek bisa membatasi data per pemilik, menyimpan uang dengan tepat, membuka daftar besar dengan cepat, dan menyimpan banyak baris sekaligus, tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 2) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `eba8f39` (Langkah 1 masuk lewat PR #37, CI hijau termasuk job `docker`). Langkah 2 ada di branch `feat/exact-decimals` @ `81de87f`.
-**Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109 dan D113–D115, semuanya (a); proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7.
-**Berikutnya**: push dan PR atas izin user; tahap D (Docker) dibuktikan CI di PR. Sesudahnya Langkah 3, dimulai dari pertanyaannya di tabel *Diputuskan di awal langkahnya* dan `db:migrate` yang mencetak error.
+**Posisi repo**: v4.0.0 sudah terbit (`d1b8014`), `main` @ `85effd6` (Langkah 1 lewat PR #37, Langkah 2 lewat PR #38, CI hijau termasuk job `docker`). Langkah 3 di branch `feat/schema-guard`.
+**Sudah diputuskan — jangan tanya lagi** (2026-12-24): D107–D109 dan D113–D118, semuanya (a); D119; proyek milik pengguna yang sudah dihapus dibiarkan; cakupan di bawah; urutan sesudah plan ini: Wave 4 (berkas dan dokumen), tenancy, lalu Wave 1 Langkah 3–7. Sejak 2026-12-25: `db:migrate` memakai script sendiri yang mencetak error-nya, dan rilis antara setelah Langkah 3.
+**Berikutnya**: review user untuk Langkah 3, lalu commit dan acceptance. Sesudah Langkah 3 di `main`: rilis antara.
 
 ## Cakupan
 
@@ -37,12 +37,15 @@
 | D113 | Bentuk desimal di TypeScript dan JSON | (a) string · (b) number · (c) bilangan bulat satuan terkecil | **(a)** | Number mengubah nilai sebelum sempat diperiksa (`9007199254740993.01` terbaca `…994`), jadi number di kiriman ditolak. (c) butuh kesepakatan satuan per field dan tidak cocok untuk kurs. Disamakan ke skala kolom, karena `diffRecords` membandingkan teks |
 | D114 | Hitungan desimal di aplikasi | (a) SQL dan helper kecil `BigInt` · (b) pustaka desimal | **(a)** | Tanpa dependency baru. Hanya menjumlah dan membandingkan; perkalian dan pembagian menunggu kebutuhan, karena pembulatannya keputusan bisnis |
 | D115 | Kolom contoh `amount` di `project_budgets` | (a) boleh kosong · (b) wajib | **(a)** | Baris lama tidak punya nilai yang benar untuk diisi, dan kiriman lama tanpa `amount` tetap diterima. CHECK menolak nilai negatif |
+| D116 | Apa yang dibandingkan saat start | (a) `when` setiap entri jurnal harus ada di database; yang lebih baru diterima · (b) ditambah hash isi file | **(a)** | Identitas yang dipakai migrator sendiri. (b) menghentikan server karena komentar yang disunting |
+| D117 | Migrasi yang lebih tua dari yang terakhir dijalankan | (a) `db:migrate` dan server menolak dan menyebutnya; test menjaga urutan jurnal · (b) dijalankan menyusul | **(a)** | Migrator Drizzle melewatinya tanpa pesan. (b) butuh migrator sendiri, dan SQL-nya berjalan di struktur yang berbeda |
+| D118 | Tabel migrasi tidak boleh dibaca | (a) menolak start, menyebut `GRANT` yang kurang · (b) hanya memperingatkan | **(a)** | Dengan (b) penjaganya mati tanpa ada yang tahu |
+| D119 | `db:migrate` yang mencetak error | script sendiri di atas migrator Drizzle | **ya** | `drizzle-kit migrate` hanya keluar dengan kode 1 |
 
 Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 
 | Langkah | Pertanyaan | Usul awal |
 |---|---|---|
-| 3 | Apa yang dibandingkan saat start | setiap entri jurnal migrasi harus ada di database; database yang lebih baru diterima |
 | 4 | Bentuk `meta` daftar cursor dan modul contohnya | `per_page` + `next_cursor`, tanpa total; satu daftar memakai page atau cursor, tidak keduanya |
 | 5 | Kegagalan sebagian saat simpan massal | semua atau tidak sama sekali |
 
@@ -51,8 +54,8 @@ Diputuskan di awal langkahnya, bukan sekarang (ID berikutnya, dengan usul awal):
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
 | 1 | Kepemilikan data | 🔍 | ✅ | `2cfc44a` |
-| 2 | Desimal tepat dan CHECK |  | 👀 | `81de87f` |
-| 3 | Penjaga struktur database saat start |  | ⬜ |  |
+| 2 | Desimal tepat dan CHECK |  | ✅ | `3df74a8` |
+| 3 | Penjaga struktur database saat start |  | 👀 |  |
 | 4 | Cursor pagination | 🔍 | ⬜ |  |
 | 5 | Simpan massal dan nomor unik |  | ⬜ |  |
 | 6 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
@@ -103,9 +106,9 @@ Dua hal yang harus dijaga:
 
 **Selesai bila**:
 
-- [ ] `startup.int.ts`: database kosong, kurang satu migrasi, dan migrasi yang terlewat di tengah → menolak dengan nama migrasinya; database lebih baru → jalan
-- [ ] Peran database tanpa hak baca ke skema `drizzle` mendapat pesan yang menjelaskan masalahnya
-- [ ] Gate hijau; `deployment.md` dan `bootstrap.md` diperbarui
+- [x] `startup.int.ts`: database kosong, kurang satu migrasi, dan migrasi yang terlewat di tengah → menolak dengan nama migrasinya; database lebih baru → jalan
+- [x] Peran database tanpa hak baca ke skema `drizzle` mendapat pesan yang menjelaskan masalahnya
+- [x] Gate hijau; `deployment.md` dan `bootstrap.md` diperbarui
 
 ### Langkah 4 — Cursor pagination
 
@@ -150,8 +153,7 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 
 | Tanggal | Pertanyaan | Dijawab sebelum |
 |---|---|---|
-| 2026-12-24 | `drizzle-kit migrate` tidak mencetak error apa pun saat migrasi gagal, hanya keluar dengan kode 1 (ditemukan di Langkah 1; berlaku untuk semua migrasi). Usul: `db:migrate` memakai migrator Drizzle lewat script sendiri yang mencetak error-nya, dikerjakan bersama Langkah 3 | Langkah 3 |
-| 2026-12-24 | Rilis antara setelah Langkah 3, atau sekali saja di akhir. Usul: setelah Langkah 3, supaya proyek pertama bisa mulai memakainya | Langkah 4 |
+| – | Tidak ada selain tabel *Diputuskan di awal langkahnya* | – |
 
 ## Log
 
@@ -166,3 +168,7 @@ D107 dan seterusnya ke `decisions.md` §1; sisa Wave 2 di §3 dirapikan; plan di
 | 2026-12-24 | 2 | D113–D115 disetujui. `decimal.util.ts`, `exactDecimal()`, `decimalField()`, `decimalString()`; larangan `numeric(` dan sejenisnya di file schema; `amount` + CHECK di `project_budgets` (migrasi `0013_budget_amount.sql`); R99; standar CHECK di `database.md` §3. Tambahan di luar daftar langkah: `AuditedRepository.diff` menyamakan ejaan desimal, supaya nilai yang dibuat service juga tidak tercatat sebagai perubahan palsu. Kontrak API: 0 BREAKING. Sembilan chaos test tertangkap |
 | 2026-12-24 | 2 | Review terpisah, dua putaran: CHANGES REQUESTED (1 "should fix", 6 catatan), lalu APPROVED untuk isi `0fcc7a74`. Yang diperbaiki: total tanpa baris (`coalesce`), `min` yang salah tulis, nol di belakang skala, `NaN` di CHECK, dan test transformer. Ditunda ke Langkah 4: kalimat kontrak untuk `amount` yang tidak dikirim. Sesudahnya hanya satu kalimat di `http-contract.md` §2 yang disesuaikan, direview penulis. Acceptance 1–4 `--no-db` lulus pada isi yang di-review |
 | 2026-12-24 | 2 | Acceptance 1–4 (`dev`, empat sekaligus) dijalankan user pada `81de87f`: tahap A–C lulus di keempat kombinasi, 3m47s; tahap D dilewati karena Docker tidak berjalan |
+| 2026-12-24 | 2 | PR #38 di-merge (`3df74a8`, `85effd6`), CI hijau termasuk job `docker` |
+| 2026-12-25 | 3 | Diputuskan user: `db:migrate` lewat script sendiri yang mencetak error-nya (`drizzle-kit migrate` hanya keluar dengan kode 1), dikerjakan di langkah ini; rilis antara setelah Langkah 3. Keputusan lain Langkah 3 diajukan |
+| 2026-12-25 | 3 | D116–D119 disetujui. `src/database/migration-gaps.ts` dipakai server dan `db:migrate`; `scripts/migrate.ts` menggantikan `drizzle-kit migrate` dan menjalankan sinkron permission di script yang sama; test urutan jurnal; R100. Ditemukan: `bun run db:migrate --help` tetap menjalankan migrasi, karena `&&` hanya meneruskan argumen ke perintah kedua; tertutup oleh satu script. Teks `RAISE EXCEPTION` tetap disembunyikan (D86), jadi migrasi yang berhenti sengaja tetap mengirim `WARNING` |
+| 2026-12-25 | 3 | Review terpisah, tiga putaran: CHANGES REQUESTED dua kali (4 "should fix", 8 catatan), lalu APPROVED untuk isi `28dce9bc`. Yang diperbaiki: saran di pesan penolakan (tidak lagi menyuruh membuat ulang migrasi yang mungkin sudah ada di `main`), jalan keluar bila jurnal tidak urut (`APPLIED_OUT_OF_ORDER`), test urutan yang melewatkan migrasi kedua dari satu branch, dan test database kosong yang kini memakai database sendiri. Acceptance 1–4 `--no-db` lulus sebelum perbaikan review (3m41s); tahap C dan D belum dijalankan |

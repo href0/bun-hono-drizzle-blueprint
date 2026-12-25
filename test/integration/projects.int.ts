@@ -170,7 +170,7 @@ const MIGRATION = 'drizzle/0012_project_owner.sql';
 
 class Rollback extends Error {}
 
-/** What PostgreSQL told the client: the only part of a stopped migration drizzle-kit prints. */
+/** What PostgreSQL told the client: the only text of a stopped migration that is printed (D86). */
 const notices: string[] = [];
 const migrator = postgres(databaseConfig.DATABASE_URL, {
   max: 1,

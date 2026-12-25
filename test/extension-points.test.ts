@@ -132,12 +132,15 @@ describe('configuration groups a project adds (D102)', () => {
   });
 
   // The scripts that load modules of the project next to the platform: the server and db:migrate.
-  it.each(['src/index.ts', 'scripts/sync-permissions.ts'])('are loaded first by %s', (file) => {
-    // The check that stops the start must be the project's: were src/core evaluated first,
-    // platform.ts would stop it, without the groups of the project.
-    const output = importFile(file, { PORT: '0' });
-    expect(reported(output)).toEqual(['PORT']);
-    expect(output).toContain('src/config/index.ts');
-    expect(output).not.toContain('src/config/platform.ts');
-  });
+  it.each(['src/index.ts', 'scripts/migrate.ts', 'scripts/sync-permissions.ts'])(
+    'are loaded first by %s',
+    (file) => {
+      // The check that stops the start must be the project's: were src/core evaluated first,
+      // platform.ts would stop it, without the groups of the project.
+      const output = importFile(file, { PORT: '0' });
+      expect(reported(output)).toEqual(['PORT']);
+      expect(output).toContain('src/config/index.ts');
+      expect(output).not.toContain('src/config/platform.ts');
+    },
+  );
 });

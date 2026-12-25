@@ -28,7 +28,7 @@ Two files, read them rather than a copy (D106):
 
 Source of truth: `src/index.ts`. `bootstrap()`:
 
-1. **PostgreSQL is fail-fast**: `SELECT 1`, then every permission of the code must be in the database (D49); on failure — also a database that was never migrated — a `fatal` log and `process.exit(1)`.
+1. **PostgreSQL is fail-fast**: `SELECT 1`, then every migration of the code must have run (D116, [database.md](database.md) §4), then every permission of the code must be in the database (D49); on failure a `fatal` log that names what is missing and `process.exit(1)`. A role that may not read the migration table is refused too, with the missing `GRANT` (D118).
 2. **Redis is fail-open**: connect + `PING`; on failure a `warn` and the server starts degraded while the client keeps reconnecting ([cache.md](cache.md) §4).
 3. `Bun.serve({ port: PORT, fetch: createApp().fetch })`; the startup log carries the health and docs URLs.
 4. **Graceful shutdown** on `SIGINT` / `SIGTERM` (`src/core/lifecycle/graceful-shutdown.ts`, D85):
@@ -38,7 +38,7 @@ Source of truth: `src/index.ts`. `bootstrap()`:
 
    The whole shutdown takes at most the limit + 3 s and must stay below what the platform waits before `SIGKILL` ([deployment.md](../deployment.md) §3).
 
-`src/index.ts` is the one coverage exclusion (process bootstrap). It is proven by running it instead: the CI job `docker` starts the production image until it is healthy (R79), and `bun run acceptance` starts the server of a generated project, calls it and stops it (R81); `test/integration/shutdown.int.ts` sends it a real `SIGTERM` while a request runs, and `startup.int.ts` starts it on a database without tables.
+`src/index.ts` is the one coverage exclusion (process bootstrap). It is proven by running it instead: the CI job `docker` starts the production image until it is healthy (R79), and `bun run acceptance` starts the server of a generated project, calls it and stops it (R81); `test/integration/shutdown.int.ts` sends it a real `SIGTERM` while a request runs, and `startup.int.ts` starts it on databases it must refuse: never migrated, a migration behind, one passed over, no right to read.
 
 ---
 
