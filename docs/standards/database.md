@@ -107,6 +107,7 @@ amount: decimalString(), // response
 
 - **One spelling**: `decimalField()` and the column write exactly `scale` decimals, and the audit trail compares in that form, so `12.5` over a stored `12.50` is no change.
 - **Never rounded without a word** (zeros past the scale lose nothing and are dropped): PostgreSQL rounds `0.005` to `0.01` in a `numeric(15, 2)` and says nothing. The request field answers 400 with the field, and the column throws a `DecimalError` for a value the application made itself (a 500: round it on purpose first).
+- **A smaller scale, or a column that becomes `exactDecimal()` later, rounds the rows already stored**: the generated `SET DATA TYPE` says nothing. Look for the rows that would lose decimals before the migration (`WHERE x <> round(x::numeric, <scale>)`).
 - **Calculating**: totals in SQL, as `` sql<string>`coalesce(sum(${table.amount}), 0)` ``: a sum arrives as text, and without `coalesce` it is `NULL` over no rows or only empty ones, whatever the type says. Nothing gives `"0"`, like `sumDecimals([])`; `normalizeDecimal()` writes it with the decimals of a column. In the application only `sumDecimals()` and `compareDecimals()` (`src/utils/decimal.util.ts`), never `Number()`, `+` or `<` — text compares `"9"` above `"10"`. There is no multiplication or division: they need a rounding rule, which is a business decision. `[review-only]`.
 - **A vendor's payload** keeps the vendor's format, a JSON number included: turn it into text where it enters the application.
 
