@@ -4,6 +4,7 @@ Use this variant for high-volume rows that are only ever written once and read b
 
 - `sequentialPrimaryKey()` (`bigint` identity): cheap inserts in order. It is **never** a public resource id — records are listed and filtered, not fetched by `/:id`.
 - `AppendOnlyRepository`: `append`, `appendMany` (many rows, all or none, D122), `findPage`, `count`, `findList` (the list query, D41), `findCursorList` (a list that keeps growing, D120); no update, no delete, nothing audited (the table is the record).
+- **Ownership**: when the records belong to a user, add the owner column and override `rowScope()` and `scopeValues()` in the repository (`docs/standards/database.md` §6, *Rows that belong to somebody*); without them every caller reads every record. Add a test with two users.
 - The table **must** be listed in `APPEND_ONLY_TABLES` (`src/database/schema/append-only-tables.ts`) with its reason — the schema convention test fails otherwise.
 
 ---
@@ -140,6 +141,10 @@ const <UPPER_SINGULAR>_LIST_COLUMNS: ListColumns<<PascalSingular>SortField> = {
   search: [<camelPlural>.kind, <camelPlural>.detail],
 };
 
+/**
+ * <PascalPlural>: append-only. When the records belong to a user, override `rowScope()` and
+ * `scopeValues()`; without them every caller reads every record.
+ */
 export class <PascalPlural>Repository extends AppendOnlyRepository<typeof <camelPlural>> {
   constructor(txHost: TransactionHost = defaultTxHost) {
     super(<camelPlural>, txHost);

@@ -8,8 +8,8 @@
 
 ## Lanjut dari sini
 
-**Posisi repo**: Langkah 1 dan 2 sudah di `main` (PR #31, `fb62ecf`), belum dirilis; CI hijau, termasuk job `docker`. Merge memakai rebase, jadi hash di log bawah adalah hash sebelum merge. Padanannya: T8 `5b15e60` → `60722f5`, T6 `294cb65` → `65a6334`, penutup `ac8af25` → `86d550b`, papan progres `7594cc5` → `fb62ecf`.
-**Sudah diputuskan — jangan tanya lagi**: D97–D106, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23). Urutan sesudah ini (2026-12-24): Wave 2, Wave 4 (berkas dan dokumen), tenancy, baru Langkah 3.
+**Posisi repo**: Langkah 1 dan 2 sudah di `main` (PR #31, `fb62ecf`), terbit di v4.0.0; CI hijau, termasuk job `docker`. Merge memakai rebase, jadi hash di log bawah adalah hash sebelum merge. Padanannya: T8 `5b15e60` → `60722f5`, T6 `294cb65` → `65a6334`, penutup `ac8af25` → `86d550b`, papan progres `7594cc5` → `fb62ecf`.
+**Sudah diputuskan — jangan tanya lagi**: D97–D106, isi Langkah 2, hasil nilai ulang D97 (jeda), dan usul T1–T7 (disetujui 2026-12-23). Urutan sesudah ini (2026-12-24): Wave 2 (selesai, v6.0.0), Wave 4 (berkas dan dokumen), tenancy, baru Langkah 3.
 **Berikutnya**: tidak ada selama dijeda. Dilanjutkan dari Langkah 3 bila ada proyek yang siap memakai paket: jawab dulu nama paket dan registry (*Pertanyaan terbuka*), lalu rinci Langkah 3 bersama T9.
 **Untuk setiap butir**: `test/helpers/sample-project.ts` adalah "proyek" di kriteria selesai: setiap butir menambahkan bagiannya di sana, dijalankan di proses sendiri karena file test berbagi satu proses.
 

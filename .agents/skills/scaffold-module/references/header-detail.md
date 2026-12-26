@@ -4,6 +4,7 @@ Use this variant when a resource owns a list of rows that only exist inside it (
 
 - **Header** (`<camelPlural>`, table `<snake_plural>`): a standalone table on `BaseRepository` — soft delete, restore, audited updates.
 - **Detail** (`<camelSingular><DetailPascalPlural>`, table `<snake_singular>_<detail_snake_plural>`): rows of one header on `ChildRepository` — reachable only through their header (`/<name>/:id/<detail-plural>[/:childId]`, never `/<detail-plural>/:childId`), hard-deleted with a snapshot in `record_changes`, every change touches the header and records it in `parent_table` / `parent_id`. The detail is named with `bun run scaffold module <name> --variant=header-detail --detail=<plural>` (default `items`: `order_items`; `--detail=members` on `classes`: `class_members`, `/classes/:id/members`).
+- **Ownership**: when the header belongs to a user, its repository overrides `rowScope()` and `scopeValues()`, and the detail's repository returns the same condition from `parentScope()` (`docs/standards/database.md` §6, *Rows that belong to somebody*); without the second, another user reads and changes the details. Add a test with two users.
 - At most two levels: a detail never has its own details.
 
 Extra placeholders: `<snake_singular>` (e.g. `order`), and the detail — `<detail-plural>` (route, `items` / `line-items`), `<detail_snake_plural>` (table suffix), `<detailCamelPlural>` / `<detailCamelSingular>` (variables, `items` / `item`), `<DetailPascalPlural>` / `<DetailPascalSingular>` (types, methods, `Items` / `Item`), `<DETAIL_UPPER_PLURAL>` / `<DETAIL_UPPER_SINGULAR>` (constants, `ITEMS` / `ITEM`). Verified with the others by `bun run verify:scaffold`, with the default detail and with `--detail`.
@@ -230,6 +231,12 @@ export class <PascalPlural>Repository extends BaseRepository<typeof <camelPlural
   }
 }
 
+/**
+ * <DetailPascalPlural> of a <camelSingular>, reachable only through it. When the domain needs it, override:
+ * - `parentScope()` — ownership of the header: return the `rowScope()` condition of its repository;
+ *   another owner's <camelSingular> is then a 404 for every read and write;
+ * - `assertParentWritable(header)` — refuse writes by the header's state (e.g. submitted).
+ */
 export class <PascalSingular><DetailPascalPlural>Repository extends ChildRepository<
   typeof <camelSingular><DetailPascalPlural>,
   typeof <camelPlural>
