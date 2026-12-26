@@ -31,7 +31,7 @@ export const db = drizzle(sqlClient, { schema });
 
 ## 2. Tables (`src/database/schema/schemas.ts`)
 
-A project owns its database (`<project>_db`, created by `init-project`), so its tables live in PostgreSQL's default `public` schema — nothing to configure or migrate per environment. Schema-per-tenant SaaS is a separate, optional feature ([decisions.md](../decisions.md) §3).
+A project owns its database (`<project>_db`, created by `init-project`), so its tables live in PostgreSQL's default `public` schema — nothing to configure or migrate per environment. Multi-tenancy is a separate, optional feature that keeps this one set of tables, with a `tenant_id` ([decisions.md](../decisions.md) §3).
 
 | Declared with | Contains | Migrated by drizzle-kit |
 |---|---|---|
@@ -267,7 +267,7 @@ export class OrderLinesRepository extends ChildRepository<typeof orderLines, typ
 - 1:1: the `activeUniqueIndex` on the parent column counts live rows only — after a soft delete a new row may be created; restoring the old one while a live one exists is a unique violation (the service maps it to `ConflictError`).
 - At most two levels: the parent is a standalone or header table, never a dependent one (`bun run scaffold` refuses it).
 
-**`AppendOnlyRepository`** — `append`, `appendMany`, `findPage({ page, perPage, where?, orderBy? })` (default `id DESC`), `count(where?)`, `findList(query, columns, where?)`, `findCursorList(query, columns, where?)`. No update, no delete, nothing audited: the table is the record. Retention is an operational job (partitions), not application code.
+**`AppendOnlyRepository`** — `append`, `appendMany`, `findPage({ page, perPage, where?, orderBy? })` (default `id DESC`), `count(where?)`, `findList(query, columns, where?)`, `findCursorList(query, columns, where?)`. No update, no delete, nothing audited: the table is the record. Records that belong to somebody: `rowScope()` and `scopeValues()` as in `BaseRepository` (below); a read a module writes itself starts from `this.scoped(…)`. Retention is an operational job (partitions), not application code.
 
 **`ReadOnlyRepository`** — `findPage({ page, perPage, where?, orderBy })` (order required: a view has no key) and `count(where?)` over a `.existing()` view. Writes are impossible twice over: no write method, and Drizzle rejects `insert` / `update` / `delete` on a view at compile time.
 
@@ -321,7 +321,7 @@ When a row may be seen only by its owner, the repository limits it, not the serv
    }
    ```
 
-   `rowScope()` joins every read, total and lock, so update, soft delete and restore of another owner's row are `null` → 404, never 403. `scopeValues()` is written by `create` and `createMany`, and its columns are dropped from caller input; the type parameter (`'ownerId'`) keeps callers from passing them. The three belong together: without `scopeValues()`, both store the owner the caller passes, or none.
+   `rowScope()` joins every read, total and lock, so update, soft delete and restore of another owner's row are `null` → 404, never 403. `scopeValues()` is written by `create` and `createMany` (`append` and `appendMany` of an `AppendOnlyRepository`, which has the same hooks), and its columns are dropped from caller input; the type parameter (`'ownerId'`) keeps callers from passing them. The three belong together: without `scopeValues()`, both store the owner the caller passes, or none.
 3. **Rows below it**: every `DependentRepository` and `ChildRepository` of that table returns the same condition from `parentScope()`. `bun run scaffold … --parent` does not know that the parent is owned: add it by hand, with a test.
 4. **Who sees every row** (an administrator, a job): a repository of its own without the scope, used by a route with a permission of its own. Never a condition inside the scoped one: a wrong branch there would open every row. For the same reason `scopeUserId()` throws without a signed-in user, and `super_admin` sees no more than others on a scoped route.
 
@@ -337,7 +337,7 @@ What the hooks cannot see, so the author and the reviewer look:
 
 **Cursor lists** (D120, [http-contract.md](http-contract.md) §8): `findCursorList(query, columns, where)` / `findCursorListForParent` read the page after `(sort column, id)` of the cursor instead of an offset, under the same conditions as `findList`, and return `{ rows, nextCursor }`. No total: counting reads every row. Helper: `src/database/cursor-list.ts`.
 
-- **Index** `[review-only]`: every sortable field, and the default order, needs one on the columns that are always compared for equality (the parent or the owner), then the field, then `id`: `index('project_comments_project_created_idx').on(table.projectId, table.createdAt, table.id)`. It serves the foreign key as well, and both directions. Without it each page sorts all rows again, and the cursor gains little. The default order is `created_at DESC, id DESC`, also when `createdAt` is not sortable; only an `AppendOnlyRepository` has `id DESC`, for which the primary key is enough.
+- **Index** `[review-only]`: every sortable field, and the default order, needs one on the columns that are always compared for equality (the parent or the owner), then the field, then `id`: `index('project_comments_project_created_idx').on(table.projectId, table.createdAt, table.id)`. It serves the foreign key as well, and both directions. Without it each page sorts all rows again, and the cursor gains little. The default order is `created_at DESC, id DESC`, also when `createdAt` is not sortable; only an `AppendOnlyRepository` has `id DESC`. For that the primary key is enough, unless its records have an owner: then `(owner_id, id)`, or a page of an owner with few records reads the whole table.
 - **Column**: `CursorColumns` takes a `NOT NULL` column only (does not compile otherwise), because a row without a value would drop out of the list. An instant, a date, a uuid, an integer, an exact decimal or a `varchar` of at most 255; any other type in the allowlist fails on the first request, whatever it sorts by.
 - **A value that stays** `[review-only]`: never a field that can be edited ([http-contract.md](http-contract.md) §8, `sort`); it compiles, and rows go missing. Only `updatedAt` is refused, on the first request like a wrong type.
 - The cursor keeps the value as the database has it: an instant in the wire form (milliseconds) would skip the other rows of that millisecond.

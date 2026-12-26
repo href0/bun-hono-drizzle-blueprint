@@ -38,6 +38,7 @@ import {
   unique,
 } from '../helpers/integration';
 import {
+  TestActivitiesRepository,
   TestAllDocumentsRepository,
   TestDocumentPagesRepository,
   testDocuments,
@@ -390,6 +391,31 @@ describe('rows limited to their owner on PostgreSQL (D107)', () => {
 
     const [stored] = await db.select().from(testDocuments).where(eq(testDocuments.id, created.id));
     expect(stored).toMatchObject({ title: 'b', ownerId: ada });
+  });
+
+  it('records of two owners: each reads and counts its own, and stores no other owner', async () => {
+    const activities = new TestActivitiesRepository(defaultTxHost);
+    const [ada, bob] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()];
+    const smuggled = { ownerId: bob } as object;
+    await asUser(ada, () => activities.append({ kind: 'a1', ...smuggled }));
+    await asUser(bob, () => activities.append({ kind: 'b1' }));
+    await asUser(ada, () => activities.appendMany([{ kind: 'a2', ...smuggled }, { kind: 'a3' }]));
+
+    const columns = { sort: {} };
+    const read = async () => {
+      const list = await activities.findList(page, columns);
+      const first = await activities.findCursorList({ perPage: 2 }, columns);
+      const cursor = first.nextCursor;
+      const rest =
+        cursor === null
+          ? []
+          : (await activities.findCursorList({ perPage: 2, cursor }, columns)).rows;
+      const kinds = (rows: { kind: string }[]) => rows.map(({ kind }) => kind);
+      return [kinds(list.rows), list.total, kinds([...first.rows, ...rest])];
+    };
+    expect(await asUser(ada, read)).toEqual([['a3', 'a2', 'a1'], 3, ['a3', 'a2', 'a1']]);
+    expect(await asUser(bob, read)).toEqual([['b1'], 1, ['b1']]);
+    expect(await rejectionOf(activities.count())).toBeInstanceOf(InternalServerError);
   });
 
   it('details under a header of another owner are not found, for reads and writes', async () => {

@@ -2,9 +2,10 @@
  * Test-only tables and repositories for the generic data-layer behaviour: a header
  * (`test_orders`, standalone shape with soft delete), its detail (`test_order_lines`), two dependent
  * tables of it (D33: `test_order_notes` 1:N, `test_order_shipments` 1:1) and a record table
- * (`test_events`), rows that belong to a user (`test_documents`, D107) and
- * rows with an exact decimal (`test_prices`, D113), and rows with a number the application makes up
- * (`test_invoices`, D124). Not exported from the schema barrel, so drizzle-kit never migrates them.
+ * (`test_events`), rows and records that belong to a user (`test_documents`, `test_activities`,
+ * D107), rows with an exact decimal (`test_prices`, D113), and rows with a number the application
+ * makes up (`test_invoices`, D124). Not exported from the schema barrel, so drizzle-kit never
+ * migrates them.
  */
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { check, index, integer, text, uuid, varchar } from 'drizzle-orm/pg-core';
@@ -88,6 +89,18 @@ export const testEvents = appTable('test_events', {
   kind: varchar('kind', { length: 50 }).notNull(),
   ...timestamps(),
 });
+
+/** Records that belong to a user. */
+export const testActivities = appTable(
+  'test_activities',
+  {
+    id: sequentialPrimaryKey(),
+    ownerId: uuid('owner_id').notNull(),
+    kind: varchar('kind', { length: 50 }).notNull(),
+    ...timestamps(),
+  },
+  (table) => [index('test_activities_owner_idx').on(table.ownerId, table.id)],
+);
 
 /** Standalone rows that belong to a user (no foreign key: the owner's id is all the scope needs). */
 export const testDocuments = appTable('test_documents', {
@@ -195,6 +208,24 @@ export class TestOrderShipmentsRepository extends DependentRepository<
 export class TestEventsRepository extends AppendOnlyRepository<typeof testEvents> {
   constructor(txHost: TransactionHost) {
     super(testEvents, txHost);
+  }
+}
+
+/** Activities of the signed-in user only (D107). */
+export class TestActivitiesRepository extends AppendOnlyRepository<
+  typeof testActivities,
+  'ownerId'
+> {
+  constructor(txHost: TransactionHost) {
+    super(testActivities, txHost);
+  }
+
+  protected override rowScope(): SQL {
+    return eq(testActivities.ownerId, scopeUserId());
+  }
+
+  protected override scopeValues(): { ownerId: string } {
+    return { ownerId: scopeUserId() };
   }
 }
 
