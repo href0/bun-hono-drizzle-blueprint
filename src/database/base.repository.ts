@@ -8,7 +8,7 @@ import { AuditedRepository, type AuditedTable, type AuditOptions } from './audit
 import { insertAll } from './bulk-insert';
 import { cursorPage, type CursorColumns, type CursorPage } from './cursor-list';
 import { listPage, type ListColumns } from './list-query';
-import { asOneCondition } from './row-scope';
+import { asOneCondition, type InsertKey } from './row-scope';
 import { NOW } from './schema/columns';
 import { defaultTxHost, type TransactionHost } from './transaction-host';
 
@@ -45,9 +45,6 @@ export type CreateInput<TTable extends PgTable> = Omit<
 export type UpdatePatch<TTable extends PgTable> = Partial<
   Omit<TTable['$inferSelect'], ManagedColumn>
 >;
-
-/** Property names of a table that `scopeValues()` may fill. */
-type InsertKey<TTable extends PgTable> = keyof TTable['$inferInsert'] & string;
 
 export interface PageQuery {
   page: number;
