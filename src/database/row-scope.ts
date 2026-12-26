@@ -1,6 +1,10 @@
 import { sql, type SQL } from 'drizzle-orm';
+import type { PgTable } from 'drizzle-orm/pg-core';
 import { getAuthenticatedUser } from '../core/context/request-context';
 import { InternalServerError } from '../core/errors';
+
+/** Property names of a table that `scopeValues()` may fill. */
+export type InsertKey<TTable extends PgTable> = keyof TTable['$inferInsert'] & string;
 
 /**
  * The signed-in user a row scope is about: use it in `rowScope()`, `scopeValues()` and

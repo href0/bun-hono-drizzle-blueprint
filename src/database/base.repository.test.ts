@@ -194,6 +194,42 @@ describe('BaseRepository', () => {
     });
   });
 
+  describe('createMany (D122)', () => {
+    it('inserts every row in one transaction, stamped like create, without an audit entry', async () => {
+      const second = anOrder({ id: '0192f1d0-0000-7000-8000-000000000003', code: 'ORD-2' });
+      recorder.respondWith([rowOf(testOrders, anOrder()), rowOf(testOrders, second)]);
+
+      const created = await asUser(() =>
+        orders.createMany([
+          { id: ORDER_ID, code: 'ORD-1' },
+          { code: 'ORD-2', ...({ createdBy: 'user:attacker', deletedAt: DELETED_AT } as object) },
+        ]),
+      );
+
+      expect(created).toEqual([anOrder(), second]);
+      expect(sqls()).toEqual([
+        'BEGIN',
+        expect.stringMatching(/^insert into "test_orders" .* values \(.*\), \(.*\) returning /),
+        'COMMIT',
+      ]);
+      expect(recorder.statements.at(1)?.params).toEqual([
+        ORDER_ID,
+        'ORD-1',
+        'user:42',
+        'user:42',
+        expect.any(String),
+        'ORD-2',
+        'user:42',
+        'user:42',
+      ]);
+    });
+
+    it('stores nothing for an empty list', async () => {
+      expect(await orders.createMany([])).toEqual([]);
+      expect(sqls().some((sql) => sql.startsWith('insert'))).toBe(false);
+    });
+  });
+
   describe('updateById', () => {
     it('locks, writes only the changed columns with the database clock, and audits them', async () => {
       recorder.respondWith(
@@ -404,6 +440,21 @@ describe('BaseRepository limited to a scope (D107)', () => {
     expect(insert?.sql).toStartWith('insert into "test_documents" ("id", "owner_id", "title"');
     expect(insert?.params[1]).toBe(OWNER);
     expect(insert?.params).not.toContain(STRANGER);
+  });
+
+  it('createMany fills the scope of every row, and refuses without a signed-in user', async () => {
+    const smuggled = { title: 'mine', ...({ ownerId: STRANGER } as object) };
+    await asSignedIn(OWNER, () => documents.createMany([smuggled, { title: 'too' }]));
+
+    const params = recorder.statements.at(1)?.params ?? [];
+    expect(params.filter((param) => param === OWNER)).toHaveLength(2);
+    expect(params).not.toContain(STRANGER);
+
+    recorder.reset();
+    await expect(documents.createMany([{ title: 'nobody' }])).rejects.toBeInstanceOf(
+      InternalServerError,
+    );
+    expect(sqls()).toEqual([]);
   });
 
   it('update, soft delete and restore lock inside the scope; a row outside it is null, unwritten', async () => {

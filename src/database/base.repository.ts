@@ -5,9 +5,10 @@ import type { CursorQuery } from '../core/dto/cursor-query.dto';
 import type { ListQuery } from '../core/dto/list-query.dto';
 import { InternalServerError } from '../core/errors';
 import { AuditedRepository, type AuditedTable, type AuditOptions } from './audited.repository';
+import { insertAll } from './bulk-insert';
 import { cursorPage, type CursorColumns, type CursorPage } from './cursor-list';
 import { listPage, type ListColumns } from './list-query';
-import { asOneCondition } from './row-scope';
+import { asOneCondition, type InsertKey } from './row-scope';
 import { NOW } from './schema/columns';
 import { defaultTxHost, type TransactionHost } from './transaction-host';
 
@@ -44,9 +45,6 @@ export type CreateInput<TTable extends PgTable> = Omit<
 export type UpdatePatch<TTable extends PgTable> = Partial<
   Omit<TTable['$inferSelect'], ManagedColumn>
 >;
-
-/** Property names of a table that `scopeValues()` may fill. */
-type InsertKey<TTable extends PgTable> = keyof TTable['$inferInsert'] & string;
 
 export interface PageQuery {
   page: number;
@@ -95,16 +93,16 @@ export abstract class BaseRepository<
   /**
    * The rows this repository may see and change, e.g. `eq(projects.ownerId, scopeUserId())`.
    * Default: no limit. A scope on a column of the table needs `scopeValues()` too: without it,
-   * `create` stores whatever owner the caller passes.
+   * `create` and `createMany` store whatever owner the caller passes.
    */
   protected rowScope(): SQL | undefined {
     return undefined;
   }
 
   /**
-   * Values of the scope's columns, e.g. `{ ownerId: scopeUserId() }`: written by `create`, and
-   * dropped from caller input, so a row is never created for, or handed to, somebody else. Naming
-   * the column in `TScoped` without overriding this leaves it empty on `create`.
+   * Values of the scope's columns, e.g. `{ ownerId: scopeUserId() }`: written by `create` and
+   * `createMany`, and dropped from caller input, so a row is never created for, or handed to,
+   * somebody else. Naming the column in `TScoped` without overriding this leaves it empty there.
    */
   protected scopeValues(): Pick<TTable['$inferInsert'], TScoped> {
     return {} as Pick<TTable['$inferInsert'], TScoped>;
@@ -198,24 +196,26 @@ export abstract class BaseRepository<
    * itself is the record.
    */
   async create(input: Omit<CreateInput<TTable>, TScoped>): Promise<TTable['$inferSelect']> {
-    const actor = getActor();
-    const id = (input as { id?: unknown }).id;
     const table: PgTable = this.table;
-    const rows = await this.txHost.tx
-      .insert(table)
-      .values({
-        ...withoutManagedColumns(input),
-        ...(typeof id === 'string' ? { id } : {}),
-        ...this.scopeValues(),
-        createdBy: actor,
-        updatedBy: actor,
-      })
-      .returning();
+    const rows = await this.txHost.join(() =>
+      this.txHost.tx.insert(table).values(this.insertValues(input)).returning(),
+    );
     const created = rows.at(0);
     if (!created) {
       throw new InternalServerError(`INSERT INTO ${this.tableName} returned no rows`);
     }
     return created;
+  }
+
+  /**
+   * `create` for many rows: all of them, or none when one fails (D122). Returns them in the order
+   * given. The caller bounds the list (`.max()` in the DTO, R95): every row is held in memory.
+   */
+  async createMany(
+    inputs: readonly Omit<CreateInput<TTable>, TScoped>[],
+  ): Promise<TTable['$inferSelect'][]> {
+    const values = inputs.map((input) => this.insertValues(input));
+    return this.txHost.runNested(() => insertAll(this.txHost, this.table, values));
   }
 
   /**
@@ -269,6 +269,19 @@ export abstract class BaseRepository<
       await this.writeChange('RESTORE', id, this.diff(before, { deletedAt: null }));
       return restored;
     });
+  }
+
+  /** What an insert stores for `input`: the actor and the scope's values are never the caller's. */
+  private insertValues(input: object): Record<string, unknown> {
+    const actor = getActor();
+    const id = (input as { id?: unknown }).id;
+    return {
+      ...withoutManagedColumns(input),
+      ...(typeof id === 'string' ? { id } : {}),
+      ...this.scopeValues(),
+      createdBy: actor,
+      updatedBy: actor,
+    };
   }
 
   private isDeleted(row: TTable['$inferSelect']): boolean {
