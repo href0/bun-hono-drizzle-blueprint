@@ -6,6 +6,7 @@ import { InternalServerError } from '../core/errors';
 import { diffRecords, snapshotRecord } from '../utils/record-diff.util';
 import { recordChanges, type RecordChangeAction, type RecordChangeSet } from './schema';
 import { defaultTxHost, TransactionHost, transactionStorage } from './transaction-host';
+import { isUniqueViolation, uniqueIndexNames } from './unique-violation';
 
 /** A table with a single-column `id` key (`uuidPrimaryKey()`). */
 export type AuditedTable = PgTable & { id: PgColumn };
@@ -26,6 +27,9 @@ export interface AuditOptions<TRow> {
  * and by whom (`actor`).
  */
 const NOT_DIFFED = ['updatedAt', 'updatedBy'];
+
+/** Tries of `retryUnique()`: with a value made of enough possibilities the second one succeeds. */
+const UNIQUE_ATTEMPTS = 5;
 
 /**
  * Base for repositories whose changes are audited in `record_changes` (D16). Provides the
@@ -60,6 +64,39 @@ export abstract class AuditedRepository<TTable extends AuditedTable> {
   /** Runs `fn` in a transaction on this repository's connection, or joins the active one. */
   protected async inTransaction<T>(fn: () => Promise<T>): Promise<T> {
     return this.txHost.run(fn);
+  }
+
+  /**
+   * For a value the application makes up itself, e.g. a reference number (D124): runs `write` again
+   * while the unique index `index` refuses its row, up to `attempts` times. `write` makes the value,
+   * so that every try has a new one:
+   *
+   *   this.retryUnique('invoices_owner_number_unique', () =>
+   *     this.create({ ...input, number: newInvoiceNumber() }));
+   *
+   * Any other error is the caller's at once, also a value the client chose that is taken in another
+   * index. A refused try leaves nothing behind and does not end a surrounding transaction.
+   */
+  protected async retryUnique<T>(
+    index: string,
+    write: () => Promise<T>,
+    { attempts = UNIQUE_ATTEMPTS }: { attempts?: number } = {},
+  ): Promise<T> {
+    // A misspelled name would never match, and be noticed on the first collision in production.
+    if (!uniqueIndexNames(this.table).includes(index)) {
+      throw new InternalServerError(`${this.tableName} has no unique index "${index}"`);
+    }
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        return await this.txHost.runNested(write);
+      } catch (error) {
+        if (!isUniqueViolation(error, index)) throw error;
+      }
+    }
+    // Not the violation itself: a service would answer 409 for a value the client never sent.
+    throw new InternalServerError(
+      `${this.tableName}: "${index}" refused ${String(attempts)} generated values in a row: generate the value inside the callback, from more possibilities`,
+    );
   }
 
   /** `SELECT … FOR UPDATE` by id: the row as it is now, locked until the transaction ends. */

@@ -19,6 +19,23 @@ Transaction propagation uses `AsyncLocalStorage` to store the active Drizzle tra
   └── Repositories query `this.txHost.tx`, automatically resolving active `tx` or root `db`
 ```
 
+### 1.1 Work that can be undone on its own: `txHost.runNested()`
+
+A nested `@Transactional()` joins the transaction around it: when a statement fails, PostgreSQL refuses everything after it, and only a rollback of the whole is left. `runNested(fn)` (repositories only, like the rest of `TransactionHost`) gives `fn` a savepoint instead: a throw undoes exactly what `fn` wrote, and the caller may catch the error and go on. Without a transaction it opens one, like `run`. Work queued with `afterCommit` inside waits for the outermost commit, and is dropped with the savepoint.
+
+- The base repositories use it for bulk inserts and `retryUnique()` ([database.md](database.md) §6); a module repository seldom needs it itself.
+- **One after another, never side by side**: a transaction is one connection, and undoing one savepoint undoes those opened after it, although their work was reported as done. A second one next to an open one is refused with an error. Plain writes next to it (`Promise.all([createMany(…), updateById(…)])`) cannot be recognized: when it fails they are undone in part, an update possibly without its audit row `[review-only]`.
+- A savepoint stays until the transaction ends (the driver does not release it): a handful per transaction, not one per row of a long list.
+
+### 1.2 A transaction ends after everything that joined it (D125)
+
+`Promise.all` rejects with the first error and leaves the rest running. Before COMMIT or ROLLBACK a transaction, and a savepoint likewise, therefore waits for what joined it and still runs: a method with `@Transactional()`, and every write of the base repositories (`create`, `updateById`, a bulk insert). What is sent after that is refused with an `InternalServerError`; it would run outside the transaction, or inside that of another request on the same connection.
+
+- **Await what you start, one after another.** Writes side by side are not faster: a transaction is one connection.
+- **Nothing without an end**: work that still runs keeps the connection and its row locks, also when the transaction has failed already. A call to anything but the database needs a timeout ([integrations.md](integrations.md)).
+- **A single statement a repository sends itself through `this.txHost.tx` is not waited for**: every read, and a write of its own. When PostgreSQL refuses one while COMMIT is on its way, it undoes the whole transaction, and the driver reports a success. A write that may run next to others joins with `this.txHost.join(() => this.txHost.tx.insert(…)…)`. Await what its values need before it: `insert(t).values({ x: await … })` takes the transaction first and waits then, so it is sent after the end and not refused `[review-only]`.
+- **A caller that catches the error and goes on** commits what the others wrote. When PostgreSQL refused one of those writes outside a savepoint, nothing is stored and the transaction fails with that error. A step of several writes is whole or absent only when it is `@Transactional()` itself; otherwise the writes it had not sent yet are refused, and the earlier ones stay.
+
 ---
 
 ## 2. Using `TransactionHost` in Repositories

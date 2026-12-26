@@ -103,7 +103,7 @@ Examples: `feat(users): add user registration endpoint with password hashing` ·
   - **Checklist** — tick only what was actually run on this branch, with its result (tests, coverage); an item that does not apply says so. Chaos tests for a new rule: the rule that was broken and the gate that caught it.
   - **Review** — the verdict, who reviewed, the content ID, and every finding that was accepted instead of fixed ([code-review.md](code-review.md) §5).
   - **Not verified** — what could not be checked and why, or "None".
-- Agents produce both with the skill `generate-pr-text` and never open, approve or merge a pull request themselves.
+- Agents produce both with the skill `generate-pr-text`, and open the pull request once the user allowed it for that branch. Approving and merging stay with the user.
 
 ### 3.3 Merging into `main` (this boilerplate)
 

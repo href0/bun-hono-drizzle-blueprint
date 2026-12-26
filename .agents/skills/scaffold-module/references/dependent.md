@@ -149,7 +149,7 @@ export const <UPPER_SINGULAR>_PERMISSIONS = crudPermissions('<name>', '<words>')
 
 ### Step 4: Create Repository (`src/modules/<parent-name>/<name>/<name>.repository.ts`)
 
-`DependentRepository` provides `findById`, `findPageForParent`, `countForParent`, `findListForParent` (the list query, D41), `findCursorListForParent` (a list that keeps growing, D120), `createForParent`, `updateById`, `softDeleteById` and `restoreById` (`docs/standards/database.md` §6). Ownership and parent state are the two hooks — leave them out until the domain needs them.
+`DependentRepository` provides `findById`, `findPageForParent`, `countForParent`, `findListForParent` (the list query, D41), `findCursorListForParent` (a list that keeps growing, D120), `createForParent`, `createManyForParent` (many rows, all or none, D122), `updateById`, `softDeleteById` and `restoreById` (`docs/standards/database.md` §6). Ownership and parent state are the two hooks — leave them out until the domain needs them.
 
 ```typescript
 import {

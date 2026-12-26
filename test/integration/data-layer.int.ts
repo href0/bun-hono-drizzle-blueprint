@@ -13,9 +13,13 @@ import {
   sequentialPrimaryKey,
 } from '../../src/database/schema/columns';
 import { appTable } from '../../src/database/schema/schemas';
-import { defaultTxHost, transactionStorage } from '../../src/database/transaction-host';
+import {
+  afterCommit,
+  defaultTxHost,
+  transactionStorage,
+} from '../../src/database/transaction-host';
 import { runInTransaction } from '../../src/database/transactional.decorator';
-import { isUniqueViolation } from '../../src/database/unique-violation';
+import { hasSqlState, isUniqueViolation } from '../../src/database/unique-violation';
 import { parseCalendarDate, parseInstant } from '../../src/utils/datetime.util';
 import { DecimalError, sumDecimals } from '../../src/utils/decimal.util';
 import { UsersRepository } from '../../src/modules/users/users.repository';
@@ -32,6 +36,8 @@ import {
   testDocuments,
   TestDocumentsRepository,
   testEvents,
+  testInvoices,
+  TestInvoicesRepository,
   testOrderNotes,
   testOrders,
   testOrderShipments,
@@ -528,6 +534,458 @@ describe('list queries on PostgreSQL (D41)', () => {
       `${tag}-user@example.com`,
       `${tag}-admin@example.com`,
     ]);
+  });
+});
+
+describe('bulk inserts on PostgreSQL (D122, D123)', () => {
+  const prices = new TestPricesRepository(defaultTxHost);
+  const codesLike = (tag: string) =>
+    db
+      .select({ code: testOrders.code })
+      .from(testOrders)
+      .where(ilike(testOrders.code, `${tag}%`));
+
+  it('stores more rows than one statement has parameters for, in the order given', async () => {
+    const tag = unique('bulk');
+    // Six parameters a row: 66,000, more than the driver or PostgreSQL takes at once.
+    const inputs = Array.from({ length: 11_000 }, (_, index) => ({
+      code: `${tag}-${String(index)}`,
+      note: 'n',
+      secret: 's',
+    }));
+
+    const created = await asActor(() => orders.createMany(inputs));
+
+    expect(created.map((row) => row.code)).toEqual(inputs.map((input) => input.code));
+    expect(await codesLike(tag)).toHaveLength(11_000);
+    const [last] = await db
+      .select()
+      .from(testOrders)
+      .where(eq(testOrders.code, inputs.at(-1)?.code ?? ''));
+    expect(last).toMatchObject({ createdBy: ACTOR, updatedBy: ACTOR, deletedAt: null });
+    expect(last.createdAt.toString()).toBe(created[0].createdAt.toString());
+  });
+
+  it('one refused row, also in the last statement: nothing is stored', async () => {
+    const amount = '4242.42';
+    const rows = [...Array.from({ length: 1500 }, () => ({ amount })), { amount: '-1' }];
+    const failure = await rejectionOf(asActor(() => prices.createMany(rows)));
+
+    expect(hasSqlState(failure, '23514')).toBe(true);
+    expect(await db.select().from(testPrices).where(eq(testPrices.amount, amount))).toEqual([]);
+  });
+
+  it('inside a transaction whose caller goes on after the error, the list is still all or nothing', async () => {
+    const [kept, dropped] = ['4343.43', '4444.44'];
+    // Refused by the application, not by PostgreSQL, after the first statement was written.
+    const rows = [
+      ...Array.from({ length: 1500 }, () => ({ amount: dropped })),
+      { amount: '1.005' },
+    ];
+    await asActor(() =>
+      runInTransaction(async () => {
+        await prices.create({ amount: kept });
+        expect(await rejectionOf(prices.createMany(rows))).toBeInstanceOf(DecimalError);
+        await prices.create({ amount: kept });
+      }),
+    );
+
+    expect(await db.select().from(testPrices).where(eq(testPrices.amount, kept))).toHaveLength(2);
+    expect(await db.select().from(testPrices).where(eq(testPrices.amount, dropped))).toEqual([]);
+  });
+
+  it('rows of one parent: a cursor list then reads each once, although all have the same time', async () => {
+    const order = await asActor(() => orders.create({ code: unique('parent') }));
+    const bodies = Array.from({ length: 7 }, (_, index) => ({ body: `note ${String(index)}` }));
+    const created = await asActor(() => notes.createManyForParent(order.id, bodies));
+    expect(created.map((row) => row.body)).toEqual(bodies.map((input) => input.body));
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await notes.findCursorListForParent(
+        order.id,
+        { perPage: 3, cursor },
+        { sort: {} },
+      );
+      seen.push(...page.rows.map((row) => row.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    expect(seen.toSorted()).toEqual(created.map((row) => row.id).toSorted());
+
+    await asActor(() => orders.softDeleteById(order.id));
+    expect(await rejectionOf(notes.createManyForParent(order.id, bodies))).toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it('records get ascending ids in the order given', async () => {
+    const kind = unique('many');
+    const rows = await events.appendMany(Array.from({ length: 1200 }, () => ({ kind })));
+    const ids = rows.map((row) => row.id);
+    expect(ids).toEqual(ids.toSorted((a, b) => a - b));
+    expect(await events.count(eq(testEvents.kind, kind))).toBe(1200);
+  });
+
+  it('rows that belong to a user are stored for the signed-in one', async () => {
+    const owner = Bun.randomUUIDv7();
+    const documents = new TestDocumentsRepository(defaultTxHost);
+    const input = { title: 'mine', ...({ ownerId: Bun.randomUUIDv7() } as object) };
+    await asUser(owner, () => documents.createMany([input, input]));
+    expect(
+      await db.select().from(testDocuments).where(eq(testDocuments.ownerId, owner)),
+    ).toHaveLength(2);
+  });
+});
+
+describe('a generated unique value on PostgreSQL (D124)', () => {
+  const invoices = new TestInvoicesRepository(defaultTxHost);
+  const from = (...numbers: string[]) => {
+    const left = [...numbers];
+    return () => left.shift() ?? 'none left';
+  };
+  const numbersOf = async (owner: string): Promise<string[]> =>
+    (
+      await db
+        .select({ number: testInvoices.number })
+        .from(testInvoices)
+        .where(eq(testInvoices.ownerId, owner))
+        .orderBy(asc(testInvoices.number))
+    ).map((row) => row.number);
+
+  it('a taken number is replaced by the next one inside a transaction, which goes on', async () => {
+    const owner = Bun.randomUUIDv7();
+    const log: string[] = [];
+    await asUser(owner, async () => {
+      await invoices.createNumbered(unique('ref'), from('INV-1'));
+      await runInTransaction(async () => {
+        await invoices.createNumbered(unique('ref'), from('INV-1', 'INV-1', 'INV-2'));
+        await afterCommit(async () => {
+          log.push(`numbers after the commit: ${(await numbersOf(owner)).join(' ')}`);
+        });
+        await invoices.createNumbered(unique('ref'), from('INV-2', 'INV-3'));
+        expect(log).toEqual([]);
+      });
+    });
+    expect(log).toEqual(['numbers after the commit: INV-1 INV-2 INV-3']);
+  });
+
+  it('two owners may have the same number', async () => {
+    const [ada, bob] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()];
+    for (const owner of [ada, bob]) {
+      await asUser(owner, () => invoices.createNumbered(unique('ref'), from('INV-7', 'INV-8')));
+    }
+    expect([await numbersOf(ada), await numbersOf(bob)]).toEqual([['INV-7'], ['INV-7']]);
+  });
+
+  it('a value the client chose that is taken is its conflict at once, without another try', async () => {
+    const owner = Bun.randomUUIDv7();
+    const reference = unique('ref');
+    let made = 0;
+    const next = () => `INV-${String((made += 1))}`;
+    await asUser(owner, async () => {
+      await invoices.createNumbered(reference, next);
+      const failure = await rejectionOf(invoices.createNumbered(reference, next));
+      expect(isUniqueViolation(failure, 'test_invoices_reference_unique')).toBe(true);
+    });
+    expect(made).toBe(2);
+  });
+
+  it('two transactions that pick the same number at once both end with one of their own', async () => {
+    const owner = Bun.randomUUIDv7();
+    const create = () =>
+      asUser(owner, () =>
+        runInTransaction(async () => {
+          await invoices.createNumbered(unique('ref'), from('INV-1', 'INV-2'));
+          await Bun.sleep(30);
+        }),
+      );
+    await Promise.all([create(), create()]);
+    expect(await numbersOf(owner)).toEqual(['INV-1', 'INV-2']);
+  });
+});
+
+describe('work side by side in one transaction on PostgreSQL (D122)', () => {
+  const prices = new TestPricesRepository(defaultTxHost);
+  const invoices = new TestInvoicesRepository(defaultTxHost);
+  const refused = new Error('the work next to it failed');
+
+  /** The transaction is over only after this: a write that arrives after its end would be stored. */
+  const ended = (works: Promise<unknown>[]) =>
+    Promise.race([Promise.allSettled(works), Bun.sleep(1000)]);
+  const failureOf = async (start: () => Promise<unknown>[]): Promise<unknown> => {
+    let works: Promise<unknown>[] = [];
+    const failure = await rejectionOf(
+      runInTransaction(() => {
+        works = start();
+        return Promise.all(works);
+      }),
+    );
+    await ended(works);
+    return failure;
+  };
+  const storedPrices = (amount: string) => db.$count(testPrices, eq(testPrices.amount, amount));
+
+  it('two bulk inserts: refused, and neither is stored', async () => {
+    const amount = '5151.51';
+    const list = Array.from({ length: 1500 }, () => ({ amount }));
+    const failure = await failureOf(() => [prices.createMany(list), prices.createMany(list)]);
+
+    expect(failure).toBeInstanceOf(InternalServerError);
+    expect(await storedPrices(amount)).toBe(0);
+  });
+
+  it('two generated values: refused, and neither is stored', async () => {
+    const owner = Bun.randomUUIDv7();
+    const failure = await asUser(owner, () =>
+      failureOf(() => [
+        invoices.createNumbered(unique('ref'), () => 'INV-1'),
+        invoices.createNumbered(unique('ref'), () => 'INV-2'),
+      ]),
+    );
+
+    expect(failure).toBeInstanceOf(InternalServerError);
+    expect(await db.$count(testInvoices, eq(testInvoices.ownerId, owner))).toBe(0);
+  });
+
+  it('a bulk insert next to work that fails at once is undone with the transaction', async () => {
+    const amount = '5252.52';
+    const list = Array.from({ length: 1500 }, () => ({ amount }));
+    const failure = await failureOf(() => [prices.createMany(list), Promise.reject(refused)]);
+
+    expect(failure).toBe(refused);
+    expect(await storedPrices(amount)).toBe(0);
+  });
+
+  it('a generated value next to work that fails at once is not tried again after the rollback', async () => {
+    const owner = Bun.randomUUIDv7();
+    const numbers = ['INV-1', 'INV-2'];
+    const failure = await asUser(owner, async () => {
+      await invoices.createNumbered(unique('ref'), () => 'INV-1');
+      return failureOf(() => [
+        invoices.createNumbered(unique('ref'), () => numbers.shift() ?? 'none left'),
+        Promise.reject(refused),
+      ]);
+    });
+
+    expect(failure).toBe(refused);
+    expect(await db.$count(testInvoices, eq(testInvoices.ownerId, owner))).toBe(1);
+  });
+
+  it('a caller that goes on after that failure commits the whole list or nothing of it', async () => {
+    const [whole, broken] = ['5353.53', '5454.54'];
+    for (const [amount, last] of [
+      [whole, whole],
+      [broken, '-1'],
+    ]) {
+      const list = [...Array.from({ length: 1500 }, () => ({ amount })), { amount: last }];
+      let works: Promise<unknown>[] = [];
+      await runInTransaction(async () => {
+        works = [prices.createMany(list), Promise.reject(refused)];
+        expect(await rejectionOf(Promise.all(works))).toBe(refused);
+      });
+      await ended(works);
+    }
+
+    expect(await storedPrices(whole)).toBe(1501);
+    expect(await storedPrices(broken)).toBe(0);
+  });
+});
+
+describe('single writes side by side in one transaction on PostgreSQL (D125)', () => {
+  const refused = new Error('the work next to it failed');
+  const newOrder = () => asActor(() => orders.create({ code: unique('side'), note: 'old' }));
+  const failsAfterAStatement = async (): Promise<never> => {
+    await orders.count();
+    throw refused;
+  };
+  const stateOf = async (id: string) => ({
+    note: (await db.select().from(testOrders).where(eq(testOrders.id, id))).at(0)?.note,
+    changes: (await historyOf('test_orders', id)).length,
+  });
+  const storedOf = (amount: string) => db.$count(testPrices, eq(testPrices.amount, amount));
+  const reported = (work: Promise<unknown>) =>
+    Promise.race([
+      work.then(
+        () => 'done',
+        () => 'failed',
+      ),
+      Bun.sleep(1000).then(() => 'never ended'),
+    ]);
+
+  it('an update next to work that fails is undone with the transaction, and ends', async () => {
+    const { id } = await newOrder();
+    let work: Promise<unknown> = Promise.resolve();
+    const failure = await rejectionOf(
+      asActor(() =>
+        runInTransaction(() => {
+          work = orders.updateById(id, { note: 'new' });
+          return Promise.all([work, Promise.reject(refused)]);
+        }),
+      ),
+    );
+
+    expect(failure).toBe(refused);
+    expect(await reported(work)).not.toBe('never ended');
+    expect(await stateOf(id)).toEqual({ note: 'old', changes: 0 });
+  });
+
+  it('a caller that goes on after that failure commits the update with its audit entry', async () => {
+    const { id } = await newOrder();
+    await asActor(() =>
+      runInTransaction(async () => {
+        await rejectionOf(
+          Promise.all([orders.updateById(id, { note: 'new' }), failsAfterAStatement()]),
+        );
+      }),
+    );
+    await Bun.sleep(50);
+
+    expect(await stateOf(id)).toEqual({ note: 'new', changes: 1 });
+  });
+
+  it('a caller that goes on commits every write of a method that joined the transaction', async () => {
+    const [first, second] = [await newOrder(), await newOrder()];
+    const both = () =>
+      runInTransaction(async () => {
+        await orders.updateById(first.id, { note: 'new' });
+        await Bun.sleep(5);
+        await orders.updateById(second.id, { note: 'new' });
+      });
+    await asActor(() =>
+      runInTransaction(async () => {
+        await rejectionOf(Promise.all([both(), Promise.reject(refused)]));
+      }),
+    );
+    await Bun.sleep(50);
+
+    expect(await stateOf(first.id)).toEqual({ note: 'new', changes: 1 });
+    expect(await stateOf(second.id)).toEqual({ note: 'new', changes: 1 });
+  });
+
+  it('an update next to work that fails is undone with the savepoint around both', async () => {
+    const { id } = await newOrder();
+    await asActor(() =>
+      runInTransaction(async () => {
+        const failure = await rejectionOf(
+          defaultTxHost.runNested(() =>
+            Promise.all([orders.updateById(id, { note: 'new' }), Promise.reject(refused)]),
+          ),
+        );
+        expect(failure).toBe(refused);
+      }),
+    );
+
+    expect(await stateOf(id)).toEqual({ note: 'old', changes: 0 });
+  });
+
+  it('a late write that fails does not end the transaction of another request', async () => {
+    const late = async () => {
+      await orders.count();
+      await Bun.sleep(6);
+      await orders.create({ code: null as unknown as string });
+    };
+    const failing = Array.from({ length: 6 }, () =>
+      rejectionOf(runInTransaction(() => Promise.all([late(), Promise.reject(refused)]))),
+    );
+    // More than the pool has connections: one that is given back is taken at once.
+    const others = Array.from({ length: 60 }, () =>
+      rejectionOf(
+        runInTransaction(async () => {
+          await orders.create({ code: unique('other') });
+          await Bun.sleep(6);
+          await orders.create({ code: unique('other') });
+        }),
+      ),
+    );
+
+    expect((await Promise.all(others)).filter((error) => error !== undefined)).toEqual([]);
+    expect(await Promise.all(failing)).toEqual(failing.map(() => refused));
+  });
+
+  it('a single insert that is refused while the caller goes on is reported: no commit without rows', async () => {
+    const prices = new TestPricesRepository(defaultTxHost);
+    const amount = '5656.56';
+    const { id: orderId } = await newOrder();
+    const refusedInserts: [state: string, insert: () => Promise<unknown>][] = [
+      ['23514', () => prices.create({ amount: '-1' })],
+      ['22001', () => events.append({ kind: 'x'.repeat(51) })],
+      ['22001', () => notes.createForParent(orderId, { body: 'x'.repeat(201) })],
+    ];
+
+    for (const [state, insert] of refusedInserts) {
+      let followed = false;
+      const failure = await rejectionOf(
+        runInTransaction(async () => {
+          await prices.create({ amount });
+          await afterCommit(() => Promise.resolve(void (followed = true)));
+          await rejectionOf(Promise.all([insert(), Promise.reject(refused)]));
+        }),
+      );
+      expect(hasSqlState(failure, state)).toBe(true);
+      expect({ followed, stored: await storedOf(amount) }).toEqual({ followed: false, stored: 0 });
+    }
+  });
+
+  it('a single insert that is refused in a savepoint undoes only that savepoint', async () => {
+    const prices = new TestPricesRepository(defaultTxHost);
+    const [kept, undone] = ['5757.57', '5858.58'];
+    await runInTransaction(async () => {
+      await prices.create({ amount: kept });
+      const failure = await rejectionOf(
+        defaultTxHost.runNested(async () => {
+          await prices.create({ amount: undone });
+          await rejectionOf(
+            Promise.all([prices.create({ amount: '-1' }), Promise.reject(refused)]),
+          );
+        }),
+      );
+      expect(hasSqlState(failure, '23514')).toBe(true);
+    });
+
+    expect([await storedOf(kept), await storedOf(undone)]).toEqual([1, 0]);
+  });
+
+  it('a query that joins without a method around it is stored once', async () => {
+    const kind = unique('once');
+    await runInTransaction(async () => {
+      await rejectionOf(
+        Promise.all([
+          defaultTxHost.run(() => defaultTxHost.tx.insert(testEvents).values({ kind })),
+          Promise.reject(refused),
+        ]),
+      );
+    });
+
+    expect(await db.$count(testEvents, eq(testEvents.kind, kind))).toBe(1);
+  });
+
+  it('a step that writes only after the rollback is refused', async () => {
+    const { id } = await newOrder();
+    const code = unique('late');
+    const step = async () => {
+      await orders.findById(id);
+      await Bun.sleep(5);
+      await orders.create({ code });
+    };
+    const update = async () => {
+      await orders.findById(id);
+      await Bun.sleep(5);
+      await orders.updateById(id, { note: 'new' });
+    };
+    let works: Promise<unknown>[] = [];
+    await rejectionOf(
+      asActor(() =>
+        runInTransaction(() => {
+          works = [step(), update()];
+          return Promise.all([...works, Promise.reject(refused)]);
+        }),
+      ),
+    );
+
+    expect(await Promise.all(works.map(reported))).toEqual(['failed', 'failed']);
+    expect(await stateOf(id)).toEqual({ note: 'old', changes: 0 });
+    expect(await db.$count(testOrders, eq(testOrders.code, code))).toBe(0);
   });
 });
 

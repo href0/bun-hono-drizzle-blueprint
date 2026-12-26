@@ -3,6 +3,7 @@ import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { CursorQuery } from '../core/dto/cursor-query.dto';
 import type { ListQuery } from '../core/dto/list-query.dto';
 import { InternalServerError } from '../core/errors';
+import { insertAll } from './bulk-insert';
 import { cursorPage, type CursorColumns, type CursorPage } from './cursor-list';
 import { listPage, type ListColumns } from './list-query';
 import { defaultTxHost, type TransactionHost } from './transaction-host';
@@ -38,12 +39,19 @@ export abstract class AppendOnlyRepository<TTable extends AppendOnlyTable> {
   async append(input: AppendInput<TTable>): Promise<TTable['$inferSelect']> {
     // Widened: Drizzle's insert typing cannot resolve a generic table parameter.
     const table: PgTable = this.table;
-    const rows = await this.txHost.tx.insert(table).values(input).returning();
+    const rows = await this.txHost.join(() =>
+      this.txHost.tx.insert(table).values(input).returning(),
+    );
     const created = rows.at(0);
     if (!created) {
       throw new InternalServerError('INSERT into an append-only table returned no rows');
     }
     return created;
+  }
+
+  /** `append` for many rows: all of them, or none when one fails (D122); in the order given. */
+  async appendMany(inputs: readonly AppendInput<TTable>[]): Promise<TTable['$inferSelect'][]> {
+    return this.txHost.runNested(() => insertAll(this.txHost, this.table, inputs));
   }
 
   async findPage({

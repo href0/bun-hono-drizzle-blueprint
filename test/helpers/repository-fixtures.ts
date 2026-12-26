@@ -3,7 +3,8 @@
  * (`test_orders`, standalone shape with soft delete), its detail (`test_order_lines`), two dependent
  * tables of it (D33: `test_order_notes` 1:N, `test_order_shipments` 1:1) and a record table
  * (`test_events`), rows that belong to a user (`test_documents`, D107) and
- * rows with an exact decimal (`test_prices`, D113). Not exported from the schema barrel, so drizzle-kit never migrates them.
+ * rows with an exact decimal (`test_prices`, D113), and rows with a number the application makes up
+ * (`test_invoices`, D124). Not exported from the schema barrel, so drizzle-kit never migrates them.
  */
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { check, index, integer, text, uuid, varchar } from 'drizzle-orm/pg-core';
@@ -129,6 +130,29 @@ export const testPrices = appTable(
   ],
 );
 
+/** A number the application makes up, unique per owner, and a reference the client chooses. */
+export const testInvoices = appTable(
+  'test_invoices',
+  {
+    id: uuidPrimaryKey(),
+    ownerId: uuid('owner_id').notNull(),
+    number: varchar('number', { length: 50 }).notNull(),
+    reference: varchar('reference', { length: 50 }).notNull(),
+    ...timestamps(),
+    ...auditColumns(),
+    ...softDelete(),
+  },
+  (table) => [
+    activeUniqueIndex(
+      'test_invoices_owner_number_unique',
+      [table.ownerId, table.number],
+      table.deletedAt,
+    ),
+    activeUniqueIndex('test_invoices_reference_unique', [table.reference], table.deletedAt),
+  ],
+);
+
+export type TestInvoice = typeof testInvoices.$inferSelect;
 export type TestPrice = typeof testPrices.$inferSelect;
 export type TestDocument = typeof testDocuments.$inferSelect;
 export type TestOrder = typeof testOrders.$inferSelect;
@@ -200,6 +224,29 @@ export class TestDocumentsRepository extends BaseRepository<typeof testDocuments
 
   protected override scopeValues(): { ownerId: string } {
     return { ownerId: scopeUserId() };
+  }
+}
+
+/** Invoices of the signed-in user, numbered by `nextNumber`. */
+export class TestInvoicesRepository extends BaseRepository<typeof testInvoices, 'ownerId'> {
+  constructor(txHost: TransactionHost) {
+    super(testInvoices, txHost);
+  }
+
+  protected override rowScope(): SQL {
+    return eq(testInvoices.ownerId, scopeUserId());
+  }
+
+  protected override scopeValues(): { ownerId: string } {
+    return { ownerId: scopeUserId() };
+  }
+
+  async createNumbered(
+    reference: string,
+    nextNumber: () => string,
+    index = 'test_invoices_owner_number_unique',
+  ): Promise<TestInvoice> {
+    return this.retryUnique(index, () => this.create({ reference, number: nextNumber() }));
   }
 }
 

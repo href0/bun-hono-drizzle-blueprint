@@ -6,6 +6,7 @@ import type { CursorQuery } from '../core/dto/cursor-query.dto';
 import type { ListQuery } from '../core/dto/list-query.dto';
 import { InternalServerError, NotFoundError } from '../core/errors';
 import { AuditedRepository, type AuditOptions, type AuditParent } from './audited.repository';
+import { insertAll } from './bulk-insert';
 import { cursorPage, type CursorColumns, type CursorPage } from './cursor-list';
 import { listPage, type ListColumns } from './list-query';
 import {
@@ -208,6 +209,27 @@ export abstract class DependentRepository<
   }
 
   /**
+   * `createForParent` for many rows of one parent, which is locked and asked once: all of them, or
+   * none when one fails (D122). Returns them in the order given. The caller bounds the list
+   * (`.max()` in the DTO, R95): every row is held in memory.
+   */
+  async createManyForParent(
+    parentId: string,
+    inputs: readonly DependentInput<TTable>[],
+  ): Promise<Row<TTable>[]> {
+    return this.txHost.runNested(async () => {
+      const parent = await this.lockParent(parentId, 'share');
+      if (!parent) throw new NotFoundError();
+      await this.assertParentWritable(parent);
+      return insertAll(
+        this.txHost,
+        this.table,
+        inputs.map((input) => this.insertValues(parentId, input)),
+      );
+    });
+  }
+
+  /**
    * 1:1 tables: creates the parent's row or updates its live one. The parent is locked
    * `FOR UPDATE`, so concurrent upserts of one parent queue instead of racing; the
    * `activeUniqueIndex` on the parent column is the last line.
@@ -350,17 +372,21 @@ export abstract class DependentRepository<
     return row ? { row, parentId } : null;
   }
 
-  private async insertRow(parentId: string, input: object): Promise<Row<TTable>> {
+  private insertValues(parentId: string, input: object): Record<string, unknown> {
     const actor = getActor();
+    return {
+      ...this.callerValues(input),
+      [this.parentKey]: parentId,
+      createdBy: actor,
+      updatedBy: actor,
+    };
+  }
+
+  private async insertRow(parentId: string, input: object): Promise<Row<TTable>> {
     const table: PgTable = this.table;
     const rows = await this.txHost.tx
       .insert(table)
-      .values({
-        ...this.callerValues(input),
-        [this.parentKey]: parentId,
-        createdBy: actor,
-        updatedBy: actor,
-      })
+      .values(this.insertValues(parentId, input))
       .returning();
     const created = rows.at(0);
     if (!created) {

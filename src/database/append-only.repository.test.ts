@@ -34,6 +34,25 @@ describe('AppendOnlyRepository', () => {
     await expect(events.append({ kind: 'login' })).rejects.toBeInstanceOf(InternalServerError);
   });
 
+  it('appendMany (D122) inserts every record in one transaction', async () => {
+    recorder.respondWith([
+      [1, 'login', '2026-10-05T03:00:00Z', '2026-10-05T03:00:00Z'],
+      [2, 'logout', '2026-10-05T03:00:00Z', '2026-10-05T03:00:00Z'],
+    ]);
+
+    const rows = await events.appendMany([{ kind: 'login' }, { kind: 'logout' }]);
+
+    expect(rows.map((row) => [row.id, row.kind])).toEqual([
+      [1, 'login'],
+      [2, 'logout'],
+    ]);
+    expect(recorder.statements.map((statement) => statement.params)).toEqual([
+      [],
+      ['login', 'logout'],
+      [],
+    ]);
+  });
+
   it('findPage lists newest first by default, with an optional filter', async () => {
     await events.findPage({ page: 2, perPage: 10, where: eq(testEvents.kind, 'login') });
 
@@ -99,6 +118,7 @@ describe('AppendOnlyRepository', () => {
     );
     expect(methods.sort()).toEqual([
       'append',
+      'appendMany',
       'constructor',
       'count',
       'findCursorList',

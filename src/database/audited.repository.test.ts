@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { Temporal } from 'temporal-polyfill';
 import { runWithRequestContext } from '../core/context/request-context';
+import { InternalServerError } from '../core/errors';
 import { AuditedRepository } from './audited.repository';
 import { users, type User } from './schema';
 import type { TransactionHost } from './transaction-host';
+import { isUniqueViolation } from './unique-violation';
 import { createSqlRecorder, rowOf } from '../../test/helpers/sql-recorder';
 
 /**
@@ -47,6 +49,10 @@ class AuditedUsers extends AuditedRepository<typeof users> {
     return this.inTransaction(() =>
       this.writeChange('DELETE', detailId, { id: detailId }, { table: users, id: headerId }),
     );
+  }
+
+  withRetry<T>(index: string, write: () => Promise<T>, attempts?: number): Promise<T> {
+    return this.retryUnique(index, write, { attempts });
   }
 
   writeOutsideTransaction(): Promise<boolean> {
@@ -234,5 +240,76 @@ describe('AuditedRepository', () => {
       repository.writeOutsideTransaction(),
     ]);
     expect(recorder.statements).toEqual([]);
+  });
+});
+
+describe('retryUnique (D124)', () => {
+  const INDEX = 'users_email_active_uq';
+  const recorder = createSqlRecorder();
+  const repository = new AuditedUsers(recorder.txHost);
+  const sqls = (): string[] => recorder.statements.map((statement) => statement.sql);
+  const violationOf = (index: string): Error =>
+    new Error('wrapped', { cause: { code: '23505', constraint_name: index } });
+
+  /** A write that is refused with these errors, one per try, and then succeeds. */
+  const refusedBy = (...errors: Error[]) => {
+    const tries: number[] = [];
+    const write = async (): Promise<string> => {
+      tries.push(tries.length + 1);
+      const error = errors.at(tries.length - 1);
+      if (error !== undefined) throw error;
+      return `value ${String(tries.length)}`;
+    };
+    return { tries, write };
+  };
+  const failureOf = (promise: Promise<unknown>): Promise<unknown> =>
+    promise.then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+  beforeEach(() => {
+    recorder.reset();
+  });
+
+  it('writes again with a new value while the named index refuses it, each try undone', async () => {
+    const { write } = refusedBy(violationOf(INDEX), violationOf(INDEX));
+    expect(await recorder.txHost.run(() => repository.withRetry(INDEX, write))).toBe('value 3');
+    expect(sqls()).toEqual([
+      'BEGIN',
+      ...Array<string[]>(2).fill(['SAVEPOINT', 'ROLLBACK TO SAVEPOINT']).flat(),
+      'SAVEPOINT',
+      'RELEASE',
+      'COMMIT',
+    ]);
+  });
+
+  it('any other error is thrown at once: another index, another kind of error', async () => {
+    for (const error of [violationOf('users_phone_unique'), new Error('connection lost')]) {
+      const { tries, write } = refusedBy(error);
+      expect(await failureOf(repository.withRetry(INDEX, write))).toBe(error);
+      expect(tries).toHaveLength(1);
+    }
+  });
+
+  it('gives up after the last try with an error of the server, not a conflict of the client', async () => {
+    const { tries, write } = refusedBy(...Array.from({ length: 9 }, () => violationOf(INDEX)));
+    const failure = await failureOf(repository.withRetry(INDEX, write));
+    expect(failure).toBeInstanceOf(InternalServerError);
+    expect((failure as Error).message).toContain(`"${INDEX}" refused 5 generated values in a row`);
+    expect(isUniqueViolation(failure)).toBe(false);
+    expect(tries).toHaveLength(5);
+
+    const twice = refusedBy(violationOf(INDEX), violationOf(INDEX));
+    await failureOf(repository.withRetry(INDEX, twice.write, 2));
+    expect(twice.tries).toHaveLength(2);
+  });
+
+  it('refuses a name that is no unique index of the table, before writing anything', async () => {
+    const { tries, write } = refusedBy();
+    const failure = await failureOf(repository.withRetry('users_email_uq', write));
+    expect((failure as Error).message).toBe('users has no unique index "users_email_uq"');
+    expect(tries).toEqual([]);
+    expect(sqls()).toEqual([]);
   });
 });
