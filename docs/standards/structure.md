@@ -58,15 +58,16 @@ src/
 │
 ├── database/                    # Drizzle infrastructure & data layer
 │   ├── connection.ts            # PostgreSQL pool (postgres driver), session timezone UTC
-│   ├── audited.repository.ts    # AuditedRepository: lock, diff, record_changes in the same transaction
+│   ├── audited.repository.ts    # AuditedRepository: lock, diff, record_changes in the same transaction; retryUnique() for generated values (D124)
 │   ├── base.repository.ts       # BaseRepository: soft-delete scope, row scope (D107), actor stamps, audited update / soft delete / restore
 │   ├── child.repository.ts      # ChildRepository: details only through their header (no IDOR), sync
 │   ├── dependent.repository.ts  # DependentRepository: own-page rows under a live, in-scope parent (D33)
 │   ├── append-only.repository.ts # AppendOnlyRepository: record tables (append + read)
 │   ├── read-only.repository.ts  # ReadOnlyRepository: reference views (read only)
+│   ├── bulk-insert.ts           # insertAll(): the statements behind createMany / createManyForParent / appendMany (D122)
 │   ├── row-scope.ts             # scopeUserId(): the signed-in user a row scope is about; refuses without one (D107)
-│   ├── unique-violation.ts      # isUniqueViolation(): SQLSTATE 23505 → services throw ConflictError; hasSqlState()
-│   ├── transaction-host.ts      # TransactionHost (active transaction or pool), afterCommit() (work after the outermost commit, D63), runInFakeTransaction() for service tests
+│   ├── unique-violation.ts      # isUniqueViolation(): SQLSTATE 23505, of any or of one named index → services throw ConflictError; uniqueIndexNames(), hasSqlState()
+│   ├── transaction-host.ts      # TransactionHost (active transaction or pool; join(): one write as a part of it, D125; runNested(): a savepoint inside one, D122), afterCommit() (work after the outermost commit, D63), runInFakeTransaction() for service tests
 │   ├── transactional.decorator.ts # @Transactional() and runInTransaction()
 │   ├── health-probe.ts          # pingDatabase() for health checks
 │   ├── migration-gaps.ts        # findMigrationGaps(): the migrations of the code the database has not run; the server and db:migrate refuse on them (D116–D118)

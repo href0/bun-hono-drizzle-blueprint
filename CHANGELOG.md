@@ -7,14 +7,19 @@ All notable changes to this boilerplate are documented in this file. The format 
 ### Added
 
 - **Cursor lists** (D120, [http-contract.md](docs/standards/http-contract.md) §8) for a list that keeps growing or is scrolled: `findCursorList()` in `BaseRepository` and `AppendOnlyRepository`, `findCursorListForParent()` in `DependentRepository`, `cursorQuerySchema()` for the request, `cursorItem` for the documents. Page 10,000 costs as much as page 1, and a row that arrives in between repeats or hides nothing; there is no total. The field it sorts by must keep its value: `updatedAt` is refused. Lists with `page` do not change.
+- **Many rows at once** (D122, D123, [database.md](docs/standards/database.md) §6): `createMany()`, `createManyForParent()` and `appendMany()` store a whole list or nothing of it, whatever its length. Behind them, for repositories: `txHost.runNested()`, work that can be undone on its own inside a transaction ([transactions.md](docs/standards/transactions.md) §1.1).
+- **A unique value the application makes up** (D124): `retryUnique()` in the bases writes again with a new number while the named index refuses it. `isUniqueViolation(error, index)` asks about one index.
 - The example `project_comments` (D121, migration `0014`): comments of a project as a cursor list. Only a project that kept the examples gets it.
 
 ### Changed
 
+- An agent opens the pull request itself once you allowed it ([git-workflow.md](docs/standards/git-workflow.md) §3.2); approving and merging stay with you.
 - The API documents of the example `PUT /projects/:projectId/budget` say that an `amount` left out stays as it is, and `null` clears it.
 
 ### Fixed
 
+- **A transaction ends only after everything that joined it** (D125, [transactions.md](docs/standards/transactions.md) §1.2). When one part of a `Promise.all` inside `@Transactional()` failed, the others went on after the rollback: their writes could be stored all the same, an update could lose its `record_changes` row, and a late statement could run inside the transaction of another request and make it fail. A `create` that PostgreSQL refused during the COMMIT undid everything, while the transaction was reported as a success. What is still sent after the end is now refused with an `InternalServerError` ("Work was still running after its transaction had ended"): a project that sees it has work it does not await. A write a repository sends itself joins with `this.txHost.join()`.
+- **The log line of a failed query holds at most 2,000 characters of its SQL**: one failed insert of 5,000 rows wrote 589 KB.
 - **A date outside the years 0001 to 9999 is a 400 on its field** (`instantField`, `calendarDateField`), also when only its offset moves it out, or a fraction finer than a microsecond in the last second of 9999. `?created_from=0000-01-01T00:00:00Z` answered 500 on every list with a time filter. The same check now guards the `expires_at` of a permission grant.
 
 ## [5.0.0] - 2026-12-25

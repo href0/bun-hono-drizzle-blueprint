@@ -65,6 +65,18 @@ describe('error serializer', () => {
     expect(err).not.toHaveProperty('params');
   });
 
+  it('cuts a very long query off, and still names what failed', () => {
+    const rows = Array.from({ length: 1000 }, (_, index) => `($${String(index + 1)})`).join(', ');
+    const bulk = `${SQL}, ${rows}`;
+    const { line, err } = logged(new DrizzleQueryError(bulk, [EMAIL], uniqueViolation()));
+
+    expect(err['message']).toStartWith(`Failed query: ${bulk.slice(0, 2000)}… (`);
+    expect(err['message']).toContain(` more characters): duplicate key value violates`);
+    expect(err['postgres']).toMatchObject({ constraint_name: 'users_email_active_uq' });
+    expect(line.length).toBeLessThan(10_000);
+    expect(line).not.toContain(EMAIL);
+  });
+
   it('removes a value that looks like a stack frame', () => {
     const { line } = logged(new DrizzleQueryError(SQL, ['x\n    at secret-value'], undefined));
 

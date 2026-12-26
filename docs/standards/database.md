@@ -157,7 +157,7 @@ Source of truth: `drizzle.config.ts` (a standalone drizzle-kit config, allowed t
 
 - Generate: `bun run db:generate` (offline — compares the schema files with the last snapshot). Apply: `bun run db:migrate` — **run by the developer** by default. An AI agent may run migrations and read-only checks only against the developer's **local** database, and only with the developer's explicit permission; destructive SQL or writing test rows is always asked first; never a shared or production database.
 - `bun run db:check` (part of `validate` and CI, R92) fails when a schema change has no migration in `drizzle/`. It accepts only drizzle-kit's own "No schema changes": drizzle-kit exits with 0 even when it could not compare. After renaming a column or table, run `bun run db:generate` in a terminal — it asks whether it is a rename.
-- `bun run db:migrate` (`scripts/migrate.ts`) uses Drizzle's own migrator: everything the database has not run, in one transaction. It prints the names first, and on an error the failed statement with PostgreSQL's message, or only its code where the message may quote a value (D86); `drizzle-kit migrate` ends with code 1 and no message (D119).
+- `bun run db:migrate` (`scripts/migrate.ts`) uses Drizzle's own migrator: everything the database has not run, in one transaction. It prints the names first, and on an error the failed statement (its first 2,000 characters) with PostgreSQL's message, or only its code where the message may quote a value (D86); `drizzle-kit migrate` ends with code 1 and no message (D119).
 - **The server refuses to start while a migration of the code has not run** (R100, D116, `src/database/migration-gaps.ts`): it compares every entry of `drizzle/meta/_journal.json` with `drizzle.__drizzle_migrations`, by the time the migration was generated (`when`), and names what is missing. A database that is ahead of the code is accepted: during a deployment the old version runs on the new tables. The contents of a migration are not compared: never edit one that has run somewhere, write a new one.
 - **A migration older than the newest one the database has run is never applied** (D117): the migrator only looks at the newest. `db:migrate` and the server refuse and name it. It happens when two branches each add a migration. What to do depends on where the named migration is; a *shared branch* is `main`, and `development` or `staging` in a project that has them:
   - **On a shared branch, and your own database has run a newer one of another branch**: create that database again. Never generate a migration again that is on a shared branch: a database that has run it would get it twice.
@@ -243,10 +243,10 @@ export class OrderLinesRepository extends ChildRepository<typeof orderLines, typ
 }
 ```
 
-**`BaseRepository`** — `findById`, `findPage({ page, perPage, orderBy?, where? })` (default `created_at DESC, id DESC`), `count(where?)`, `findList(query, columns, where?)`, `findCursorList(query, columns, where?)`, `create`, `updateById`, `softDeleteById`, `restoreById`:
+**`BaseRepository`** — `findById`, `findPage({ page, perPage, orderBy?, where? })` (default `created_at DESC, id DESC`), `count(where?)`, `findList(query, columns, where?)`, `findCursorList(query, columns, where?)`, `create`, `createMany`, `updateById`, `softDeleteById`, `restoreById`:
 - Reads see live rows only (`scoped()` = `deleted_at IS NULL` + the row scope + your conditions); there is no hard delete.
 - `protected rowScope()` and `scopeValues()` limit the repository to the rows of one owner — *Rows that belong to somebody* below.
-- `create` stamps `created_by` / `updated_by` with the request actor. Managed columns (`createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`; `id` on update) are dropped from caller input, even when a DTO spread smuggles them in.
+- `create` and `createMany` stamp `created_by` / `updated_by` with the request actor. Managed columns (`createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`; `id` on update) are dropped from caller input, even when a DTO spread smuggles them in.
 - `updateById` locks the row, diffs, and writes only when something changed: `updated_at = now()` (database clock, set explicitly — drizzle binds `$onUpdate` results as parameters), `updated_by = actor`, plus the `record_changes` row. `null` = missing or soft-deleted; the unchanged row = nothing to write.
 - `softDeleteById` / `restoreById` set or clear `deleted_at` and audit `SOFT_DELETE` / `RESTORE`. A restore can hit an `activeUniqueIndex` conflict (a live row took the value meanwhile) — the service maps it to a `ConflictError`.
 
@@ -258,18 +258,46 @@ export class OrderLinesRepository extends ChildRepository<typeof orderLines, typ
 - `protected parentScope()` limits every read and write to headers in scope; a header outside it is `NotFoundError`, like a missing one (*Rows that belong to somebody* below).
 - `protected assertParentWritable(header)` is called with the locked header before every write (default: always writable); override it to refuse changes by the header's state (e.g. a submitted order → `ConflictError`).
 
-**`DependentRepository`** — a row with its own page and soft delete that always belongs to one parent: `findById`, `findPageForParent`, `countForParent`, `findListForParent`, `findCursorListForParent`, `createForParent`, `updateById`, `softDeleteById`, `restoreById`, and for 1:1 tables `findOneForParent`, `upsertForParent`, `softDeleteForParent`:
+**`DependentRepository`** — a row with its own page and soft delete that always belongs to one parent: `findById`, `findPageForParent`, `countForParent`, `findListForParent`, `findCursorListForParent`, `createForParent`, `createManyForParent`, `updateById`, `softDeleteById`, `restoreById`, and for 1:1 tables `findOneForParent`, `upsertForParent`, `softDeleteForParent`:
 - Reads see a row only while it is live **and** its parent is live and inside `parentScope()` (an `EXISTS` on the parent). Deleting the parent hides its rows without touching them (no cascade); restoring the parent brings back the rows that were live — a row deleted on its own stays deleted. Restoring a row while its parent is deleted is `null` (404).
 - Writes lock the visible parent first (`FOR SHARE`; `FOR UPDATE` for `upsertForParent`, so concurrent saves of one parent queue), then the row (`FOR UPDATE`), and call `assertParentWritable(parent)`. The parent reference never changes through input. Updates, soft deletes and restores are audited with the parent in `parent_table` / `parent_id`; creating is not (the row is the record).
 - **Ownership**: override `protected parentScope(): SQL | undefined` and every read and write of the rows is limited to parents in scope. A parent that is missing, deleted or out of scope is `NotFoundError` for parent-scoped calls and `null` for calls by id — a 404 either way, so another owner's data is never confirmed to exist. The parent's own repository needs the same condition as its `rowScope()` (below).
 - 1:1: the `activeUniqueIndex` on the parent column counts live rows only — after a soft delete a new row may be created; restoring the old one while a live one exists is a unique violation (the service maps it to `ConflictError`).
 - At most two levels: the parent is a standalone or header table, never a dependent one (`bun run scaffold` refuses it).
 
-**`AppendOnlyRepository`** — `append`, `findPage({ page, perPage, where?, orderBy? })` (default `id DESC`), `count(where?)`, `findList(query, columns, where?)`, `findCursorList(query, columns, where?)`. No update, no delete, nothing audited: the table is the record. Retention is an operational job (partitions), not application code.
+**`AppendOnlyRepository`** — `append`, `appendMany`, `findPage({ page, perPage, where?, orderBy? })` (default `id DESC`), `count(where?)`, `findList(query, columns, where?)`, `findCursorList(query, columns, where?)`. No update, no delete, nothing audited: the table is the record. Retention is an operational job (partitions), not application code.
 
 **`ReadOnlyRepository`** — `findPage({ page, perPage, where?, orderBy })` (order required: a view has no key) and `count(where?)` over a `.existing()` view. Writes are impossible twice over: no write method, and Drizzle rejects `insert` / `update` / `delete` on a view at compile time.
 
 Every module repository extends one of these five and module code never writes around them — rules in §7.
+
+### Many rows at once (D122, D123)
+
+`createMany(inputs)`, `createManyForParent(parentId, inputs)` and `appendMany(inputs)` store a whole list or nothing of it, and return the rows in the order given. Every row is stamped, scoped and filtered like in `create`; a parent is locked and asked once. Use them instead of a loop around `create`.
+
+- **All or nothing**, also inside a transaction whose caller catches the error and goes on: the list has a savepoint of its own ([transactions.md](transactions.md) §1.1). The caller learns the error of the first refused row, not which one it was: check what can be checked per row before, in the DTO or with one query.
+- **Size**: a list is sent in statements of 1,000 rows, fewer for a table with more than 65 columns (`src/database/bulk-insert.ts`); more at once is not faster, and holds up other requests. Bound the list itself with `.max()` in the DTO (R95): it is held in memory, and its rows appear to others only when everything is stored.
+- **Same `created_at`** for all of them (the start of the transaction): in a sort by it `id` decides, and follows the order given, because the ids are made one after another and ascend (UUID v7, identity).
+- **Two lists at once** in one transaction (`Promise.all`) are refused: await one before the next. Neither is stored, unless the caller catches that error and goes on.
+- Details of a header: `syncForParent()` of `ChildRepository`.
+
+### A unique value the application makes up (D124)
+
+A reference number or a short code can be taken already, also by a request running at the same moment. The unique index decides, and `retryUnique(index, write)` of the bases (not of `AppendOnlyRepository`) writes again with a new value:
+
+```typescript
+async createInvoice(input: InvoiceInput): Promise<Invoice> {
+  return this.retryUnique('invoices_owner_number_unique', () =>
+    this.create({ ...input, number: newInvoiceNumber() }), // made inside: every try has a new one
+  );
+}
+```
+
+- **Only the named index** is tried again. A value the client chose that is taken in another one (an email) is thrown at once, and the service maps it to a 409 as always. A name that is no unique index of the table fails on the first call.
+- **Five tries**, then an `InternalServerError`: the client sent nothing it could correct. Reaching it means too few possible values, or a value made outside the callback.
+- Works inside `@Transactional()`: a refused try is undone alone. Work queued with `afterCommit` in it is dropped, that of the last try waits for the outermost commit.
+- **Per owner**: put `owner_id` first in the index, and two owners may have the same number.
+- Not for numbers without gaps (invoices by law): those need a counter row that is locked.
 
 ### Rows that belong to somebody (R98, D107–D109)
 
@@ -291,7 +319,7 @@ When a row may be seen only by its owner, the repository limits it, not the serv
    }
    ```
 
-   `rowScope()` joins every read, total and lock, so update, soft delete and restore of another owner's row are `null` → 404, never 403. `scopeValues()` is written by `create`, and its columns are dropped from caller input; the type parameter (`'ownerId'`) keeps callers from passing them. The three belong together: without `scopeValues()`, `create` stores the owner the caller passes, or none.
+   `rowScope()` joins every read, total and lock, so update, soft delete and restore of another owner's row are `null` → 404, never 403. `scopeValues()` is written by `create` and `createMany`, and its columns are dropped from caller input; the type parameter (`'ownerId'`) keeps callers from passing them. The three belong together: without `scopeValues()`, both store the owner the caller passes, or none.
 3. **Rows below it**: every `DependentRepository` and `ChildRepository` of that table returns the same condition from `parentScope()`. `bun run scaffold … --parent` does not know that the parent is owned: add it by hand, with a test.
 4. **Who sees every row** (an administrator, a job): a repository of its own without the scope, used by a route with a permission of its own. Never a condition inside the scoped one: a wrong branch there would open every row. For the same reason `scopeUserId()` throws without a signed-in user, and `super_admin` sees no more than others on a scoped route.
 

@@ -212,6 +212,40 @@ describe('DependentRepository', () => {
     });
   });
 
+  describe('createManyForParent (D122)', () => {
+    it('locks the parent once and inserts every row under it, stamped with the actor', async () => {
+      recorder.respondWith(order, [...note(), ...note({ body: 'second' })]);
+
+      const created = await notes.createManyForParent(ORDER_ID, [
+        { body: 'first', orderId: OTHER_ORDER_ID },
+        { body: 'second' },
+      ]);
+
+      expect(created.map((row) => row.body)).toEqual(['first', 'second']);
+      expect(recorder.statements.map((statement) => statement.sql)).toEqual([
+        'BEGIN',
+        `${PARENT_LOCK} for share`,
+        expect.stringMatching(
+          /^insert into "test_order_notes" .* values \(.*\), \(.*\) returning /,
+        ),
+        'COMMIT',
+      ]);
+      const params = recorder.statements.at(2)?.params ?? [];
+      expect(params.filter((param) => param === ORDER_ID)).toHaveLength(2);
+      expect(params).not.toContain(OTHER_ORDER_ID);
+      expect(params.filter((param) => param === 'system')).toHaveLength(4);
+    });
+
+    it('is NotFoundError when the parent is not visible, also for an empty list', async () => {
+      for (const inputs of [[{ body: 'x' }], []]) {
+        await expect(notes.createManyForParent(ORDER_ID, inputs)).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+      }
+      expect(recorder.statements.some(({ sql }) => sql.startsWith('insert'))).toBe(false);
+    });
+  });
+
   describe('updateById', () => {
     it('reads the parent id, locks parent then row, updates and audits with the parent', async () => {
       recorder.respondWith(parentIdRow, order, note(), note({ body: 'second' }));

@@ -37,6 +37,14 @@ const VALUE_FREE_CLASSES: ReadonlySet<string> = new Set([
   '57', // operator intervention, query cancelled
 ]);
 
+/** Of a failed query's text: an insert of 1,000 rows is over 70 KB of `($1, $2), …`. */
+const MAX_QUERY_LENGTH = 2_000;
+
+const shortQuery = (query: string): string =>
+  query.length <= MAX_QUERY_LENGTH
+    ? query
+    : `${query.slice(0, MAX_QUERY_LENGTH)}… (${String(query.length - MAX_QUERY_LENGTH)} more characters)`;
+
 type PostgresFields = Partial<Record<(typeof POSTGRES_FIELDS)[number], string>>;
 
 interface PostgresErrorLike extends Error {
@@ -117,7 +125,7 @@ const withoutQueryValues = (
   if (isQueryError(error)) {
     const own = Array.isArray(error.params) ? (error.params as unknown[]) : [error.params];
     const cause = copyNested(error.cause, own);
-    return bareCopy(error, `Failed query: ${error.query}`, {
+    return bareCopy(error, `Failed query: ${shortQuery(error.query)}`, {
       ...(cause instanceof Error ? { cause, ...postgresOf(cause) } : {}),
     });
   }
