@@ -15,6 +15,7 @@ export const sqlClient = postgres(databaseConfig.DATABASE_URL, {
   max: databaseConfig.DB_MAX_CONNECTIONS, // DB_MAX_CONNECTIONS, default 20
   idle_timeout: databaseConfig.DB_IDLE_TIMEOUT_SECONDS, // default 30
   connect_timeout: 10,
+  backoff: (attempts) => Math.min(3 ** attempts / 100, 1), // seconds between two attempts to connect
 });
 
 export const db = drizzle(sqlClient, { schema });
@@ -22,6 +23,7 @@ export const db = drizzle(sqlClient, { schema });
 
 - Settings come from the validated `databaseConfig` group (`src/config/database.config.ts`), never from `process.env`.
 - The client is lazy: it connects on the first query, so importing it never opens a connection.
+- **While PostgreSQL refuses connections** (it is down, or starting), queries fail at once instead of waiting, until the next attempt to connect; when nothing answers at all, they fail after `connect_timeout`. `backoff` keeps that pause at 1 second or less; do not remove it, and give it to every client of your own that serves requests. The driver counts each connection that fails, so after a restart of PostgreSQL under load a pool of 20 has 20 failed attempts at once, and the pause of the driver itself is then 10 to 20 seconds: every request fails that long although the database is back (D126).
 - Only `src/database/**` and `src/index.ts` (startup check, shutdown `sqlClient.end()`) may import it — modules use `TransactionHost` (§7). Health checks use `pingDatabase()` (`src/database/health-probe.ts`, 2 s timeout).
 - Tests never reach a real database: `bunfig.toml` preloads `test/setup/hermetic-env.ts`, which points `DATABASE_URL` at a closed local port whatever the local env file says.
 
@@ -278,7 +280,7 @@ Every module repository extends one of these five and module code never writes a
 - **All or nothing**, also inside a transaction whose caller catches the error and goes on: the list has a savepoint of its own ([transactions.md](transactions.md) §1.1). The caller learns the error of the first refused row, not which one it was: check what can be checked per row before, in the DTO or with one query.
 - **Size**: a list is sent in statements of 1,000 rows, fewer for a table with more than 65 columns (`src/database/bulk-insert.ts`); more at once is not faster, and holds up other requests. Bound the list itself with `.max()` in the DTO (R95): it is held in memory, and its rows appear to others only when everything is stored.
 - **Same `created_at`** for all of them (the start of the transaction): in a sort by it `id` decides, and follows the order given, because the ids are made one after another and ascend (UUID v7, identity).
-- **Two lists at once** in one transaction (`Promise.all`) are refused: await one before the next. Neither is stored, unless the caller catches that error and goes on.
+- **Two lists at once**, or a list next to a `create` or an `append`, in one transaction (`Promise.all`) are refused: await one before the next. Nothing is stored, unless the caller catches that error and goes on.
 - Details of a header: `syncForParent()` of `ChildRepository`.
 
 ### A unique value the application makes up (D124)

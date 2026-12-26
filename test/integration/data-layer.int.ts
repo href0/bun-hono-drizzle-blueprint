@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'bun:test';
+import { once } from 'node:events';
+import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { and, asc, eq, ilike, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { integer, varchar } from 'drizzle-orm/pg-core';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
+import { databaseConfig } from '../../src/config/platform';
 import { calendarDateField, instantField } from '../../src/core/dto/datetime.dto';
 import { ConflictError, InternalServerError, NotFoundError } from '../../src/core/errors';
 import { db, sqlClient } from '../../src/database/connection';
 import { cursorPage } from '../../src/database/cursor-list';
+import * as schema from '../../src/database/schema';
 import { recordChanges, users } from '../../src/database/schema';
 import {
   calendarDate,
@@ -16,6 +22,7 @@ import { appTable } from '../../src/database/schema/schemas';
 import {
   afterCommit,
   defaultTxHost,
+  TransactionHost,
   transactionStorage,
 } from '../../src/database/transaction-host';
 import { runInTransaction } from '../../src/database/transactional.decorator';
@@ -946,6 +953,24 @@ describe('single writes side by side in one transaction on PostgreSQL (D125)', (
     expect([await storedOf(kept), await storedOf(undone)]).toEqual([1, 0]);
   });
 
+  it('a single insert next to a bulk insert is refused, and nothing reported as done is lost', async () => {
+    const prices = new TestPricesRepository(defaultTxHost);
+    const list = () => prices.createMany([{ amount: '1' }, { amount: '-1' }]);
+    const beside = async (createFirst: boolean) => {
+      const code = unique('beside');
+      const create = () => orders.create({ code });
+      const outcomes = await runInTransaction(() =>
+        Promise.all(
+          (createFirst ? [create, list] : [list, create]).map((work) => reported(work())),
+        ),
+      );
+      return { outcomes, stored: await db.$count(testOrders, eq(testOrders.code, code)) };
+    };
+
+    expect(await beside(true)).toEqual({ outcomes: ['done', 'failed'], stored: 1 });
+    expect(await beside(false)).toEqual({ outcomes: ['failed', 'failed'], stored: 0 });
+  });
+
   it('a query that joins without a method around it is stored once', async () => {
     const kind = unique('once');
     await runInTransaction(async () => {
@@ -986,6 +1011,184 @@ describe('single writes side by side in one transaction on PostgreSQL (D125)', (
     expect(await Promise.all(works.map(reported))).toEqual(['failed', 'failed']);
     expect(await stateOf(id)).toEqual({ note: 'old', changes: 0 });
     expect(await db.$count(testOrders, eq(testOrders.code, code))).toBe(0);
+  });
+});
+
+describe('a connection that is lost inside a transaction on PostgreSQL', () => {
+  type Scenario = (step: {
+    host: TransactionHost;
+    othersWrote: Promise<unknown>;
+    late: string;
+  }) => Promise<unknown>;
+  const write = (host: TransactionHost, kind: string) =>
+    host.tx.insert(testEvents).values({ kind }).returning();
+  const scenarios: Record<string, Scenario> = {
+    'ends without another statement': ({ othersWrote }) => othersWrote,
+    'goes on writing': async ({ host, othersWrote, late }) => {
+      await othersWrote;
+      await write(host, late);
+    },
+    'fails on its own': async ({ othersWrote }) => {
+      await othersWrote;
+      throw new Error('refused');
+    },
+    'has a query running': ({ host }) => host.tx.execute(sql`select pg_sleep(5)`),
+    'has failed and waits for the work next to it': ({ host, othersWrote, late }) =>
+      Promise.all([
+        host.run(async () => {
+          await othersWrote;
+          await write(host, late);
+        }),
+        Promise.reject(new Error('refused')),
+      ]),
+    'has a savepoint open and goes on after it': async ({ host, othersWrote, late }) => {
+      await host
+        .runNested(async () => {
+          await othersWrote;
+          await write(host, late);
+        })
+        .catch(() => undefined);
+      await write(host, late);
+    },
+    'has a savepoint open that fails': ({ host, othersWrote }) =>
+      host.runNested(async () => {
+        await othersWrote;
+        throw new Error('refused');
+      }),
+  };
+
+  /** Loses the connection of a transaction, and gives the pool's only connection to another one. */
+  const loseConnection = async (scenario: Scenario, otherFails: boolean) => {
+    const client = postgres(databaseConfig.DATABASE_URL, { max: 1 });
+    const host = new TransactionHost(drizzle(client, { schema }));
+    const [started, othersWrote, over] = [
+      Promise.withResolvers<number>(),
+      Promise.withResolvers<unknown>(),
+      Promise.withResolvers<unknown>(),
+    ];
+    const [mine, late, other] = [unique('lost'), unique('late'), unique('other')];
+    let followed = false;
+    const reported = (work: Promise<unknown>) =>
+      Promise.race([
+        work.then(
+          () => 'done',
+          () => 'failed',
+        ),
+        Bun.sleep(2000).then(() => 'never ended'),
+      ]);
+    try {
+      const lost = reported(
+        host.run(async () => {
+          const [row] = await host.tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+          await write(host, mine);
+          await afterCommit(() => Promise.resolve(void (followed = true)));
+          started.resolve(Number(row?.pid));
+          try {
+            await scenario({ host, othersWrote: othersWrote.promise, late });
+          } finally {
+            over.resolve(undefined);
+          }
+        }),
+      );
+      await sqlClient`select pg_terminate_backend(${await started.promise})`;
+      const first = await lost;
+      const second = await reported(
+        host.run(async () => {
+          await write(host, other);
+          othersWrote.resolve(undefined);
+          await Promise.race([over.promise, Bun.sleep(500)]);
+          await Bun.sleep(20); // what the first transaction still sends arrives now
+          await write(host, other);
+          if (otherFails) throw new Error('refused');
+        }),
+      );
+      const third = await reported(host.run(() => host.tx.execute(sql`select 1`)));
+      const stored = (kind: string) => db.$count(testEvents, eq(testEvents.kind, kind));
+      return {
+        reported: [first, second, third],
+        followed,
+        stored: [await stored(mine), await stored(late), await stored(other)],
+      };
+    } finally {
+      await client.end({ timeout: 0 });
+    }
+  };
+
+  for (const [name, scenario] of Object.entries(scenarios)) {
+    it(`${name}: it is undone, and the next one on that connection is whole`, async () => {
+      expect(await loseConnection(scenario, false)).toEqual({
+        reported: ['failed', 'done', 'done'],
+        followed: false,
+        stored: [0, 0, 2],
+      });
+      expect(await loseConnection(scenario, true)).toEqual({
+        reported: ['failed', 'failed', 'done'],
+        followed: false,
+        stored: [0, 0, 0],
+      });
+    });
+  }
+});
+
+describe('a database that is away for a moment (D126)', () => {
+  /** PostgreSQL behind a port that can be closed, which also cuts its open connections. */
+  const reachableThrough = () => {
+    const { hostname, port } = new URL(databaseConfig.DATABASE_URL);
+    const host = hostname.replace(/^\[|\]$/g, ''); // an IPv6 address stands in brackets in a URL
+    const sockets = new Set<Socket>();
+    let server: Server | undefined;
+    const listen = async (at = 0): Promise<number> => {
+      server = createServer((client) => {
+        const upstream = connect(Number(port === '' ? 5432 : port), host);
+        for (const socket of [client, upstream]) {
+          sockets.add(socket);
+          socket.on('error', () => undefined);
+          socket.on('close', () => {
+            client.destroy();
+            upstream.destroy();
+          });
+        }
+        client.pipe(upstream).pipe(client);
+      }).listen(at, '127.0.0.1');
+      await once(server, 'listening');
+      return (server.address() as AddressInfo).port;
+    };
+    const cut = async (): Promise<void> => {
+      server?.close();
+      for (const socket of sockets) socket.destroy();
+      await Bun.sleep(50); // the client sees its connections close
+    };
+    return { listen, cut };
+  };
+
+  it('the pool of the application answers again within seconds, not after 10 to 20', async () => {
+    const database = reachableThrough();
+    const port = await database.listen();
+    const url = new URL(databaseConfig.DATABASE_URL);
+    url.host = `127.0.0.1:${String(port)}`;
+    const max = 20;
+    const client = postgres(url.toString(), { max, backoff: sqlClient.options.backoff });
+    const burst = (text: string) =>
+      Promise.allSettled(Array.from({ length: max }, () => client.unsafe(text)));
+    const succeeded = (results: PromiseSettledResult<unknown>[]) =>
+      results.filter(({ status }) => status === 'fulfilled').length;
+    try {
+      expect(succeeded(await burst('select pg_sleep(0.1)'))).toBe(max); // a connection for each
+      await database.cut();
+      expect(succeeded(await burst('select 1'))).toBe(0);
+
+      await database.listen(port);
+      const back = performance.now();
+      let answered = false;
+      while (!answered && performance.now() - back < 4000) {
+        answered = succeeded(await burst('select 1')) === max;
+        await Bun.sleep(20);
+      }
+      expect(answered).toBe(true);
+    } finally {
+      await client.end({ timeout: 0 });
+      await database.cut();
+    }
   });
 });
 

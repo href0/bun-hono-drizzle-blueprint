@@ -13,14 +13,25 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Changed
 
+- **The driver is `postgres` 4** (D126), for the lost connection under *Fixed*. The repositories and the API do not change; see *Upgrading a project* for a project that calls the driver or writes SQL itself. While PostgreSQL refuses connections (it is down, or starting), a query now fails at once instead of waiting; the first query after a pause of at most one second tries to connect again, so requests are answered about a second after the database is back.
 - An agent opens the pull request itself once you allowed it ([git-workflow.md](docs/standards/git-workflow.md) §3.2); approving and merging stay with you.
 - The API documents of the example `PUT /projects/:projectId/budget` say that an `amount` left out stays as it is, and `null` clears it.
 
 ### Fixed
 
+- **A connection that is lost inside a transaction no longer harms another request** (D126). The transaction failed, but its later statements, its COMMIT or its ROLLBACK reached the transaction of another request on the same connection: that one was half stored and reported as a success, or stored although it was undone, or never ended. Whatever closes the connection is enough; tried with a session ended by the server, `idle_in_transaction_session_timeout` and a broken network. **Every earlier release is affected.**
 - **A transaction ends only after everything that joined it** (D125, [transactions.md](docs/standards/transactions.md) §1.2). When one part of a `Promise.all` inside `@Transactional()` failed, the others went on after the rollback: their writes could be stored all the same, an update could lose its `record_changes` row, and a late statement could run inside the transaction of another request and make it fail. A `create` that PostgreSQL refused during the COMMIT undid everything, while the transaction was reported as a success. What is still sent after the end is now refused with an `InternalServerError` ("Work was still running after its transaction had ended"): a project that sees it has work it does not await. A write a repository sends itself joins with `this.txHost.join()`.
 - **The log line of a failed query holds at most 2,000 characters of its SQL**: one failed insert of 5,000 rows wrote 589 KB.
 - **A date outside the years 0001 to 9999 is a 400 on its field** (`instantField`, `calendarDateField`), also when only its offset moves it out, or a fraction finer than a microsecond in the last second of 9999. `?created_from=0000-01-01T00:00:00Z` answered 500 on every list with a time filter. The same check now guards the `expires_at` of a permission grant.
+
+### Upgrading a project
+
+`postgres` 4 ([its own notes](https://github.com/porsager/postgres#upgrading-from-v3)). Repositories built on the bases need nothing. Look at what a project wrote itself:
+
+1. **Values in hand-written SQL** (`sql` of Drizzle or of the driver): a boolean, a `bigint`, a `Buffer`, a `Date` or an array is sent without a type, and PostgreSQL decides from the query. Nothing changes next to a column of the type of the value. Next to a column of another type the value is now read as that type: a `Buffer` written to a `text` column is stored as its text (`hi`, before `\x6869`), and a `bigint` too large for the `integer` column it is compared with is an error (`22003`), before no match. Where nothing says the type, or the value is part of an expression (`${id} + 1`, `coalesce(${n}, 0)`: a large `bigint` now fails there, a small one does not), add a cast: `${flag}::boolean`, `${id}::bigint`.
+2. **`sql.array(…)` of the driver is gone**: pass the array itself, with a cast (`${ids}::uuid[]`).
+3. **The driver refuses** a statement on a transaction that has ended (`UNSAFE_TRANSACTION`) and a COMMIT that PostgreSQL answered with a rollback (`TRANSACTION_ROLLED_BACK`). Code that sees one has work it does not await.
+4. **A client of its own** (`postgres(…)`) that serves requests needs the `backoff` of `src/database/connection.ts`: without it, every query can fail for 10 to 20 seconds more after the database is back ([database.md](docs/standards/database.md) §1).
 
 ## [5.0.0] - 2026-12-25
 
