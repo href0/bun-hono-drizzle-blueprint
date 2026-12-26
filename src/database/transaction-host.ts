@@ -18,6 +18,9 @@ const openWork = new WeakMap<object, Set<Promise<unknown>>>();
 /** Transactions with a savepoint open on them (`TransactionHost.runNested`), one at a time. */
 const withOpenSavepoint = new WeakSet<object>();
 
+/** Single writes running in a transaction (`TransactionHost.join`): a savepoint would undo them. */
+const singleWrites = new WeakMap<object, number>();
+
 /** Transactions whose COMMIT or ROLLBACK is next or done: nothing may be sent on them any more. */
 const ended = new WeakSet<object>();
 
@@ -31,6 +34,11 @@ const activeTransaction = (): DrizzleTxOrDb | undefined => {
   }
   return tx;
 };
+
+const sideBySide = (): InternalServerError =>
+  new InternalServerError(
+    'Work that can be undone on its own (a bulk insert, a retry) ran side by side with another write in one transaction: await one before the next',
+  );
 
 /**
  * Runs `fn` once the current transaction has committed (D63): at once outside a transaction, after
@@ -74,30 +82,24 @@ const partOf = async <T>(tx: object, work: Promise<T>): Promise<T> => {
 
 /**
  * Waits for the work still running in `tx`, so that COMMIT or ROLLBACK comes after its last
- * statement (D125). `Promise.all` rejects with the first error and leaves the rest running; what that
- * sends after the end runs outside of the transaction, or inside that of another request which has
- * the connection by then. Work that never ends keeps the transaction open: it needs a timeout.
+ * statement (D125). `Promise.all` rejects with the first error and leaves the rest running. What that
+ * sends after the end is refused, so a caller that caught the error and commits would store half of
+ * it, e.g. an update without its `record_changes` row. Work that never ends keeps the transaction
+ * open: it needs a timeout.
  */
-const endWork = async (tx: object, ends: boolean): Promise<void> => {
+const endWork = async (tx: object): Promise<void> => {
   // Only the end matters here: an error of that work goes to whoever started it.
   const open = openWork.get(tx) ?? new Set();
   while (open.size > 0) await Promise.allSettled(open);
-  if (ends) ended.add(tx);
+  ended.add(tx);
 };
 
-/**
- * Runs `fn` with `tx` active; a throw drops the work it queued with `afterCommit`. `ends`: nothing may
- * be sent on `tx` afterwards.
- */
-const runScoped = async <T>(tx: object, fn: () => Promise<T>, ends = true): Promise<T> => {
+/** Runs `fn` with `tx` active. After a throw nobody asks for the work it queued with `afterCommit`. */
+const runScoped = async <T>(tx: object, fn: () => Promise<T>): Promise<T> => {
   try {
-    const result = await transactionStorage.run(tx as DrizzleTxOrDb, fn);
-    await endWork(tx, ends);
-    return result;
-  } catch (error) {
-    await endWork(tx, ends);
-    pendingAfterCommit.delete(tx);
-    throw error;
+    return await transactionStorage.run(tx as DrizzleTxOrDb, fn);
+  } finally {
+    await endWork(tx);
   }
 };
 
@@ -130,12 +132,13 @@ const inSavepoint = async <T>(outer: DrizzleTxOrDb, fn: () => Promise<T>): Promi
 
 /**
  * Tests of services: runs `fn` inside a stand-in transaction `tx` (repositories are fakes) and,
- * when `fn` succeeds, the work it queued with `afterCommit` — as a commit would. The stand-in never
- * ends: a test may use one object for several calls, also at once.
+ * when `fn` succeeds, the work it queued with `afterCommit` — as a commit would. Every call has a
+ * transaction of its own, also when a test passes one object to several.
  */
 export const runInFakeTransaction = async <T>(tx: object, fn: () => Promise<T>): Promise<T> => {
-  const result = await runScoped(tx, fn, false);
-  await flushAfterCommit(tx);
+  const own = Object.create(tx) as object;
+  const result = await runScoped(own, fn);
+  await flushAfterCommit(own);
   return result;
 };
 
@@ -171,12 +174,20 @@ export class TransactionHost {
 
   /**
    * For a write of one statement: like `run`, the active transaction ends only after it, but without
-   * one it is sent alone, with no BEGIN and COMMIT around it. Without that wait, a write refused while
-   * COMMIT is on its way makes PostgreSQL undo everything, and the driver reports a success.
+   * one it is sent alone, with no BEGIN and COMMIT around it. Without that wait, the error of a write
+   * refused while COMMIT is on its way is lost: the driver only says that all was rolled back. Not
+   * next to a savepoint (`runNested`), which would undo it although it was reported as done.
    */
   async join<T>(statement: () => Promise<T>): Promise<T> {
     const active = activeTransaction();
-    return active === undefined ? statement() : partOf(active, statement());
+    if (active === undefined) return statement();
+    if (withOpenSavepoint.has(active)) throw sideBySide();
+    singleWrites.set(active, (singleWrites.get(active) ?? 0) + 1);
+    try {
+      return await partOf(active, statement());
+    } finally {
+      singleWrites.set(active, (singleWrites.get(active) ?? 1) - 1);
+    }
   }
 
   /**
@@ -184,17 +195,14 @@ export class TransactionHost {
    * there `fn` gets a savepoint, so the caller may catch the error and go on. With `run` a failed
    * statement ends the whole transaction, and what `fn` wrote before an error of its own stays.
    *
-   * One after another, never side by side (`Promise.all`): a transaction is one connection, and
-   * undoing one savepoint undoes those opened after it, although their work was reported as done.
+   * One after another, never side by side (`Promise.all`), nor next to a single write (`join`): a
+   * transaction is one connection, and undoing a savepoint undoes all that was sent after it,
+   * although that was reported as done.
    */
   async runNested<T>(fn: () => Promise<T>): Promise<T> {
     const outer = activeTransaction();
     if (outer === undefined) return this.run(fn);
-    if (withOpenSavepoint.has(outer)) {
-      throw new InternalServerError(
-        'Two pieces of work that can be undone on their own (a bulk insert, a retry) ran side by side in one transaction: await one before the next',
-      );
-    }
+    if (withOpenSavepoint.has(outer) || (singleWrites.get(outer) ?? 0) > 0) throw sideBySide();
     withOpenSavepoint.add(outer);
     try {
       return await partOf(outer, inSavepoint(outer, fn));

@@ -170,16 +170,20 @@ describe('afterCommit (D63, R88)', () => {
     expect(log).toEqual(['ran', 'ran']);
   });
 
-  it('runInFakeTransaction: one stand-in serves two calls at once', async () => {
-    const fake = {};
-    const call = (pause: number) =>
+  it('runInFakeTransaction: calls at once with one stand-in keep their work apart', async () => {
+    const fake = { name: 'stand-in' };
+    const log: string[] = [];
+    const call = (name: string, pause: number, fails: boolean) =>
       runInFakeTransaction(fake, async () => {
+        expect((transactionStorage.getStore() as unknown as typeof fake).name).toBe('stand-in');
+        await afterCommit(() => Promise.resolve(void log.push(name)));
         await Bun.sleep(pause);
-        await afterCommit(() => Promise.resolve());
-        return pause;
-      });
+        if (fails) throw new Error('refused');
+      }).catch(() => undefined);
+    await Promise.all([call('fails first', 1, true), call('good', 5, false)]);
+    await Promise.all([call('also good', 1, false), call('fails later', 5, true)]);
 
-    expect(await Promise.all([call(1), call(5)])).toEqual([1, 5]);
+    expect(log).toEqual(['good', 'also good']);
   });
 });
 
@@ -257,6 +261,30 @@ describe('TransactionHost.runNested (D122)', () => {
       await failing(recorder.txHost);
       expect(await recorder.txHost.runNested(() => Promise.resolve('third'))).toBe('third');
     });
+  });
+
+  it('refuses a single write next to it, whichever starts first, and takes one before or after', async () => {
+    const recorder = createSqlRecorder();
+    const single = () => recorder.txHost.join(() => Bun.sleep(1));
+    const nested = () => recorder.txHost.runNested(() => Bun.sleep(1));
+    await recorder.txHost.run(async () => {
+      for (const works of [
+        [single, nested],
+        [nested, single],
+      ]) {
+        const [first, second] = await Promise.allSettled(works.map((work) => work()));
+        expect(first.status).toBe('fulfilled');
+        expect((second as PromiseRejectedResult).reason).toBeInstanceOf(InternalServerError);
+      }
+      const slow = recorder.txHost.join(() => Bun.sleep(5));
+      await single(); // one of the two is over, the other still runs
+      await expect(nested()).rejects.toBeInstanceOf(InternalServerError);
+      await slow;
+      await Promise.all([single(), single()]);
+      await recorder.txHost.runNested(() => Promise.all([single(), single()]));
+      await single();
+    });
+    expect(sqls(recorder).at(-1)).toBe('COMMIT');
   });
 
   describe('work that ends the transaction while a savepoint is open', () => {
