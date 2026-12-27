@@ -2,23 +2,26 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — cakupan, urutan, dan D128–D132 disetujui 2026-12-27; berikutnya Langkah 1. Belum ada kode |
+| Status | IN PROGRESS — Langkah 1 selesai dan ditinjau (APPROVED), menunggu izin commit |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: plan ini masuk `main` lewat PR branch `docs/release-rhythm` (dari `main` @ `210ccbd`, v6.0.0). Langkah 1 belum punya branch.
-**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a) (2026-12-27).
-**Berikutnya**: user memilih server S3 untuk CI (*Pertanyaan terbuka*), lalu Langkah 1 di branch sendiri dari `main`. D133–D138 diajukan di awal langkahnya.
+**Posisi repo**: branch `feat/file-storage` (hanya lokal, tanpa commit) dari `main` @ `5b08f20`. Seluruh Langkah 1 ada di folder kerja, belum di-commit.
+**Sedang dikerjakan — Langkah 1**: kode, test, dan dokumen selesai; uji upgrade, gate, acceptance (tahap A–C), dan review terpisah hijau (baris log terakhir).
+**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27).
+**Berikutnya, berurutan**: (1) commit, push, dan PR, masing-masing setelah diizinkan; (2) di PR: job CI `integration` (S3) dan `docker` (volume) harus hijau.
 
 **Konteks untuk sesi baru**:
 
-- **Pola fitur opsional**: `src/core/partner/` dan `src/config/partner.ts` (D103, D104); entri di `FEATURES` (`scripts/lib/feature-prune.ts:42`); opsi `setup` diklasifikasikan di `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts:80`, R91). `feature:enable` hanya menggabungkan `scripts` (`scripts/lib/feature-enable.ts:298`).
+- **Pola fitur opsional**: `src/core/partner/` dan `src/config/partner.ts` (D103, D104); entri di `FEATURES` (`scripts/lib/feature-prune.ts:42`); opsi `setup` diklasifikasikan di `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`, R91). Nama `files` adalah kata umum, jadi jejaknya dicari dengan pola `trace` di entrinya: nama baru di kode yang tidak cocok dengan pola itu tidak tertangkap `lint:setup`.
 - **Tempat yang berubah di Langkah 2 dan 3**: batas body `src/core/app/build-app.ts:102`; body selain JSON dibaca `{}` di `src/core/middlewares/validate.ts:119`; `asyncHandler` hanya mengirim `ApiResponse` sebagai JSON (`src/core/middlewares/async-handler.ts:9`); route non-JSON hari ini memakai `describeRoute()` langsung (`openapi.md` §7).
 - **Pola pemilik data**: `src/modules/projects/projects.repository.ts` (`ownedProjects()`), `src/database/row-scope.ts`, `database.md` §6, dan `test/integration/projects.int.ts` (dua pengguna). Pembersihan berkala: `scripts/purge-refresh-tokens.ts` dengan `src/database/maintenance/purge-refresh-tokens.ts`.
 - **Tidak merusak (D127)**: bagian `AppParts` yang wajib, tanda `@deprecated`, dan aturan lint baru yang bisa gagal di kode proyek, semuanya dihitung perubahan yang merusak.
 - **Mengukur**: ukur waktu tertahan (jarak terlama antar-giliran `setInterval` 1 ms), bukan hanya waktu total, dan jalankan setiap pustaka di proses sendiri. Untuk PostgreSQL sungguhan: test sementara `test/integration/zz-*.int.ts`, `bun run env dev test:int zz-`, lalu hapus.
+- **`Bun.S3Client`** (dicoba 2026-12-27): tidak punya batas waktu dan tidak bisa dibatalkan (server yang diam ditunggu lebih dari 40 detik); `stat` pada bucket yang tidak ada dijawab seperti berkas yang tidak ada (`list` membedakannya); `AWS_SESSION_TOKEN`, `S3_SESSION_TOKEN`, dan `S3_ENDPOINT` di environment dipakai diam-diam, dan token itu tidak bisa dimatikan; tidak ada perintah membuat bucket (akalnya di `test/integration/files.int.ts`).
+- **Test S3 lokal**: `docs/standards/files.md` §4. Test ujung ke ujung `scripts/lib/feature-enable.test.ts` meng-clone `HEAD`, jadi merah sampai perubahan `setup` di-commit; buktikan di clone berisi commit snapshot (`GIT_INDEX_FILE` sementara, `write-tree`, `commit-tree`).
 - **Berkas jahat untuk test Langkah 5**: XLSX sah dengan satu sel berisi 300 MB huruf yang sama, dikemas `fflate` tingkat 9 (294 KB).
 
 ## Cakupan
@@ -86,7 +89,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
-| 1 | Fitur `files` dan penyimpanan |  | ⬜ |  |
+| 1 | Fitur `files` dan penyimpanan |  | 👀 |  |
 | 2 | Unggah |  | ⬜ |  |
 | 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ⬜ |  |
 | 4 | Ekspor Excel dan CSV |  | ⬜ |  |
@@ -116,10 +119,10 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 **Selesai bila**:
 
 - [ ] Satu set test yang sama lulus untuk `disk` dan `s3`; `s3` terhadap server sungguhan di CI (lihat *Pertanyaan terbuka*)
-- [ ] Kunci seperti `../../etc/passwd` tidak pernah keluar dari folder penyimpanan
-- [ ] `setup --no-files` tidak menyisakan jejak (`lint:setup`), dan `feature:enable files` mengembalikannya di proyek yang sudah berisi modul
-- [ ] Proyek v6.0.0 naik ke isi ini, dengan dan tanpa fiturnya, tanpa mengubah kode sendiri
-- [ ] Gate hijau; dokumen diperbarui di perubahan yang sama
+- [x] Kunci seperti `../../etc/passwd` tidak pernah keluar dari folder penyimpanan
+- [x] `setup --no-files` tidak menyisakan jejak (`lint:setup`), dan `feature:enable files` mengembalikannya di proyek yang sudah berisi modul
+- [x] Proyek v6.0.0 naik ke isi ini, dengan dan tanpa fiturnya, tanpa mengubah kode sendiri
+- [x] Gate hijau; dokumen diperbarui di perubahan yang sama
 
 ### Langkah 2 — Unggah
 
@@ -137,7 +140,9 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 ### Langkah 3 — Unduh, tautan, dan pembersihan
 
-**Langkah**: jawaban berkas di samping `ApiResponse` untuk `asyncHandler` dan penjaga kontrak; tautan bertanda tangan (D132), yang untuk `disk` dibuka tanpa access token, jadi route-nya didaftarkan di `PUBLIC_ROUTES` (`src/app.ts`, D105) dan hanya dijaga tanda tangannya; `bun run files:purge` untuk berkas yang tidak pernah ditautkan, mengikuti `auth:purge-tokens`. Lalu checkpoint Langkah 1–3 dan rilis v6.1.0.
+**Diputuskan di awal langkah ini**: bentuk `url` untuk `disk`. S3 memberi alamat lengkap, sedangkan aplikasi tidak tahu alamat publiknya sendiri. Pembuatan tautan dipindahkan ke sini dari Langkah 1.
+
+**Langkah**: jawaban berkas di samping `ApiResponse` untuk `asyncHandler` dan penjaga kontrak; tautan bertanda tangan (D132), yang untuk `disk` dibuka tanpa access token, jadi route-nya didaftarkan di `PUBLIC_ROUTES` (`src/app.ts`, D105) dan hanya dijaga tanda tangannya; `bun run files:purge` untuk berkas yang tidak pernah ditautkan, mengikuti `auth:purge-tokens`; urutan cadangan di `deployment.md` (database dulu, baru isi berkas) hanya benar selama tidak ada berkas yang dihapus di antaranya, jadi sesuaikan. Lalu checkpoint Langkah 1–3 dan rilis v6.1.0.
 
 **Selesai bila**:
 
@@ -150,7 +155,7 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 ### Langkah 4 — Ekspor Excel dan CSV
 
-**Langkah**: `src/core/files/spreadsheet/` di atas D135. Sumbernya baris per halaman dari repository (cursor D120), jadi lingkup pemilik dan filter daftar tetap berlaku. Contoh: ekspor `project-tasks` dengan filter yang sama seperti daftarnya.
+**Langkah**: `setup --no-files` juga harus merapikan `bun.lock`, karena ini langkah pertama yang membawa dependency (`dependencies` di entri `FEATURES` sudah ada, `package.json` sudah dirapikan, tetapi hanya `dependencies`: paket khusus test di `devDependencies` belum dihapus `--no-files`). `src/core/files/spreadsheet/` di atas D135. Sumbernya baris per halaman dari repository (cursor D120), jadi lingkup pemilik dan filter daftar tetap berlaku. Contoh: ekspor `project-tasks` dengan filter yang sama seperti daftarnya.
 
 **Selesai bila**:
 
@@ -205,7 +210,6 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 
 | Tanggal | Pertanyaan | Dijawab sebelum |
 |---|---|---|
-| 2026-12-27 | Server S3 untuk test di CI: layanan mana yang lisensi dan pemeliharaannya baik? Laptop ini tanpa Docker, jadi secara lokal test `s3` dilewati dengan pesan, seperti acceptance tahap D | Langkah 1 |
 | 2026-12-27 | Kapan isi berkas dihapus setelah datanya di-soft-delete? Usul: tidak otomatis, karena datanya masih bisa dipulihkan; penghapusan tetap menunggu kebutuhan retensi | Langkah 3 |
 
 ## Log
@@ -214,3 +218,10 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 |---|---|---|
 | 2026-12-27 | – | Plan disusun setelah v6.0.0. Pustaka dan mesin diukur lebih dulu; hasilnya mengubah dua dugaan di `decisions.md` §3: ekspor tidak butuh proses terpisah bila streaming, dan gambar tidak butuh pelaksana sendiri. D128–D138 diusulkan |
 | 2026-12-27 | – | User menyetujui cakupan, urutan, dan D128–D132, semuanya (a). Saat dicek ulang: route tautan `disk` harus terdaftar di `PUBLIC_ROUTES`, kalau tidak dijawab 401; ditambahkan ke Langkah 3 |
+| 2026-12-27 | 1 | Server S3 untuk test: Versity S3 Gateway v1.12.0 (Apache-2.0, satu program, tanpa Docker), disetujui user. Dibandingkan dengan SeaweedFS (sama hasilnya, lebih berat) dan S3Mock (tidak memeriksa tanda tangan) |
+| 2026-12-27 | 1 | **Ditulis**: `src/core/files`, `src/config/files*.ts`, tabel `files` (migrasi 0015), `src/database/files`, `setup --no-files` dengan wizard, `feature:enable` untuk paket, kombinasi acceptance 3 dan 4 (sekarang membuang dan mengembalikan kedua fitur), Docker, compose, CI, `files.md`, R101; D128, D129, D131 sudah di `decisions.md` karena dikutip kode. **Berbeda dari rencana**: pembuatan tautan pindah ke Langkah 3; saat start server memeriksa penyimpanannya dan memberi peringatan; `docs-sync.test.ts` kini mengenal ID aturan tiga digit (R100 selama ini tidak diperiksa). **Hijau**: type-check, lint, depcruise, knip, `lint:setup`, `db:check`, `openapi:check`, test unit dan dokumen, `test:int` 164 dengan S3 sungguhan, test ujung ke ujung `feature:enable` di clone. **Belum dijalankan**: uji upgrade dari v6.0.0, `validate:full` utuh (termasuk coverage dan format), `build`, `docs:build`, `verify:scaffold`, acceptance, review. Layanan S3 dan volume Docker di CI baru terbukti saat PR |
+| 2026-12-27 | 1 | **Uji upgrade dari v6.0.0** menurut `git-workflow.md` §1.2, dengan dua modul sendiri dan tag percobaan v6.1.0, sekali biasa dan sekali dengan `--no-files`: selisihnya masuk tanpa konflik, tidak ada file modul yang berubah, `validate:full`, `build`, `docs:build`, dan `test:int` hijau, server menyala tanpa variabel baru (di production dengan peringatan bahwa berkas tidak bisa disimpan). `feature:enable files` sesudahnya menghasilkan proyek yang sama dengan upgrade biasa, selain nama migrasinya. **Yang ditemukan dan diperbaiki**: D128, D129, dan D131 di `decisions.md` menautkan `files.md`, yang tidak ada di proyek `--no-files`, sehingga `docs-sync.test.ts` merah di sana; tautannya dicabut, seperti baris keputusan partner. Teks `bun run help` untuk `feature:enable` kini menyebut kedua fitur |
+| 2026-12-27 | 1 | **Gate pada commit snapshot**: `validate:full` (1875 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 164 dengan S3 sungguhan, dan acceptance `--combo a` tahap A–C di keempat kombinasi. **Belum diuji**: acceptance tahap D (tidak ada Docker di mesin ini), jadi image dengan volume dan layanan S3 di CI baru terbukti saat PR |
+| 2026-12-27 | 1 | **Review terpisah, putaran 1**: 0 blocker, 6 should fix, semuanya diperbaiki: variabel `options` di resep upgrade bentrok dengan zsh; `disk` kini juga menyinkronkan folder setelah rename; aliran yang dibaca mendapat batas waktu dan 503 yang sama; `verify()` S3 menulis dan menghapus isi percobaan; keterangan tentang volume yang lupa dipasang dibetulkan; `docs-sync.test.ts` memotong ID aturan tiga digit di satu tempat lagi. Dua catatan dipindahkan ke Langkah 3 (urutan cadangan) dan 4 (`devDependencies`) |
+| 2026-12-27 | 1 | **Review terpisah, putaran 2**: keenam temuan selesai; satu temuan baru dari perbaikannya, juga diperbaiki: klien yang memutus unduhan tidak lagi dicatat sebagai kegagalan penyimpanan. `disk` kini memeriksa sinkronisasi folder saat start, dan `save()` yang gagal di situ tidak menyisakan isi |
+| 2026-12-27 | 1 | **Review terpisah, putaran 3: APPROVED** pada isi `d67996200efd03094270cb1a66020ab2d42e0a27` (sesudahnya hanya plan ini yang berubah). Gate lengkap hijau pada isi itu. Acceptance: kombinasi 1, 3, dan 4 lulus; kombinasi 2 gagal sekali, bukan pada test-nya (154 lulus) melainkan saat `test:int` menghapus databasenya (`permission denied to terminate process`, dugaan: autovacuum), lalu lulus saat diulang pada commit yang sama |

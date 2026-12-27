@@ -49,6 +49,12 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-bun_hono_drizzle_blueprint_db}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # files:start
+      - FILES_STORAGE=${FILES_STORAGE:-disk}
+      - FILES_DISK_PATH=/data/files
+    volumes:
+      - files_data:/data/files
+      # files:end
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,3 +66,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  # files:start
+  files_data:
+  # files:end

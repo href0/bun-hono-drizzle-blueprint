@@ -29,19 +29,22 @@ Read this file when: creating a branch, writing a commit message, or preparing a
 A derived project keeps the boilerplate as the remote `upstream` (skill `init-project`, step 7). Neither `git merge` nor porting the commits works well: `bun run setup` regenerated the migrations, removed the example modules and the marked regions, so files conflict that the project never touched. Take the difference between what `setup` makes of both releases instead (D112), on a branch of your own, with a clean working tree and green gates:
 
 1. **Read** what changes: `git fetch upstream --tags`, then `git show vX.Y.Z:CHANGELOG.md`, every release after yours. Where a release has *Upgrading a project*, its steps complete these.
-2. **Repeat your setup on both releases** and apply the difference. `<from>` is `boilerplate.version` in `package.json`; name, title and options are in `boilerplate.setup`, plus `--no-partner` when `boilerplate.features.partner` is `false`:
+2. **Repeat your setup on both releases** and apply the difference. `<from>` is `boilerplate.version` in `package.json`; name, title and options are in `boilerplate.setup`, plus `--no-<feature>` for every feature that is `false` in `boilerplate.features`:
 
    ```bash
    url=$(git remote get-url upstream); tmp=$(mktemp -d); git init -q "$tmp/diff"
    for v in v<from> v<to>; do
+     setup_options=(<options>); [ "$v" = v<to> ] && setup_options+=(<new options>)
      git clone -q --branch "$v" "$url" "$tmp/$v"
-     (cd "$tmp/$v" && bun install && bun run setup <name> --title "<Title>" <options>)
+     (cd "$tmp/$v" && bun install && bun run setup <name> --title "<Title>" "${setup_options[@]}")
      git -C "$tmp/diff" --work-tree="$tmp/$v" add -A
      git -C "$tmp/diff" commit -qm "setup of $v"
    done
    git fetch -q "$tmp/diff" HEAD:boilerplate-next
    git diff --binary boilerplate-next~1 boilerplate-next -- . ':!docs/api' ':!drizzle' ':!CHANGELOG.md' ':!bun.lock' | git apply -3
    ```
+
+   `<new options>` are for `v<to>` alone, usually none. An optional feature that is new in a release (files, `--no-files`) comes with the update, unless its option stands here: your release does not know it yet. `package.json` then records the feature as `false`, and `bun run feature:enable <feature>` brings it later.
 
    It applies everything or nothing: when it names a file you deleted, exclude that one too (`':!<path>'`) and repeat the last line. Then `git branch -D boilerplate-next` and delete the folder `$tmp`.
 3. **Resolve the conflicts**: they are only where you edited the same lines (`theirs` is the new release). `package.json` comes along with its scripts, dependencies and `boilerplate.version` / `boilerplate.commit`; check that both name the new release, `feature:enable` and the next update start from them.

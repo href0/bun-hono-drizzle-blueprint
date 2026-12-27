@@ -26,10 +26,10 @@ Options: `--ref <commit|tag>` (what is tested; default `HEAD`), `--no-db` (skip 
 |---|---|---|
 | 1 | `bun run setup` — the wizard, answered by the runner | a new project: examples removed, migrations regenerated |
 | 2 | `setup acceptance-demo --title "Acceptance Demo API" --keep-examples` | the generators next to the examples; an example route still answers |
-| 3 | `bun run setup` — the wizard, answered No to partners (= `--no-partner`) | a project without the partner gateway: its gates pass, `scaffold partner` is refused |
-| 4 | as 3, then `bun run feature:enable partner` | the gateway restored into a project with a module of its own: the same files as one that kept it, its gates pass, it answers signed calls over HTTP |
+| 3 | `bun run setup` — the wizard, answered No to partners and to files (= `--no-partner --no-files`) | a project without the optional features: its gates pass, `scaffold partner` is refused |
+| 4 | as 3, then `bun run feature:enable partner` and `feature:enable files` | both restored into a project with a module of its own: the same files as one that kept them, its gates pass, it answers signed calls over HTTP |
 
-Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`, R91): an option that changes what the project contains (`--keep-examples`, `--no-partner`) is chosen by at least one combination and left out by another; one that changes no code (`--title`, `--description`, `--dry-run`) says why it needs none. A new option — a feature setup can prune, a preset — fails `bun run test` until it is classified, so its plan adds the combination with it.
+Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acceptance.ts`, R91): an option that changes what the project contains (`--keep-examples`, `--no-partner`, `--no-files`) is chosen by at least one combination and left out by another; one that changes no code (`--title`, `--description`, `--dry-run`) says why it needs none. A new option — a feature setup can prune, a preset — fails `bun run test` until it is classified, so its plan adds the combination with it.
 
 - **The environment** (a terminal, no `--combo` / `--no-db`): when no PostgreSQL is configured the menu first asks which one provides PostgreSQL and Redis — dev (the first choice), test, or none (skip stage C); only environments whose file exists, never stg / demo / prod — and runs itself again through `bun run env <environment> acceptance`. It asks and never assumes: a local command names its environment ([configuration.md](configuration.md), D62). With `--combo` nothing is asked: name it yourself.
 - **The menu** (a terminal, no `--combo`): first the stages and what this machine can run — stage C with the PostgreSQL / Redis it would use, or `skipped: <reason>`; stage D `Docker is running`, or skipped —, then the combinations, all ticked (Space toggles one), the plan (what is tested and the estimate; `--plan` lists every step), and `Start the run?` (default No). Without a terminal nothing is asked: `--combo` is required.
@@ -53,10 +53,10 @@ Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acce
 │       ✓ Wizard: answering No, then Ctrl+C, writes nothing  1s
 │       ✓ Refusals: a taken name, a dependent parent, --dry-run, no terminal  0s
 │       db:generate, then the API contract: check fails, update, che…  6s
-│  ◐ 3  setup --no-partner               A •  B ·  C ·  D ·   1/28       1s
+│  ◐ 3  setup --no-partner --no-files    A •  B ·  C ·  D ·   1/28       1s
 │       ✓ Clone the commit under test into the work folder  0s
 │       bun install  1s
-│  ○ 4  setup --no-partner, then feat…   A ·  B ·  C ·  D ·   0/28  waiting
+│  ○ 4  the same, then feature:enable…   A ·  B ·  C ·  D ·   0/28  waiting
 │
 │  ━━━━━━━━━━━━──────────────────  45/112 steps  3m52s
 ```
@@ -64,11 +64,11 @@ Every `setup` option is classified in `SETUP_OPTION_COVERAGE` (`scripts/lib/acce
 At the end:
 
 ```text
-Combination                                                    Stage A  Stage B  Stage C  Stage D  Total
--------------------------------------------------------------  -------  -------  -------  -------  -----
-1 — new project: setup removes the examples (default)          ✓ 54s    ✓ 1m04s  ✓ 6s     ✓ 19s    2m23s
-2 — setup --keep-examples: generators next to the examples     ✓ 1m00s  ✓ 59s    ✓ 4s     ✓ 19s    2m22s
-3 — setup --no-partner: a project without the partner gateway  ✓ 51s    ✓ 52s    ✓ 3s     ✓ 19s    2m05s
+Combination                                                                  Stage A  Stage B  Stage C  Stage D  Total
+---------------------------------------------------------------------------  -------  -------  -------  -------  -----
+1 — new project: setup removes the examples (default)                        ✓ 54s    ✓ 1m04s  ✓ 6s     ✓ 19s    2m23s
+2 — setup --keep-examples: generators next to the examples                   ✓ 1m00s  ✓ 59s    ✓ 4s     ✓ 19s    2m22s
+3 — setup --no-partner --no-files: a project without the optional features   ✓ 51s    ✓ 52s    ✓ 3s     ✓ 19s    2m05s
 
 All passed. Work folder removed.
 ```
@@ -95,9 +95,9 @@ The runner's steps, in order, per combination (`scripts/lib/acceptance.ts`; `tes
 
 1. **Clone the commit under test into the work folder** — on the branch `test/acceptance`, a name the project's own gates accept.
 2. **bun install**
-3. **bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)** — the wizard answered by the runner (name, title, Enter on the description, No to the examples, Yes to partners — or No and Yes to removing the gateway (3, 4) — Yes to apply), or `--title … --keep-examples`; the README carries the title, the examples (incl. `user-posts`) are removed (1, 3, 4) or kept (2), the partner gateway is kept (1, 2) or removed (3, 4), and `bun run help` lists `partner:sign` only with it.
+3. **bun run setup: the wizard (combinations 1, 3, 4) or flags (combination 2)** — the wizard answered by the runner (name, title, Enter on the description, No to the examples, Yes to partners and to files — or No and Yes to removing each (3, 4) — Yes to apply), or `--title … --keep-examples`; the README carries the title, the examples (incl. `user-posts`) are removed (1, 3, 4) or kept (2), the partner gateway and the file storage are kept (1, 2) or removed (3, 4), and `bun run help` lists `partner:sign` only with the gateway.
 4. **First commit of the project, through its own Git hooks** — as a developer does, so the gates run on a project whose `HEAD` is its own; no work plan of the boilerplate is in it (D111).
-5. **bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it** — the project first gets a module of its own (`parcels`, committed), as a project in use has; `--dry-run` changes no file; then the gateway's module and `partner:sign` are there, `db:generate` and `openapi:update` run as its next steps ask, and every file equals a second clone with the same module whose setup kept the gateway, apart from what the command leaves alone (`package.json`, `drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`, local env files). Skipped by combinations 1–3.
+5. **bun run feature:enable partner, then files (combination 4): both are back, as if setup had kept them** — the project first gets a module of its own (`parcels`, committed), as a project in use has; `--dry-run` changes no file; then the gateway's module and `partner:sign` are there, that is committed, and the file storage follows; `db:generate` and `openapi:update` run as the next steps ask, and every file equals a second clone with the same module whose setup kept both, apart from what the command leaves alone (`package.json`, `drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`, local env files). Skipped by combinations 1–3.
 6. **Gates of the new project: validate:full + build**
 
 **B — generators**

@@ -29,7 +29,8 @@ Two files, read them rather than a copy (D106):
 Source of truth: `src/index.ts`. `bootstrap()`:
 
 1. **PostgreSQL is fail-fast**: `SELECT 1`, then every migration of the code must have run (D116, [database.md](database.md) §4), then every permission of the code must be in the database (D49); on failure a `fatal` log that names what is missing and `process.exit(1)`. A role that may not read the migration table is refused too, with the missing `GRANT` (D118).
-2. **Redis is fail-open**: connect + `PING`; on failure a `warn` and the server starts degraded while the client keeps reconnecting ([cache.md](cache.md) §4).
+2. **Redis is fail-open**: connect + `PING`; on failure a `warn` and the server starts degraded while the client keeps reconnecting ([cache.md](cache.md) §4). The storage of files is checked the same way, without waiting for it: a storage that cannot be used is a `warn`, and only requests about files fail ([files.md](files.md) §3). <!-- files -->
+<!-- no-files: 2. **Redis is fail-open**: connect + `PING`; on failure a `warn` and the server starts degraded while the client keeps reconnecting ([cache.md](cache.md) §4). -->
 3. `Bun.serve({ port: PORT, fetch: createApp().fetch })`; the startup log carries the health and docs URLs.
 4. **Graceful shutdown** on `SIGINT` / `SIGTERM` (`src/core/lifecycle/graceful-shutdown.ts`, D85):
    1. New connections are refused; running requests get up to `SHUTDOWN_TIMEOUT_SECONDS` (default 5) to finish. Idle kept-alive connections are closed at once (Bun ≥ 1.4), busy ones after their answer, which carries `Connection: close` so that a load balancer stops reusing the connection. A connection that has sent only part of a request counts as running, up to the same limit.

@@ -21,6 +21,11 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# files:start
+# Contents of files in local development (FILES_DISK_PATH)
+/storage/
+
+# files:end
 # Testing & Coverage
 coverage/
 .nyc_output/

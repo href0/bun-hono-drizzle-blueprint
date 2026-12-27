@@ -39,7 +39,7 @@ import { ENTER, scriptedPrompter } from './scripted-prompter';
 import { SETUP_USAGE } from './setup-wizard';
 import { ENVIRONMENTS, envFileOf } from './with-env';
 
-const [NEW_PROJECT, KEEP_EXAMPLES, NO_PARTNER, ENABLE_PARTNER] = COMBOS as [
+const [NEW_PROJECT, KEEP_EXAMPLES, NO_FEATURES, ENABLE_FEATURES] = COMBOS as [
   Combo,
   Combo,
   Combo,
@@ -112,7 +112,7 @@ describe('menu and plan', () => {
       C: { runs: 'PostgreSQL localhost:5432 (DATABASE_URL)' },
       D: { skipped: 'Docker is not running' },
     });
-    expect(combos).toEqual([NO_PARTNER, NEW_PROJECT]);
+    expect(combos).toEqual([NO_FEATURES, NEW_PROJECT]);
     expect(session.shown.at(0)).toContain('B  generators: 8 variants (3 through the wizard');
     expect(session.shown.at(1)).toBe(
       'note: This machine: C  PostgreSQL localhost:5432 (DATABASE_URL)\nD  skipped: Docker is not running',
@@ -404,6 +404,7 @@ const reply = (
 });
 
 const GATEWAY = 'src/modules/partner-gateway';
+const FILE_STORAGE = ['src/core/files/index.ts', 'src/database/schema/domain/files.schema.ts'];
 
 interface FakeMachine {
   ctx: AcceptanceContext;
@@ -429,6 +430,7 @@ const fakeMachine = (combo: Combo, overrides: Partial<AcceptanceContext> = {}): 
   const files = new Set<string>([
     ...(combo.keepExamples ? ['src/modules/orders', 'src/modules/user-posts'] : []),
     ...(combo.setupKeepsPartner ? [GATEWAY] : []),
+    ...(combo.setupKeepsFiles ? FILE_STORAGE : []),
   ]);
   let nextId = 0;
   let released = 0;
@@ -538,6 +540,9 @@ const fakeMachine = (combo: Combo, overrides: Partial<AcceptanceContext> = {}): 
     run: (command, options = {}) => {
       commands.push(command.join(' '));
       if (command.join(' ') === 'bun run feature:enable partner') files.add(GATEWAY);
+      if (command.join(' ') === 'bun run feature:enable files') {
+        for (const file of FILE_STORAGE) files.add(file);
+      }
       // Like a real project: the partner commands only with the gateway.
       const help = command.join(' ') === 'bun run help';
       return Promise.resolve({
@@ -574,8 +579,11 @@ const fakeMachine = (combo: Combo, overrides: Partial<AcceptanceContext> = {}): 
     },
     exists: (path) => files.has(path),
     readFile: (path) =>
-      ({ 'README.md': `# ${PROJECT_TITLE}\n`, 'CHANGELOG.md': projectChangelog('1.0.0') })[path] ??
-      '',
+      ({
+        'README.md': `# ${PROJECT_TITLE}\n`,
+        'CHANGELOG.md': projectChangelog('1.0.0'),
+        '.env.example': files.has('src/core/files/index.ts') ? 'FILES_STORAGE=\n' : '',
+      })[path] ?? '',
     fingerprint: () => Promise.resolve('unchanged'),
     differencesFromSetup: () => Promise.resolve([]),
     dockerUnavailable: () => Promise.resolve(undefined),
@@ -679,6 +687,7 @@ describe('the steps against a well-behaved machine', () => {
       { question: 'Description', enter: true },
       { question: 'Keep the example modules', confirm: false },
       { question: 'Accept calls from partner systems', confirm: true },
+      { question: 'Store files', confirm: true },
       { question: 'Apply these changes?', confirm: true },
     ]);
     expect(machine.conversations.at(2)).toEqual([
@@ -709,25 +718,33 @@ describe('the steps against a well-behaved machine', () => {
     );
   });
 
-  it('--no-partner: the wizard removes the gateway, scaffold partner is refused', async () => {
-    const machine = fakeMachine(NO_PARTNER);
+  it('without the optional features: the wizard removes both, scaffold partner is refused', async () => {
+    const machine = fakeMachine(NO_FEATURES);
     const { result } = await runAll(machine);
     expect(result.failedStep).toBeUndefined();
-    expect(machine.conversations.at(0)).toContainEqual({
-      question: 'Remove the partner gateway',
-      confirm: true,
-    });
+    for (const question of ['Remove the partner gateway', 'Remove the file storage']) {
+      expect(machine.conversations.at(0)).toContainEqual({ question, confirm: true });
+    }
     expect(machine.commands).toContain('bun scripts/scaffold.ts partner shipments');
-    expect(machine.commands).not.toContain('bun run feature:enable partner');
+    expect(machine.commands.filter((one) => one.startsWith('bun run feature:enable'))).toEqual([]);
   });
 
-  describe('feature:enable partner after --no-partner', () => {
-    const ENABLE_STEP = /^bun run feature:enable partner/;
+  it('a project without the file storage that still has a part of it fails setup, naming it', async () => {
+    const machine = fakeMachine(NO_FEATURES);
+    const exists = machine.ctx.exists;
+    machine.ctx.exists = (path) => path === FILE_STORAGE[1] || exists(path);
+    const { result, lines } = await runAll(machine);
+    expect(result.failedStep).toStartWith('bun run setup');
+    expect(lines.join('\n')).toContain('the files table still there');
+  });
+
+  describe('feature:enable partner and files after a setup without them', () => {
+    const ENABLE_STEP = /^bun run feature:enable partner, then files/;
 
     it('tries --dry-run, enables, generates, compares; then the gateway answers', async () => {
       const setups: unknown[] = [];
       const requests: string[] = [];
-      const machine = fakeMachine(ENABLE_PARTNER, {
+      const machine = fakeMachine(ENABLE_FEATURES, {
         differencesFromSetup: (args, then) => {
           setups.push(args, then);
           return Promise.resolve([]);
@@ -745,7 +762,7 @@ describe('the steps against a well-behaved machine', () => {
         confirm: true,
       });
       const start = machine.commands.indexOf('git add -A');
-      expect(machine.commands.slice(start, start + 12)).toEqual([
+      expect(machine.commands.slice(start, start + 15)).toEqual([
         'git add -A',
         'git commit -m chore(setup): set up the project',
         'git ls-files docs/plans',
@@ -755,11 +772,14 @@ describe('the steps against a well-behaved machine', () => {
         'bun run feature:enable partner --dry-run',
         'bun run feature:enable partner',
         'bun run help',
+        'git add -A',
+        'git commit -m feat(partner): bring back the partner gateway',
+        'bun run feature:enable files',
         'bun run db:generate',
         'bun run openapi:update',
         'bun run validate:full',
       ]);
-      // The reference gets the same answers and the same module, but keeps the gateway.
+      // The reference gets the same answers and the same module, but keeps both features.
       expect(setups).toEqual([
         ['acceptance-demo', `--title=${PROJECT_TITLE}`],
         [['bun', 'run', 'scaffold', 'module', 'parcels']],
@@ -771,9 +791,9 @@ describe('the steps against a well-behaved machine', () => {
       // partner:end
     });
 
-    it('fails when a file differs from a project that kept the gateway, naming it', async () => {
+    it('fails when a file differs from a project that kept both, naming it', async () => {
       const { result, lines } = await runAll(
-        fakeMachine(ENABLE_PARTNER, {
+        fakeMachine(ENABLE_FEATURES, {
           differencesFromSetup: () => Promise.resolve(['src/app.ts']),
         }),
       );
@@ -784,7 +804,7 @@ describe('the steps against a well-behaved machine', () => {
     it('fails when --dry-run writes a file', async () => {
       let calls = 0;
       const { result, lines } = await runAll(
-        fakeMachine(ENABLE_PARTNER, {
+        fakeMachine(ENABLE_FEATURES, {
           fingerprint: () => Promise.resolve(String((calls += 1))),
         }),
       );
@@ -793,7 +813,7 @@ describe('the steps against a well-behaved machine', () => {
     });
 
     it('is skipped by the other combinations', async () => {
-      for (const combo of [NEW_PROJECT, KEEP_EXAMPLES, NO_PARTNER]) {
+      for (const combo of [NEW_PROJECT, KEEP_EXAMPLES, NO_FEATURES]) {
         const machine = fakeMachine(combo);
         const { lines } = await runAll(machine);
         expect(lines.some((line) => /^skipped bun run feature:enable/.test(line))).toBe(true);
@@ -885,7 +905,7 @@ describe('the steps against a well-behaved machine', () => {
 
   it('a project without the gateway whose bun run help still lists partner:sign fails setup', async () => {
     // Every command succeeds; only the help still names the removed command.
-    const machine = fakeMachine(NO_PARTNER, {
+    const machine = fakeMachine(NO_FEATURES, {
       run: (command) =>
         Promise.resolve({
           exitCode: 0,

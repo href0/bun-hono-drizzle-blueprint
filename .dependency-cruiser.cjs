@@ -78,6 +78,9 @@ module.exports = {
         path: '^src/config/',
         pathNot: [
           '^src/config/(index|platform)\\.ts$',
+          // files:start
+          '^src/config/files\\.ts$',
+          // files:end
           // partner:start
           '^src/config/partner\\.ts$',
           // partner:end
@@ -100,6 +103,16 @@ module.exports = {
       },
       to: { path: '^src/config/index\\.ts$' },
     },
+    // files:start
+    {
+      name: 'core-without-files',
+      severity: 'error',
+      comment:
+        'Files are an optional feature of their own (D128): nothing else of the platform imports src/core/files or its configuration, so an application without the feature neither loads it nor configures it.',
+      from: { path: '^src/(core|database|utils|integrations)/', pathNot: '^src/core/files/' },
+      to: { path: '^src/(core/files/|config/files)' },
+    },
+    // files:end
     // partner:start
     {
       name: 'core-without-partner',

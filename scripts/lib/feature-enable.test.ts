@@ -282,6 +282,40 @@ describe('planFeatureEnable (two setup replays: the base is what setup left)', (
     );
   });
 
+  it('adds the packages of the feature, sorted; one the project already has keeps its version', () => {
+    const { project, ...replays } = fixture();
+    const withEntries = (root: string, entries: object): void => {
+      const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as object;
+      put(root, { 'package.json': JSON.stringify({ ...pkg, ...entries }) });
+    };
+    withEntries(replays.without, { dependencies: { hono: '4.0.0' } });
+    withEntries(replays.with, {
+      dependencies: { hono: '4.0.0', sheets: '1.2.0', pdf: '3.0.0', shared: '1.0.0' },
+      devDependencies: { 'pdf-reader': '2.0.0' },
+    });
+    // hono is newer here, `shared` is a developer tool here: both are the project's business.
+    withEntries(project, {
+      dependencies: { hono: '4.1.0', zod: '4.0.0', pdf: '3.1.0' },
+      devDependencies: { shared: '1.0.0' },
+    });
+
+    const plan = planFeatureEnable(project, partner, replays);
+    expect(plan.problems).toEqual([]);
+    expect(plan.packages).toEqual(['sheets@1.2.0', 'pdf-reader@2.0.0']);
+    expect(plan.keptPackages).toEqual(['pdf 3.1.0 (the feature: 3.0.0)']);
+    const written = JSON.parse(plan.edits.get('package.json') ?? '{}') as Record<string, object>;
+    expect(Object.entries(written.dependencies)).toEqual([
+      ['hono', '4.1.0'],
+      ['pdf', '3.1.0'],
+      ['sheets', '1.2.0'],
+      ['zod', '4.0.0'],
+    ]);
+    expect(Object.entries(written.devDependencies)).toEqual([
+      ['pdf-reader', '2.0.0'],
+      ['shared', '1.0.0'],
+    ]);
+  });
+
   it('a shared code file the project deleted is a problem', () => {
     const { project, ...replays } = fixture();
     rmSync(join(project, 'src/app.ts'));
@@ -564,9 +598,43 @@ describe('runFeatureEnable (the command)', () => {
     const key = /^PARTNER_SECRET_KEYS=(k1:[0-9a-f]{64})$/m.exec(env)?.[1];
     expect(key).toBeDefined();
     expect(lines.join('\n')).not.toContain(key);
-    expect(lines).toContain(
-      '  2. bun run db:generate      (a migration for the tables it brings back)',
-    );
+    // No package was added, so there is nothing to install.
+    expect(lines.slice(-6)).toEqual([
+      '[feature:enable] The partner gateway is back. Next:',
+      '  1. Review the changes: git status, git diff',
+      '  2. bun run db:generate         (a migration for the tables it brings back)',
+      '  3. bun run env dev db:migrate  (your own database; the server refuses to start without it)',
+      '  4. bun run openapi:update      (the API contract with its routes)',
+      '  5. bun run validate:full',
+    ]);
+  });
+
+  it('names the packages it added and bun install, and a package that kept its version', () => {
+    const { project, replays, deps } = committed();
+    const pkgOf = (root: string) =>
+      JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as object;
+    put(replays.with, {
+      'package.json': JSON.stringify({
+        ...pkgOf(replays.with),
+        dependencies: { sheets: '1.2.0', pdf: '3.0.0' },
+      }),
+    });
+    put(project, {
+      'package.json': JSON.stringify({ ...pkgOf(project), dependencies: { pdf: '3.1.0' } }),
+    });
+    git(project, 'commit', '-q', '-am', 'pdf of our own');
+    for (const dryRun of [true, false]) {
+      const lines: string[] = [];
+      expect(runFeatureEnable(project, partner, dryRun, deps(lines))).toBe(0);
+      expect(lines).toContain(
+        `[feature:enable] ${dryRun ? 'Would add' : 'Added'} to package.json: sheets@1.2.0`,
+      );
+      expect(lines).toContain(
+        '[feature:enable] Your version stays, check that it fits: pdf 3.1.0 (the feature: 3.0.0)',
+      );
+      const install = '  2. bun install                 (the packages it adds)';
+      expect(lines.includes(install)).toBe(!dryRun);
+    }
   });
 
   it('without a local env file it only says that setup creates one', () => {
@@ -677,7 +745,7 @@ const IS_PROJECT =
 
 describe('feature:enable end to end on this repository', () => {
   it.skipIf(IS_PROJECT)(
-    'a project set up without the partner gateway gets exactly what setup would have kept',
+    'a project set up without the optional features gets exactly what setup would have kept',
     () => {
       const repo = join(import.meta.dir, '../..');
       /** A clone of this repository's HEAD after a real `bun run setup` and one module, committed. */
@@ -703,16 +771,21 @@ describe('feature:enable end to end on this repository', () => {
         git(dir, 'commit', '-q', '-m', 'setup');
         return dir;
       };
-      const project = setUp(['--no-partner']);
+      const project = setUp(['--no-partner', '--no-files']);
       const kept = setUp([]);
       expect(existsSync(join(project, 'src/modules/partner-gateway'))).toBe(false);
+      expect(existsSync(join(project, 'src/core/files'))).toBe(false);
 
-      const lines: string[] = [];
-      expect(runFeatureEnable(project, partner, false, { log: (line) => lines.push(line) })).toBe(
-        0,
-      );
+      // One after the other, the first one committed: the command refuses uncommitted changes.
+      for (const feature of Object.values(FEATURES)) {
+        const lines: string[] = [];
+        const code = runFeatureEnable(project, feature, false, { log: (line) => lines.push(line) });
+        expect([code, lines.filter((line) => line.startsWith('  - '))]).toEqual([0, []]);
+        git(project, 'add', '-A');
+        git(project, 'commit', '-q', '-m', `enable ${feature.name}`);
+      }
 
-      // Everything but the generated and local files equals the project that kept the gateway.
+      // Everything but the generated and local files equals the project that kept both.
       const compared = (root: string): string[] =>
         listing(root).filter(
           (file) =>
@@ -732,7 +805,7 @@ describe('feature:enable end to end on this repository', () => {
           boilerplate: { features: Record<string, boolean> };
         };
       expect(pkg(project).scripts).toEqual(pkg(kept).scripts);
-      expect(pkg(project).boilerplate.features).toEqual({ partner: true });
+      expect(pkg(project).boilerplate.features).toEqual({ partner: true, files: true });
       expect(readFileSync(join(project, LOCAL_ENV), 'utf-8')).toMatch(
         /^PARTNER_SECRET_KEYS=k1:[0-9a-f]{64}$/m,
       );

@@ -35,6 +35,7 @@ src/
 │   ├── env-source.ts            # The only reader of process.env (+ TZ=UTC, refuses auto-loaded env files)
 │   ├── load-config.ts           # configLoader: collects the errors of every group, one report (D88)
 │   ├── platform-groups.ts       # The groups of the platform, unchecked; platform.ts = the same, checked: what src/core, src/database and the platform's modules import (D102)
+│   ├── files.ts                 # The files group, checked: what src/core/files imports (D128) <!-- files -->
 │   ├── partner.ts               # The partner group, checked: what src/core/partner imports (D103) <!-- partner -->
 │   ├── parse-env.ts             # Validation per group; errors name the variable, never the value; RENAMED_ENV_VARS
 │   ├── <group>.config.ts        # app, auth, database, redis, http, one per optional feature or vendor (`<vendor>.config.ts`)
@@ -46,6 +47,7 @@ src/
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
 │   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, decimal.dto.ts (decimalField), list-query.dto.ts (sort, q, filters of a list — http-contract.md §8), cursor-query.dto.ts (the same with a cursor, D120)
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
+│   ├── files/                   # Contents of files, a feature of its own (D128): FileStorage on disk or S3, newStorageKey(), the check at startup (files.md) <!-- files -->
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
 │   ├── lifecycle/               # graceful-shutdown.ts: running requests finish within a limit, then the resources close (D85)
@@ -71,6 +73,7 @@ src/
 │   ├── transactional.decorator.ts # @Transactional() and runInTransaction()
 │   ├── health-probe.ts          # pingDatabase() for health checks
 │   ├── migration-gaps.ts        # findMigrationGaps(): the migrations of the code the database has not run; the server and db:migrate refuse on them (D116–D118)
+│   ├── files/                   # files.repository.ts: the files a user uploaded, for every module that attaches them (D131) <!-- files -->
 │   ├── seeds/                   # seed-admin.ts (`bun run seed:admin`)
 │   ├── maintenance/             # purge-refresh-tokens.ts (`bun run auth:purge-tokens`: the purge and the count it shows first)
 │   ├── rbac/                    # default-role.ts (the system role user of every new user, D59); super-admins.ts (who else can still sign in as super admin: the anti-lockout rule of rbac and users); permission-sync.ts: the permission registry into `permissions` + the system roles (`bun run db:sync-permissions`, run by `db:migrate`), the start check
@@ -123,8 +126,11 @@ src/
 test/
 ├── setup/hermetic-env.ts        # Preload: no real database / Redis in `bun test`
 ├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), table-conventions.ts (+ table-conventions.test.ts; schemaViolations(): the table conventions, R25), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono, asUser(id, fn) for a scoped repository), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique, runProcess, resetMigrationTable for test:int)
+│   ├── file-storage-contract.ts # describeFileStorage(): one set of tests for every kind of storage (D129) <!-- files -->
+│   ├── s3-server.ts             # an S3 server in memory for the unit tests <!-- files -->
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, migrate, shutdown, startup, redis, auth, rbac, projects (example), … (*.int.ts)
+│   ├── files.int.ts             # both storages under one contract, and the files of two users <!-- files -->
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
 ├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel, webhook vendor, cache prefix, public routes and tables without editing src/core, on the real pipeline (D101–D106)
@@ -149,7 +155,7 @@ test/
 ```
 scripts/
 ├── help.ts                      # `bun run help [<command>]`: every command, grouped (the registry of lib/commands.ts); prints only
-├── setup.ts                     # `bun run setup [<name>]` (init-project skill, IDENTITY_RULES, EXAMPLE_MODULES, the partner switch; no name in a terminal → the wizard)
+├── setup.ts                     # `bun run setup [<name>]` (init-project skill, IDENTITY_RULES, EXAMPLE_MODULES, the feature switches; no name in a terminal → the wizard)
 ├── feature-enable.ts            # `bun run feature:enable <feature> [--dry-run]`: brings back a feature setup removed (lib/feature-enable.ts)
 ├── check-coverage.ts            # Coverage gate (THRESHOLDS = the single source of thresholds)
 ├── scaffold.ts                  # `bun run scaffold <kind> <name>`: generates from the scaffold-module templates (a missing argument in a terminal → the wizard)
@@ -183,10 +189,10 @@ scripts/
 ├── lib/with-env.ts             # What bun run env runs: environments, the files Bun loads by itself (refused), the target shown (+ lib/with-env.test.ts)
 ├── lib/prompter.ts             # Every CLI question and what is drawn around it (text, select, multiselect, password, confirm, intro, note, spinner, outro) behind one interface; the only importer of @clack/prompts (+ lib/prompter.test.ts: the real prompts on streams)
 ├── lib/scripted-prompter.ts    # The Prompter of the tests: answers in order, records the questions and what was drawn (+ lib/scripted-prompter.test.ts)
-├── lib/setup-wizard.ts         # Arguments of bun run setup and its wizard (D38): name, --title, description, examples, --no-partner (+ lib/setup-wizard.test.ts)
+├── lib/setup-wizard.ts         # Arguments of bun run setup and its wizard (D38): name, --title, description, examples, --no-partner, --no-files (+ lib/setup-wizard.test.ts)
 ├── lib/boilerplate-plans.ts    # The boilerplate's work plans a new project starts without (D111) (+ lib/boilerplate-plans.test.ts)
 ├── lib/project-changelog.ts    # The CHANGELOG.md a new project starts with: the boilerplate release it came from, an empty [Unreleased] (+ lib/project-changelog.test.ts)
-├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
+├── lib/feature-prune.ts        # The feature switches of setup (D39, D84): the FEATURES registry (partner, files), marked regions, the no-feature simulation of lint:setup (+ lib/feature-prune.test.ts)
 ├── lib/feature-enable.ts       # feature:enable (D78–D82): two replays of setup at the pinned release (without / with the feature) as base and theirs, a three-way merge with the project's files, the `boilerplate.setup` record; the command's guards and writes (+ lib/feature-enable.test.ts, end to end on a clone)
 ├── lib/schema-drift.ts         # db:check: drizzle-kit generate on a copy of drizzle/, passing only on its "No schema changes" (D89; + lib/schema-drift.test.ts, the real drizzle-kit)
 ├── lib/dependency-audit.ts     # deps:audit: which advisories count, AUDIT_EXCEPTIONS with reason and review date (D87; + lib/dependency-audit.test.ts)

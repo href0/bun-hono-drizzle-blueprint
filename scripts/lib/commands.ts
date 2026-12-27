@@ -79,7 +79,7 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
       {
         script: 'feature:enable',
         summary:
-          'Bring back a feature setup removed (partner): replays setup at the release the project started from and merges it into your files (--dry-run first)',
+          'Bring back a feature setup removed (partner, files): replays setup at the release the project started from and merges it into your files (--dry-run first)',
       },
       { script: 'prepare', summary: 'Run by bun install: activates the Husky git hooks' },
     ],

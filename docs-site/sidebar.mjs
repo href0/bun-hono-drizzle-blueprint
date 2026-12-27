@@ -47,6 +47,9 @@ export const SIDEBAR = [
       { label: 'Transactions', slug: 'standards/transactions' },
       { label: 'Raw Queries', slug: 'standards/raw-queries' },
       { label: 'Date & Time', slug: 'standards/datetime' },
+      // files:start
+      { label: 'Files', slug: 'standards/files' },
+      // files:end
     ],
   },
   {

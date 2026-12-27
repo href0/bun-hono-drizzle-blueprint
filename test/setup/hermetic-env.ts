@@ -1,3 +1,7 @@
+// files:start
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+// files:end
 import { RENAMED_ENV_VARS } from '../../src/config/parse-env';
 
 /**
@@ -17,6 +21,11 @@ export const HERMETIC_ENV = {
   REDIS_HOST: '127.0.0.1',
   REDIS_PORT: '1',
   REDIS_PASSWORD: '',
+  // files:start
+  // Never the developer's storage: a folder of its own outside the project.
+  FILES_STORAGE: 'disk',
+  FILES_DISK_PATH: join(tmpdir(), 'hermetic-file-storage'),
+  // files:end
   // partner:start
   // Tests never use the developer's real partner keyring (it encrypts real partner secrets).
   PARTNER_SECRET_KEYS: `test:${'0'.repeat(64)}`,

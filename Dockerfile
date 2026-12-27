@@ -10,6 +10,11 @@
 # -------------------------------------------------------------------
 FROM oven/bun:1.5.0-alpine AS base
 WORKDIR /app
+# files:start
+# The folder for FILES_STORAGE=disk, in both images: a new volume mounted here takes over its owner,
+# the user the server and the jobs run as.
+RUN mkdir -p /data/files && chown bun:bun /data/files
+# files:end
 
 # -------------------------------------------------------------------
 # Stage 2: Install Production Dependencies

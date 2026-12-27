@@ -4,7 +4,15 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Files, a new optional feature** (D128, [files.md](docs/standards/files.md)): the contents of files on disk or S3 behind one interface (`src/core/files`), and the table `files` whose rows belong to the user who uploaded them (`src/database/files`). It asks for no setting: without `FILES_STORAGE` production runs as before and says in its log that files are switched off. No route uses it yet. New migration: `files`. A project of its own with a table `files` or a folder `src/core/files` takes this release with `--no-files` ([git-workflow.md](docs/standards/git-workflow.md) §1.2).
+- `bun run setup --no-files`, a question of the wizard, and `bun run feature:enable files`.
+
 ### Changed
+
+- `bun run feature:enable` also adds the packages of a feature to `package.json`, and its next steps name `bun install` and `db:migrate`.
+- The production image has the folder `/data/files` for `FILES_STORAGE=disk`; `docker compose --profile full` keeps files on a volume.
 
 - **Releases come in smaller steps** (D127, [git-workflow.md](docs/standards/git-workflow.md) §1.1): a fix goes out at once as a PATCH and a finished capability as a MINOR; breaking changes are collected for one planned MAJOR.
 - [raw-queries.md](docs/standards/raw-queries.md) §1 says how to write a `Temporal` value in hand-written SQL: as it is, it fails when the query runs.

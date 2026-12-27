@@ -2,6 +2,9 @@ import type { Server } from 'bun';
 import migrationJournal from '../drizzle/meta/_journal.json';
 import { createApp } from './app';
 import { appConfig, redisConfig } from './config';
+// files:start
+import { reportFileStorage } from './core/files';
+// files:end
 import { createGracefulShutdown } from './core/lifecycle/graceful-shutdown';
 import { logger, safeErrorMessage } from './core/logger';
 import { sqlClient } from './database/connection';
@@ -82,6 +85,11 @@ export async function bootstrap(): Promise<Server<unknown>> {
       'WARNING: Redis connection unavailable on startup. Operating in degraded fail-open mode.',
     );
   }
+
+  // files:start
+  // 2b. Where files are kept (fail-open, and not waited for: a silent storage delays no start)
+  void reportFileStorage();
+  // files:end
 
   // 3. Start Hono HTTP Server
   const app = createApp();

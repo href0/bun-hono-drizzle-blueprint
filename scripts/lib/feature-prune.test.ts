@@ -9,10 +9,10 @@ import {
   planFeature,
   pruneRegions,
   recordedFeatures,
-  withoutFeatureScripts,
+  withoutFeatureEntries,
 } from './feature-prune';
 
-const { partner } = FEATURES;
+const { partner, files } = FEATURES;
 
 /** A second feature that exists only here: proves a new one is one registry entry (D84). */
 const demo: Feature = {
@@ -78,6 +78,14 @@ describe('pruneRegions', () => {
     });
   });
 
+  it('takes # markers in the files that have no extension', () => {
+    const text = 'RUN a\n# files:start\nRUN mkdir /data\n# files:end\nUSER bun';
+    for (const file of ['Dockerfile', '.gitignore', '.dockerignore']) {
+      expect(pruneRegions(text, file, files, false).content).toBe('RUN a\nUSER bun');
+    }
+    expect(pruneRegions(text, 'LICENSE', files, false).regions).toBe(0);
+  });
+
   it('a marker inside a line is not a marker', () => {
     const text = "const doc = '// partner:start';\nconst x = 1;";
     expect(pruneRegions(text, 'src/a.ts', partner, false)).toEqual({ content: text, regions: 0 });
@@ -126,30 +134,40 @@ describe('pruneRegions', () => {
 });
 
 describe('the pruning code is generic (D84)', () => {
-  it('names no feature outside its FEATURES entry: a new feature is one entry, not a rewrite', () => {
-    const source = readFileSync(join(import.meta.dir, 'feature-prune.ts'), 'utf-8');
-    const entry = /export const FEATURES = \{[\s\S]*?\n\} as const satisfies/;
-    expect(entry.test(source)).toBe(true);
-    const code = source
-      .replace(entry, '')
-      .split('\n')
-      .filter((line) => !/^\s*(\/\*\*|\*|\/\/)/.test(line))
-      .join('\n')
-      .replaceAll('FEATURES.partner', '');
-    expect(code.match(/.*partner.*/gi) ?? []).toEqual([]);
-  });
+  it.each(Object.keys(FEATURES))(
+    'names %s only in its FEATURES entry: one entry, no rewrite',
+    (name) => {
+      const source = readFileSync(join(import.meta.dir, 'feature-prune.ts'), 'utf-8');
+      const entry = /export const FEATURES = \{[\s\S]*?\n\} as const satisfies/;
+      expect(entry.test(source)).toBe(true);
+      const code = source
+        .replace(entry, '')
+        .split('\n')
+        .filter((line) => !/^\s*(\/\*\*|\*|\/\/)/.test(line))
+        .join('\n')
+        .replaceAll('FEATURES.partner', '');
+      // As a word of code: `files` is also an everyday word.
+      expect(
+        code.match(new RegExp(`.*(['"\\x60]${name}['"\\x60]|\\b${name}\\.).*`, 'gi')) ?? [],
+      ).toEqual([]);
+    },
+  );
 });
 
-describe('withoutFeatureScripts', () => {
-  it('drops the scripts of the feature only, formatted like package.json', () => {
+describe('withoutFeatureEntries', () => {
+  it('drops the scripts and packages of the feature only, formatted like package.json', () => {
     const before = JSON.stringify(
       { name: 'x', scripts: { dev: 'bun dev', 'partner:sign': 'bun s', 'scaffold:partner': 'b' } },
       null,
       2,
     );
-    expect(withoutFeatureScripts(before, partner)).toBe(
+    expect(withoutFeatureEntries(before, partner)).toBe(
       `${JSON.stringify({ name: 'x', scripts: { dev: 'bun dev' } }, null, 2)}\n`,
     );
+    const packages = JSON.stringify({ dependencies: { hono: '4', 'demo-lib': '1' } });
+    expect(
+      JSON.parse(withoutFeatureEntries(packages, { ...demo, dependencies: ['demo-lib'] })),
+    ).toEqual({ dependencies: { hono: '4' } });
   });
 });
 
@@ -232,6 +250,21 @@ describe('planFeature (on a temporary tree)', () => {
     );
     expect(problems).toContain(`${partner.only[0]}: not found (partner only)`);
     expect(problems.some((problem) => problem.startsWith('docs/guide.md'))).toBe(false);
+  });
+
+  it('a feature named with an everyday word is traced by its own pattern', () => {
+    const root = tree(
+      {
+        'src/app.ts': '// files:start\nconst a = 1;\n// files:end\n// lists the files of a folder',
+        'src/leak.ts':
+          "import { fileStorage } from './core/files';\nconst path = env.FILES_DISK_PATH;",
+      },
+      [files],
+    );
+    expect(planFeature(root, files, false).problems).toEqual([
+      "src/leak.ts:1: files outside a marked region: import { fileStorage } from './core/files';",
+      'src/leak.ts:2: files outside a marked region: const path = env.FILES_DISK_PATH;',
+    ]);
   });
 
   it('a boilerplate without markers is drift; an initialized project is left alone', () => {
