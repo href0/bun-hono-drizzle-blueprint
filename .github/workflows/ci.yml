@@ -126,6 +126,24 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # files:start
+      # An S3 server for the storage tests (docs/standards/files.md §4).
+      s3:
+        image: versity/versitygw:v1.12.0
+        env:
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /tmp/vgw
+          VGW_HEALTH: /health
+          ROOT_ACCESS_KEY: test-access
+          ROOT_SECRET_KEY: test-secret
+        ports:
+          - 7070:7070
+        options: >-
+          --health-cmd "wget -q -O /dev/null http://127.0.0.1:7070/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # files:end
     env:
       NODE_ENV: test
       TZ: UTC
@@ -133,6 +151,11 @@ jobs:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       TEST_REDIS_HOST: localhost
       TEST_REDIS_PORT: '6379'
+      # files:start
+      TEST_S3_ENDPOINT: http://localhost:7070
+      TEST_S3_ACCESS_KEY_ID: test-access
+      TEST_S3_SECRET_ACCESS_KEY: test-secret
+      # files:end
     steps:
       - uses: actions/checkout@v7
 
@@ -203,6 +226,9 @@ jobs:
             # partner:start
             echo "-e PARTNER_SECRET_KEYS -e PARTNER_SECRET_ACTIVE_KEY_ID"
             # partner:end
+            # files:start
+            echo "-e FILES_STORAGE=disk -e FILES_DISK_PATH=/data/files"
+            # files:end
           } > "$RUNNER_TEMP/app-env-args"
 
       - name: Migrate with the tools image
@@ -214,6 +240,9 @@ jobs:
       - name: Start the production image and wait until healthy
         run: |
           read -r -a env_args <<< "$(tr '\n' ' ' < "$RUNNER_TEMP/app-env-args")"
+          # files:start
+          env_args+=(-v app-files:/data/files)
+          # files:end
           docker run -d --name app --network host "${env_args[@]}" app:ci
           for attempt in $(seq 1 30); do
             status="$(docker inspect --format '{{.State.Health.Status}}' app)"
@@ -224,6 +253,13 @@ jobs:
           docker logs app
           test "$(docker inspect --format '{{.State.Health.Status}}' app)" = healthy
           curl --fail --silent --show-error http://localhost:3000/api/health/readiness
+
+      # files:start
+      # /app belongs to root and the server does not run as root: a new volume must still be writable.
+      - name: The production image can store files on a volume
+        run: docker logs app 2>&1 | grep --quiet "File storage is ready"
+
+      # files:end
 
   # The documentation portal: every synced page is in the sidebar and no internal link is broken.
   docs:

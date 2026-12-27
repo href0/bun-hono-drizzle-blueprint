@@ -1,5 +1,5 @@
 /**
- * The feature switches of `bun run setup` (D39, D84). A feature (today the partner gateway) lives
+ * The feature switches of `bun run setup` (D39, D84). A feature (the partner gateway, files) lives
  * in files of its own (`only`) and in marked regions of shared files. With the feature, setup drops
  * only the marker lines; without it, it drops the regions and the files too. The boilerplate's
  * `lint:setup` plans both and fails when a marker is unbalanced or when the pruned `src/`, `test/`
@@ -10,7 +10,7 @@
  * (indentation allowed), one region per place, never nested inside a region of the same feature
  * (regions of different features may sit side by side or inside each other):
  * - `// <name>:start` … `// <name>:end` in TypeScript / JavaScript;
- * - `# <name>:start` … `# <name>:end` in `.env.example` and YAML;
+ * - `# <name>:start` … `# <name>:end` in `.env.example`, YAML, the `Dockerfile` and ignore files;
  * - `<!-- <name>:start -->` … `<!-- <name>:end -->` in Markdown, and a Markdown line that ends
  *   with the line marker `<!-- <name> -->` — inside a code fence, where a region marker would show —
  *   and a hidden replacement line `<!-- no-<name>: <text> -->` that only a project without the
@@ -29,10 +29,17 @@ export interface Feature {
   name: string;
   /** What the feature is called in messages: `partner gateway`. */
   label: string;
+  /**
+   * What the pruned tree must not contain instead of `name` (a pattern, case-insensitive), for a
+   * feature named with an everyday word.
+   */
+  trace?: string;
   /** Files and folders only the feature needs: removed when the project starts without it. */
   only: readonly string[];
   /** `package.json` scripts only the feature needs (JSON has no comments to mark). */
   scripts: readonly string[];
+  /** Packages of `package.json` only the feature needs. */
+  dependencies?: readonly string[];
   /** Settings of `.env.example` the feature needs: the keys `feature:enable` has to fill. */
   envKeys: readonly string[];
   /** Runs after files and regions are back, for a feature that is more than files (tenancy). */
@@ -66,6 +73,26 @@ export const FEATURES = {
     scripts: ['scaffold:partner', 'partner:sign'],
     envKeys: ['PARTNER_SECRET_KEYS', 'PARTNER_SECRET_ACTIVE_KEY_ID'],
   },
+  files: {
+    name: 'files',
+    label: 'file storage',
+    trace:
+      '\\bFILES_|TEST_S3_|(core|config|database)/files\\b|files\\.(config|schema|repository)|FileStorage|storage[_-]?key|StoredFile',
+    only: [
+      'src/config/files.config.ts',
+      'src/config/files.config.test.ts',
+      'src/config/files.ts',
+      'src/core/files',
+      'src/database/files',
+      'src/database/schema/domain/files.schema.ts',
+      'test/helpers/file-storage-contract.ts',
+      'test/helpers/s3-server.ts',
+      'test/integration/files.int.ts',
+      'docs/standards/files.md',
+    ],
+    scripts: [],
+    envKeys: [],
+  },
 } as const satisfies Record<string, Feature>;
 
 /** Where a pruned project must not mention a feature any more (the rest is checked by its gates). */
@@ -90,8 +117,11 @@ const lineMarker = (name: string): string => `<!-- ${name} -->`;
 /** Markdown only: a whole line `<!-- no-<name>: <text> -->` becomes `<text>` without the feature. */
 const noFeatureLine = (name: string): RegExp => new RegExp(`^<!-- no-${name}: (.*) -->$`);
 
+/** Files without an extension that take `#` comments. */
+const HASH_FILES = new Set(['.env.example', '.gitignore', '.dockerignore', 'Dockerfile']);
+
 const styleOf = (file: string): Style | undefined => {
-  if (file === '.env.example' || file.endsWith('/.env.example')) return 'hash';
+  if (HASH_FILES.has(file.split('/').at(-1) ?? '')) return 'hash';
   switch (extname(file)) {
     case '.ts':
     case '.mts':
@@ -172,10 +202,13 @@ export const pruneRegions = (
   return { content: kept.join(eol), regions };
 };
 
-/** `package.json` without the scripts only `feature` needs, formatted like the original. */
-export const withoutFeatureScripts = (packageJson: string, feature: Feature): string => {
-  const parsed = JSON.parse(packageJson) as { scripts?: Record<string, string> };
+/** `package.json` without the scripts and packages only `feature` needs, formatted like the original. */
+export const withoutFeatureEntries = (packageJson: string, feature: Feature): string => {
+  const parsed = JSON.parse(packageJson) as Partial<
+    Record<'scripts' | 'dependencies', Record<string, string>>
+  >;
   for (const name of feature.scripts) delete parsed.scripts?.[name];
+  for (const name of feature.dependencies ?? []) delete parsed.dependencies?.[name];
   return `${JSON.stringify(parsed, null, 2)}\n`;
 };
 
@@ -238,7 +271,7 @@ export const planFeature = (
   const plan: FeaturePlan = { edits: new Map(), remove: [], regions: 0, problems: [] };
   const read = (file: string): string =>
     pending.get(file) ?? readFileSync(resolve(rootDir, file), 'utf-8');
-  const trace = new RegExp(feature.name, 'i');
+  const trace = new RegExp(feature.trace ?? feature.name, 'i');
   const traces: string[] = [];
 
   for (const file of markedFiles(rootDir)) {
@@ -284,7 +317,7 @@ export const planFeature = (
   }
   if (!keepFeature) {
     plan.remove.push(...present);
-    plan.edits.set('package.json', withoutFeatureScripts(packageJson, feature));
+    plan.edits.set('package.json', withoutFeatureEntries(packageJson, feature));
   }
   return plan;
 };

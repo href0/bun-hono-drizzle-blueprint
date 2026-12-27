@@ -171,8 +171,8 @@ const labelsIn = (text: string): string[] =>
     .filter((match) => LABEL_TARGETS.has(match.at(1) ?? ''))
     .map((m) => m[0]);
 
-const indexRows = lines(architecture).filter((line) => /^\| R\d{2} \|/.test(line));
-const indexIds = indexRows.map((row) => row.slice(2, 5));
+const indexRows = lines(architecture).filter((line) => /^\| R\d{2,} \|/.test(line));
+const indexIds = indexRows.map((row) => row.split(' ')[1] ?? '');
 
 describe('ARCHITECTURE.md rule index (R01…) and enforcer labels', () => {
   it('every enforcer label points at an existing rule, group, test, script, CI job or hook', () => {
@@ -197,16 +197,16 @@ describe('ARCHITECTURE.md rule index (R01…) and enforcer labels', () => {
   it('the review checklist asks about every [review-only] rule, and about no other (R97)', () => {
     // A rule whose feature setup removed only keeps its number: nothing is left to review.
     const reviewOnly = indexRows
-      .filter((row) => row.includes('[review-only]') && !/^\| R\d{2} \| [^|]*: removed /.test(row))
-      .map((row) => row.slice(2, 5));
+      .filter((row) => row.includes('[review-only]') && !/^\| R\d{2,} \| [^|]*: removed /.test(row))
+      .map((row) => row.split(' ')[1] ?? '');
     expect(reviewOnly).toContain('R97');
-    expect(firstCaptures(read(`${STANDARDS_DIR}/code-review.md`), /^\| (R\d{2}) \|/gm)).toEqual(
+    expect(firstCaptures(read(`${STANDARDS_DIR}/code-review.md`), /^\| (R\d{2,}) \|/gm)).toEqual(
       reviewOnly,
     );
   });
 
   it('every rule ID referenced in the text exists in the index', () => {
-    const referenced = new Set(firstCaptures(architecture, /\b(R\d{2})\b/g));
+    const referenced = new Set(firstCaptures(architecture, /\b(R\d{2,})\b/g));
     expect([...referenced].filter((id) => !indexIds.includes(id))).toEqual([]);
   });
 

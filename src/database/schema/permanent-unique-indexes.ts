@@ -8,6 +8,10 @@
  * (schema-conventions.test.ts) fails for an unlisted plain unique and for a stale entry.
  */
 export const PERMANENT_UNIQUE_INDEXES: Readonly<Record<string, string>> = {
+  // files:start
+  files_storage_key_uq:
+    'the key names one content in the storage: a deleted row still owns it, and it is random, never asked for again',
+  // files:end
   // partner:start
   partner_credentials_partner_code_uq:
     'partner code is the audit actor (partner:<code>) in created_by/updated_by: never reused, even after a delete',

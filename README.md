@@ -15,6 +15,7 @@ Arsitektur & alasannya (indeks aturan beserta penegaknya): [ARCHITECTURE.md](ARC
 - **RBAC berbasis permission** — setiap route menyebut permission-nya (R89), role dan izin tambahan per user diatur admin lewat API (`/roles`, `/permissions`, `/users/:id/roles`) — per item atau sekaligus dari layar checklist (`GET /permissions/options`, `GET /roles/options`, `PUT` seluruh set) — tanpa eskalasi hak; frontend membaca `GET /me/permissions`.
 - **Kanal inbound** — webhook vendor fail-closed dan idempoten.
 - **Gateway partner** — request server-to-server bertanda tangan HMAC (opsional: `bun run setup --no-partner` memangkasnya). <!-- partner -->
+- **Berkas** — isi berkas di disk atau S3 lewat satu antarmuka, baris berkas milik pengunggahnya (opsional: `bun run setup --no-files` memangkasnya). <!-- files -->
 - **Platform** — konfigurasi Zod fail-fast, Redis fail-open, rate limit, health `UP`/`DEGRADED`/`DOWN`, OpenAPI + Scalar, waktu UTC (Temporal).
 - **Quality gates** — tsc, ESLint, ls-lint, Prettier, depcruise, knip, coverage, test penjaga, integration test, Husky, CI.
 

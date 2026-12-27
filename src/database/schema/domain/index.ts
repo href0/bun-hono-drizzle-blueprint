@@ -1,4 +1,7 @@
 export * from './auth-refresh-tokens.schema';
+// files:start
+export * from './files.schema';
+// files:end
 export * from './orders.schema';
 // partner:start
 export * from './partner-credentials.schema';

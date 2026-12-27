@@ -29,6 +29,26 @@ Semua konfigurasi lewat environment variable. Daftar lengkap dan defaultnya ada 
   - `API_DOCS_ENABLED`: di production defaultnya mati.
   - Secret webhook setiap vendor. Bila kosong, webhook vendor itu ditolak (401).
 
+<!-- files:start -->
+### Penyimpanan berkas
+
+Bila `FILES_STORAGE` kosong, aplikasi tetap jalan, tetapi permintaan yang menyimpan atau membaca berkas dijawab 503. Pilih salah satu:
+
+- **`FILES_STORAGE=s3`**: Amazon S3 atau layanan yang kompatibel. Buat bucket-nya lebih dulu dan biarkan privat, lalu isi `FILES_S3_*`. Kunci aksesnya cukup berhak membaca, menulis, menghapus, dan melihat daftar isi bucket itu. Wajib bila aplikasi berjalan di lebih dari satu server.
+- **`FILES_STORAGE=disk`**: folder di server, hanya untuk **satu** server. Isi `FILES_DISK_PATH` dengan path lengkap di volume, misalnya:
+
+  ```bash
+  docker run -d -v app-files:/data/files -e FILES_STORAGE=disk -e FILES_DISK_PATH=/data/files … <app>:<versi>
+  ```
+
+  Tanpa volume, berkas hilang bersama container-nya. Folder `/app` milik root dan server berjalan sebagai user `bun`, jadi folder lain di dalam image tidak bisa ditulis; `/data/files` sudah disiapkan untuknya. Untuk folder server yang di-mount langsung (bind mount), berikan kepemilikannya ke UID `1000`: `chown 1000:1000 <folder>`.
+  Aplikasi tidak bisa mengetahui bahwa ada server kedua: di sana berkas yang disimpan server pertama dijawab tidak ditemukan.
+
+Saat start, log menyebut `File storage is ready`, atau sebuah peringatan beserta alasannya. Pemeriksaan itu tidak bisa mengetahui volume yang lupa dipasang: `/data/files` di dalam image juga bisa ditulis.
+
+**Cadangan**: cadangkan database lebih dulu, baru isi berkas. Isi berkas tidak pernah berubah, jadi urutan itu menjamin setiap berkas yang disebut database ada di cadangan. Pindah dari `disk` ke `s3`: salin isinya dengan nama yang sama (`aws s3 sync <folder> s3://<bucket>`), lalu ganti pengaturannya.
+
+<!-- files:end -->
 ## 3. Urutan deploy
 
 1. **Build** kedua image (§1).

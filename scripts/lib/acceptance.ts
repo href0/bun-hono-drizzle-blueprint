@@ -31,6 +31,10 @@ export interface Combo {
    * brought it back.
    */
   partner: boolean;
+  /** Setup keeps the file storage; false = `--no-files` (answered No in the wizard). */
+  setupKeepsFiles: boolean;
+  /** The project has the file storage when stage A ends, like `partner`. */
+  files: boolean;
   label: string;
 }
 
@@ -40,6 +44,8 @@ export const COMBOS: readonly Combo[] = [
     keepExamples: false,
     setupKeepsPartner: true,
     partner: true,
+    setupKeepsFiles: true,
+    files: true,
     label: 'new project: setup removes the examples (default)',
   },
   {
@@ -47,6 +53,8 @@ export const COMBOS: readonly Combo[] = [
     keepExamples: true,
     setupKeepsPartner: true,
     partner: true,
+    setupKeepsFiles: true,
+    files: true,
     label: 'setup --keep-examples: generators next to the examples',
   },
   {
@@ -54,14 +62,18 @@ export const COMBOS: readonly Combo[] = [
     keepExamples: false,
     setupKeepsPartner: false,
     partner: false,
-    label: 'setup --no-partner: a project without the partner gateway',
+    setupKeepsFiles: false,
+    files: false,
+    label: 'setup --no-partner --no-files: a project without the optional features',
   },
   {
     id: 4,
     keepExamples: false,
     setupKeepsPartner: false,
     partner: true,
-    label: 'setup --no-partner, then feature:enable partner',
+    setupKeepsFiles: false,
+    files: true,
+    label: 'the same, then feature:enable partner and files',
   },
 ];
 
@@ -82,6 +94,7 @@ export const SETUP_OPTION_COVERAGE: Readonly<
 > = {
   '--keep-examples': (combo) => combo.keepExamples,
   '--no-partner': (combo) => !combo.setupKeepsPartner,
+  '--no-files': (combo) => !combo.setupKeepsFiles,
   '--title': { noCombination: 'only the README and portal heading (combination 2 passes one)' },
   '--description': { noCombination: 'only one line in package.json' },
   '--dry-run': { noCombination: 'changes nothing' },
@@ -302,6 +315,21 @@ const expectGateway = async (ctx: AcceptanceContext, present: boolean): Promise<
   );
 };
 
+/** The file storage is (not) there: its code, its table and its settings. */
+const expectFileStorage = (ctx: AcceptanceContext, present: boolean): void => {
+  const found = {
+    'src/core/files': ctx.exists('src/core/files/index.ts'),
+    'the files table': ctx.exists('src/database/schema/domain/files.schema.ts'),
+    'FILES_STORAGE in .env.example': ctx.readFile('.env.example').includes('FILES_STORAGE='),
+  };
+  const wrong = Object.entries(found).filter(([, there]) => there !== present);
+  check(
+    wrong.length === 0,
+    `file storage ${present ? 'in the project' : 'removed'}`,
+    `${wrong.map(([what]) => what).join(', ')} ${present ? 'missing' : 'still there'}`,
+  );
+};
+
 const GATE_MINUTES = 1;
 const gate = async (ctx: AcceptanceContext): Promise<void> => {
   await ctx.run(['bun', 'run', 'validate:full']);
@@ -355,6 +383,10 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
               ...(ctx.combo.setupKeepsPartner
                 ? []
                 : [{ question: 'Remove the partner gateway', confirm: true }]),
+              { question: 'Store files', confirm: ctx.combo.setupKeepsFiles },
+              ...(ctx.combo.setupKeepsFiles
+                ? []
+                : [{ question: 'Remove the file storage', confirm: true }]),
               { question: 'Apply these changes?', confirm: true },
             ],
           );
@@ -371,6 +403,7 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
         changelog.match(/^## \[.*$/m)?.[0] ?? 'no version heading',
       );
       await expectGateway(ctx, ctx.combo.setupKeepsPartner);
+      expectFileStorage(ctx, ctx.combo.setupKeepsFiles);
       for (const example of ['src/modules/orders', 'src/modules/user-posts']) {
         check(
           ctx.exists(example) === ctx.combo.keepExamples,
@@ -401,8 +434,8 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
   {
     stage: 'A',
     title:
-      'bun run feature:enable partner (combination 4): the gateway is back, as if setup had kept it',
-    minutes: 0.5,
+      'bun run feature:enable partner, then files (combination 4): both are back, as if setup had kept them',
+    minutes: 0.6,
     skipWhen: ({ combo }) =>
       Promise.resolve(combo.partner && !combo.setupKeepsPartner ? undefined : 'combination 4 only'),
     run: async (ctx) => {
@@ -417,7 +450,12 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
       check((await ctx.fingerprint()) === before, '--dry-run writes nothing', 'files changed');
       await ctx.run(enable);
       await expectGateway(ctx, true);
-      // What its next steps ask the developer to run.
+      // One feature at a time: the command refuses uncommitted changes.
+      await ctx.run(['git', 'add', '-A']);
+      await ctx.run(['git', 'commit', '-m', 'feat(partner): bring back the partner gateway']);
+      await ctx.run(['bun', 'run', 'feature:enable', 'files']);
+      expectFileStorage(ctx, true);
+      // What their next steps ask the developer to run.
       await ctx.run(['bun', 'run', 'db:generate']);
       await ctx.run(['bun', 'run', 'openapi:update']);
       const differences = await ctx.differencesFromSetup(
@@ -426,7 +464,7 @@ export const ACCEPTANCE_STEPS: readonly AcceptanceStep[] = [
       );
       check(
         differences.length === 0,
-        'the same files as a project whose setup kept the gateway',
+        'the same files as a project whose setup kept both features',
         `different: ${differences.join(', ')}`,
       );
     },

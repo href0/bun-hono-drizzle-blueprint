@@ -14,7 +14,7 @@ A fresh clone carries the boilerplate's identity (`bun-hono-drizzle-blueprint`) 
 |---|---|---|
 | Env only | `bun run setup` without a terminal, or in CI | Creates `.env.dev` from `.env.example` and fills the secrets the app refuses to start without (`JWT_SECRET`; `PARTNER_SECRET_KEYS`, `PARTNER_SECRET_ACTIVE_KEY_ID` only while `.env.example` declares them, i.e. with the partner gateway). An existing `.env.dev` keeps every value; a `.env` from before D62 is renamed to `.env.dev` when there is none yet; nothing is printed |
 | Wizard | `bun run setup` in a terminal | Asks the questions of §3, shows the plan, asks before changing anything, then runs the full setup |
-| Flags | `bun run setup <name> [--title "…"] [--description "…"] [--keep-examples] [--no-partner] [--dry-run]` | The full setup without questions — what the wizard prints at the end, what an AI agent runs (skill `init-project`) |
+| Flags | `bun run setup <name> [--title "…"] [--description "…"] [--keep-examples] [--no-partner] [--no-files] [--dry-run]` | The full setup without questions — what the wizard prints at the end, what an AI agent runs (skill `init-project`) |
 
 The full setup:
 
@@ -36,15 +36,15 @@ The full setup:
    | Vendor webhook | `src/integrations/demo-pay` + `src/modules/payment-notifications`, `DEMO_PAY_*` |
    | Outbound adapter | `src/integrations/jsonplaceholder` + `src/modules/user-posts` (`/users/:id/external-posts`), `JSONPLACEHOLDER_*` |
 
-   Each with its schema, tests, registrations (`src/app.ts`, barrels, registry, its `<CONST>.all` line in the permission registry `src/permissions.ts`) and lines in the standards. Then the migrations are **regenerated from scratch** (one clean `0000`: a new project has no database yet) and the API contract baseline (`docs/api/`) is rewritten without the examples. What stays is the platform: `users`, `auth`, `health`, the audit trail, the webhook inbox — and the partner gateway (`partner-credentials`, `partner-gateway` ping / echo) unless step 3 removes it.
+   Each with its schema, tests, registrations (`src/app.ts`, barrels, registry, its `<CONST>.all` line in the permission registry `src/permissions.ts`) and lines in the standards. Then the migrations are **regenerated from scratch** (one clean `0000`: a new project has no database yet) and the API contract baseline (`docs/api/`) is rewritten without the examples. What stays is the platform: `users`, `auth`, `health`, the audit trail, the webhook inbox — and the optional features (the partner gateway with its ping / echo, the file storage) unless step 3 removes them.
 
-3. **Keeps or removes the partner gateway** (§4): kept, only its markers are dropped; `--no-partner` removes it (then the migrations and the contract baseline are regenerated as in step 2).
+3. **Keeps or removes each optional feature** (§4): kept, only its markers are dropped; `--no-partner` removes the partner gateway, `--no-files` the file storage (then the migrations and the contract baseline are regenerated as in step 2).
 
-4. **Records the origin** in `package.json` → `boilerplate`: the boilerplate version, the commit it was cloned at (when the clone has git history), `features`, e.g. `{ "partner": true }`, and `setup` (`name`, `title`, `keepExamples`: what `feature:enable` replays, D78, D84; a project from before them has `partner: true | false` and no `setup`, still read). It marks the project as initialized and is what `bun run feature:enable` needs (§4.3). On that first setup only, `CHANGELOG.md` starts over (`scripts/lib/project-changelog.ts`): the boilerplate's entries describe its releases, not yours, so the file keeps one line naming the release you started from and an empty `[Unreleased]`; the boilerplate's history stays readable from its tags (`git show vX.Y.Z:CHANGELOG.md`, [git-workflow.md](git-workflow.md) §1.2). The boilerplate's own work plans in `docs/plans/` go too (D111): its unfinished work is not yours; the guide `docs/plans/README.md` stays. Write your first plan after setup: everything else in that folder is removed.
+4. **Records the origin** in `package.json` → `boilerplate`: the boilerplate version, the commit it was cloned at (when the clone has git history), `features`, e.g. `{ "partner": true, "files": true }`, and `setup` (`name`, `title`, `keepExamples`: what `feature:enable` replays, D78, D84; a project from before them has `partner: true | false` and no `setup`, still read). It marks the project as initialized and is what `bun run feature:enable` needs (§4.3). On that first setup only, `CHANGELOG.md` starts over (`scripts/lib/project-changelog.ts`): the boilerplate's entries describe its releases, not yours, so the file keeps one line naming the release you started from and an empty `[Unreleased]`; the boilerplate's history stays readable from its tags (`git show vX.Y.Z:CHANGELOG.md`, [git-workflow.md](git-workflow.md) §1.2). The boilerplate's own work plans in `docs/plans/` go too (D111): its unfinished work is not yours; the guide `docs/plans/README.md` stays. Write your first plan after setup: everything else in that folder is removed.
 
 5. **Prepares the env file** as in "Env only"; an existing one gets the new `APP_NAME` only — check `DATABASE_URL` / `POSTGRES_DB` in it yourself.
 
-6. From then on `bun run lint:setup` checks the identity only: the examples you kept and the gateway you kept are your code, change them freely.
+6. From then on `bun run lint:setup` checks the identity only: the examples and the features you kept are your code, change them freely.
 
 Always look first: `--dry-run` (or the wizard's plan) prints every file it would change and every example it would remove, and changes nothing.
 
@@ -57,6 +57,7 @@ Always look first: `--dry-run` (or the wizard's plan) prints every file it would
 | `--description "<text>"` | One line for `package.json` |
 | `--keep-examples` | Keep the example modules as a reference (the migrations then stay as they are) |
 | `--no-partner` | Remove the partner gateway (§4) — for a project that never accepts calls from partner systems |
+| `--no-files` | Remove the file storage (§4) — for a project that never stores files |
 | `--dry-run` | Print the plan, change nothing |
 
 Both value forms work: `--title "API Gateway"` and `--title="API Gateway"`. An unknown option or a second name is refused with the usage.
@@ -74,6 +75,7 @@ A new option is added to `SETUP_USAGE` and classified in `SETUP_OPTION_COVERAGE`
 | Description | one line, or Enter to skip |
 | Keep the example modules … as a reference? | default No |
 | Accept calls from partner systems (partner gateway …)? | default **Yes**; No shows what would be removed (a note) and asks *Remove the partner gateway from this project?* (default No — a No keeps the gateway) |
+| Store files (file storage …)? | default **Yes**; No works the same way: a note, then *Remove the file storage from this project?* |
 | Apply these changes? | after the plan; default No |
 
 ```text
@@ -86,6 +88,8 @@ A new option is added to `SETUP_USAGE` and classified in `SETUP_OPTION_COVERAGE`
 ◇  Keep the example modules (orders, projects, demo-pay, user-posts) as a reference?
 │  No
 ◇  Accept calls from partner systems (partner gateway: signed API keys, partner-credentials)?
+│  Yes
+◇  Store files (file storage: uploads and documents, on disk or S3)?
 │  Yes
 │
 ◇  Plan — nothing is changed yet ──────────────────────────────────╮
@@ -112,11 +116,15 @@ While it applies the changes the spinner stands still: setup runs its tools (dri
 
 The wizard and the flags are one code path: the answers become the same arguments, parsed like a typed command (`scripts/lib/setup-wizard.ts`; R61).
 
-## 4. Partner gateway (`--no-partner`, D39)
+## 4. Optional features: partner gateway (`--no-partner`, D39), file storage (`--no-files`, D128)
 
-The partner gateway lets other systems call the API server-to-server with signed requests (signing v1). A project that never accepts partners can start without it.
+The partner gateway lets other systems call the API server-to-server with signed requests (signing v1). The file storage keeps the contents of files on disk or S3 ([files.md](files.md)). <!-- files -->
+<!-- no-files: The partner gateway lets other systems call the API server-to-server with signed requests (signing v1). The file storage keeps the contents of files on disk or S3. -->
+A project that never needs one can start without it. Both work the same way (§4.2, §4.3).
 
-### 4.1 What `--no-partner` removes
+### 4.1 What the options remove
+
+`--no-files` removes the `only` paths of the `files` entry in `FEATURES` (`src/core/files`, `src/database/files`, the table `files`, its configuration and tests, the standard `files.md`), its marked regions (startup check, `Dockerfile`, compose, CI, documents) and the `FILES_*` settings. `--no-partner`:
 
 | What | Where |
 |---|---|
@@ -129,29 +137,30 @@ Then the migrations start again from one `0000` without `partner_credentials`, a
 
 ### 4.2 Markers (boilerplate maintenance)
 
-Partner lines in shared files are marked; setup drops the marker lines (gateway kept) or the regions (gateway removed). Whole lines, one region per place, never nested:
+The lines of a feature in shared files are marked with its name (`partner`, `files`); setup drops the marker lines (feature kept) or the regions (feature removed). Whole lines, one region per place, never nested in a region of the same feature:
 
 | File | Region | Line |
 |---|---|---|
 | TypeScript / JavaScript | `// partner:start` … `// partner:end` | — |
-| `.env.example`, YAML | `# partner:start` … `# partner:end` | — |
+| `.env.example`, YAML, `Dockerfile`, `.gitignore`, `.dockerignore` | `# partner:start` … `# partner:end` | — |
 | Markdown | `<!-- partner:start -->` … `<!-- partner:end -->` | a line ending with the line marker `<!-- partner -->` is kept only with the gateway (works in code fences and table rows); a whole line `<!-- no-partner: <text> -->` becomes `<text>` without it (e.g. a rule row that must keep its ID) |
 
-MDX has no HTML comments: write `.mdx` without partner-only sentences. Code around a region must stay valid without it (split a condition, an import list, an array); setup formats the changed TypeScript with Prettier. `bun run lint:setup` checks in the boilerplate that every marker is balanced, every `only` path of the feature exists, and that the pruned `src/`, `test/` and `.env.example` would not mention a partner any more — a new partner line outside a region fails it (R82).
+MDX has no HTML comments: write `.mdx` without partner-only sentences. Code around a region must stay valid without it (split a condition, an import list, an array); setup formats the changed TypeScript with Prettier. `bun run lint:setup` checks in the boilerplate that every marker is balanced, every `only` path of the feature exists, and that the pruned `src/`, `test/` and `.env.example` would not mention the feature any more — a new line of it outside a region fails (R82). What counts as a mention is the name of the feature, or its `trace` pattern when the name is an everyday word (`files`).
 
-### 4.3 Switching the gateway on later
+### 4.3 Switching a feature on later
 
-`bun run feature:enable partner` (D78–D82), on a clean working tree, with the boilerplate as the remote `upstream` ([git-workflow.md](git-workflow.md) §1.2: `git fetch upstream --tags`):
+`bun run feature:enable partner`, or `files` (D78–D82; one at a time, with a commit between them), on a clean working tree, with the boilerplate as the remote `upstream` ([git-workflow.md](git-workflow.md) §1.2: `git fetch upstream --tags`):
 
 ```bash
 bun run feature:enable partner --dry-run   # what it would add and change; writes nothing
 bun run feature:enable partner
 bun run db:generate                        # a migration that adds partner_credentials
+bun run env dev db:migrate                 # without it the server refuses to start
 bun run openapi:update                     # the contract with the partner routes
 bun run validate:full
 ```
 
-How it works: it exports the boilerplate at the release the project started from (`package.json` → `boilerplate.commit`, else the tag `v<boilerplate.version>`) twice and replays `bun run setup` on it with the project's answers (`boilerplate.setup`) — once without the gateway, once with it. The difference between the two is what the gateway adds: files only it needs are copied, shared files are merged three ways with yours, so your own changes stay; its scripts go into `package.json`, `boilerplate.features.partner` becomes `true`, and a keyring is generated into the local env file when it has none (never printed). Generated files (`drizzle/`, `docs/api/`) are left to `db:generate` and `openapi:update`.
+How it works: it exports the boilerplate at the release the project started from (`package.json` → `boilerplate.commit`, else the tag `v<boilerplate.version>`) twice and replays `bun run setup` on it with the project's answers (`boilerplate.setup`) — once without the gateway, once with it. The difference between the two is what the gateway adds: files only it needs are copied, shared files are merged three ways with yours, so your own changes stay; its scripts and packages go into `package.json` (a package you already have keeps your version, and the command names it), `boilerplate.features.partner` becomes `true`, and a keyring is generated into the local env file when it has none (never printed). Generated files (`drizzle/`, `docs/api/`) are left to `db:generate` and `openapi:update`, `bun.lock` to `bun install`; it prints the commands that apply.
 
 It stops before writing anything when the working tree has uncommitted changes, when a change of yours in the code sits right next to a line the gateway brings back (a merge conflict: the file and lines are listed — move your lines away and run it again), when you changed or deleted a code file the gateway needs, or when the release is not in the repository. A copy set up without git history has no source to restore from.
 
@@ -171,5 +180,5 @@ A project created before this command exists (it arrives with the boilerplate re
 
 - A new file or setting that carries the project name → a rule in `IDENTITY_RULES`.
 - A new example → an entry in `EXAMPLE_MODULES`: its paths and every registration line, exactly as written.
-- A new partner line in a shared file → a marked region (§4.2); a new partner-only file → `only` of the `partner` entry in `FEATURES`. A new feature that setup can prune is a new entry there (name, `only`, `scripts`, `envKeys`) with markers named after it (`// <name>:start`); regions of different features may sit side by side or inside each other (D84).
-- `bun run lint:setup` (part of `validate`) fails when a rule or an example line no longer matches its file, before anything is written; `bun run acceptance` proves a real setup in a fresh clone, through the wizard, with `--keep-examples` and with `--no-partner` ([configuration.md](configuration.md), item 6; R61).
+- A new line of an optional feature in a shared file → a marked region (§4.2); a new file only it needs → `only` of its entry in `FEATURES`. A new feature that setup can prune is a new entry there (name, `only`, `scripts`, `dependencies`, `envKeys`, `trace`) with markers named after it (`// <name>:start`), a question in the wizard and a `--no-<name>` option; regions of different features may sit side by side or inside each other (D84).
+- `bun run lint:setup` (part of `validate`) fails when a rule or an example line no longer matches its file, before anything is written; `bun run acceptance` proves a real setup in a fresh clone, through the wizard, with `--keep-examples` and without the optional features ([configuration.md](configuration.md), item 6; R61).

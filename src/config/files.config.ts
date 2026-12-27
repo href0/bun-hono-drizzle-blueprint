@@ -1,0 +1,111 @@
+import { isAbsolute, resolve } from 'node:path';
+import { z } from 'zod';
+import { appConfig, type AppConfig } from './app.config';
+import { configLoader } from './load-config';
+import { parseEnv, type EnvSource } from './parse-env';
+
+/** Outside production, relative to the project folder (ignored by git and the Docker build). */
+const LOCAL_FOLDER = 'storage';
+
+/** An empty line in an env file means "not set". */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => (value?.trim() ? value.trim() : undefined));
+
+/** `is required` alone would not say that only this storage asks for it. */
+const requiredForS3 = z
+  .string('is required with FILES_STORAGE=s3')
+  .trim()
+  .min(1, 'is required with FILES_STORAGE=s3');
+
+const isHttpUrl = (value: string): boolean =>
+  URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
+
+/**
+ * `Bun.S3Client` adds a session token of the environment to every request by itself, and no option
+ * turns that off: storage servers then refuse keys that need none.
+ */
+const noSessionToken = optionalText.refine((value) => value === undefined, {
+  error:
+    'must not be set with FILES_STORAGE=s3: Bun sends it with every storage request, which the server refuses for the keys of FILES_S3_*',
+});
+
+const diskSchema = z.object({
+  /** The folder that holds the contents; the production image needs a volume there. */
+  FILES_DISK_PATH: optionalText,
+});
+
+const s3Schema = z.object({
+  /** Empty = Amazon S3 of the region. Another service: its S3 endpoint, without the bucket. */
+  FILES_S3_ENDPOINT: optionalText.refine((value) => value === undefined || isHttpUrl(value), {
+    error: 'must be an http(s) URL like https://storage.example.com',
+  }),
+  FILES_S3_REGION: optionalText.transform((value) => value ?? 'us-east-1'),
+  FILES_S3_BUCKET: requiredForS3,
+  FILES_S3_ACCESS_KEY_ID: requiredForS3,
+  FILES_S3_SECRET_ACCESS_KEY: requiredForS3,
+  /** One request to the storage, the upload of a whole file included; while reading, each piece. */
+  FILES_S3_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  AWS_SESSION_TOKEN: noSessionToken,
+  S3_SESSION_TOKEN: noSessionToken,
+});
+
+const kindSchema = z.object({
+  /** Empty = the local folder, and nothing in production (files are then switched off). */
+  FILES_STORAGE: optionalText.pipe(z.enum(['disk', 's3']).optional()),
+});
+
+/** Where the contents of files are kept. `none` = not configured: the file routes answer 503. */
+export type FilesConfig =
+  | { storage: 'none' }
+  | { storage: 'disk'; path: string }
+  | {
+      storage: 's3';
+      endpoint: string;
+      region: string;
+      bucket: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      timeoutMs: number;
+    };
+
+/**
+ * No variable is required, in no environment: a project that takes this feature with an update
+ * starts as before (D127, D128). What a chosen storage needs is checked at startup.
+ */
+export const buildFilesConfig = (
+  source: EnvSource,
+  app: Pick<AppConfig, 'NODE_ENV'>,
+): FilesConfig => {
+  const production = app.NODE_ENV === 'production';
+  const { FILES_STORAGE } = parseEnv('files', kindSchema, source);
+  const storage = FILES_STORAGE ?? (production ? 'none' : 'disk');
+  if (storage === 'none') return { storage };
+
+  if (storage === 'disk') {
+    // A relative folder of a container is gone with the container.
+    const schema = production
+      ? diskSchema.refine(({ FILES_DISK_PATH: path }) => path !== undefined && isAbsolute(path), {
+          path: ['FILES_DISK_PATH'],
+          error: 'must be an absolute path with FILES_STORAGE=disk in production',
+        })
+      : diskSchema;
+    const { FILES_DISK_PATH } = parseEnv('files', schema, source);
+    return { storage, path: resolve(FILES_DISK_PATH ?? LOCAL_FOLDER) };
+  }
+
+  const s3 = parseEnv('files', s3Schema, source);
+  return {
+    storage,
+    // Always given: without one Bun takes S3_ENDPOINT or AWS_ENDPOINT of the environment.
+    endpoint: s3.FILES_S3_ENDPOINT ?? `https://s3.${s3.FILES_S3_REGION}.amazonaws.com`,
+    region: s3.FILES_S3_REGION,
+    bucket: s3.FILES_S3_BUCKET,
+    accessKeyId: s3.FILES_S3_ACCESS_KEY_ID,
+    secretAccessKey: s3.FILES_S3_SECRET_ACCESS_KEY,
+    timeoutMs: s3.FILES_S3_TIMEOUT_MS,
+  };
+};
+
+export const filesConfig = configLoader.load((source) => buildFilesConfig(source, appConfig));

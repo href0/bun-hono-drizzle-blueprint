@@ -3,12 +3,11 @@
  *
  * Usage:
  *   bun run setup                                  # only create .env.dev from .env.example
- *   bun run setup <project-name> [--title "..."] [--description "..."] [--keep-examples] [--no-partner] [--dry-run]
+ *   bun run setup <project-name> [--title "..."] [--description "..."] [--keep-examples] [--no-partner] [--no-files] [--dry-run]
  *
  * In a terminal, `bun run setup` without a name opens a wizard (D38): it asks for the name, the
- * title, the description, whether to keep the examples and the partner gateway, shows the plan (a
- * dry run), asks before
- * changing anything, and prints the equivalent command (scripts/lib/setup-wizard.ts). Without a
+ * title, the description, whether to keep the examples, the partner gateway and the file storage,
+ * shows the plan (a dry run), asks before changing anything, and prints the equivalent command (scripts/lib/setup-wizard.ts). Without a
  * terminal it never asks — unless SETUP_WIZARD_STDIN=1, set only by `bun run acceptance`.
  *
  * IDENTITY_RULES is the single registry of every place that carries the project identity.
@@ -19,7 +18,7 @@
  * registrations are removed and the migrations are regenerated from scratch — a new project has
  * no database yet, so its history starts clean. `--keep-examples` keeps them. Same drift guard.
  *
- * The partner gateway is kept (only its markers go) or removed with `--no-partner`: marked regions
+ * An optional feature is kept (only its markers go) or removed with `--no-<name>`: marked regions
  * and the files of a feature (scripts/lib/feature-prune.ts, D39, D84).
  */
 import {
@@ -37,7 +36,7 @@ import { boilerplatePlans } from './lib/boilerplate-plans';
 import { exitOnHelp } from './lib/cli-args';
 import { fillGeneratedSecrets } from './lib/env-secrets';
 import { gitHooksAdvice, readGitState } from './lib/git-hooks';
-import { FEATURES, planFeature } from './lib/feature-prune';
+import { type Feature, FEATURES, planFeature } from './lib/feature-prune';
 import { projectChangelog } from './lib/project-changelog';
 import { CancelledError, terminalPrompter } from './lib/prompter';
 import {
@@ -560,37 +559,38 @@ function removeExamples(rootDir: string, dryRun: boolean): boolean {
   return true;
 }
 
-const { partner } = FEATURES;
+const features = Object.values(FEATURES);
 
-const printPartnerProblems = (problems: readonly string[]): never => {
-  console.error('[Setup] Error: the partner gateway markers are out of sync with the codebase:');
+const printFeatureProblems = ({ name, label }: Feature, problems: readonly string[]): never => {
+  console.error(`[Setup] Error: the ${label} markers are out of sync with the codebase:`);
   problems.forEach((problem) => {
     console.error(`  - ${problem}`);
   });
   console.error(
-    '[Setup] Mark the partner lines (// partner:start … // partner:end; scripts/lib/feature-prune.ts) or fix the partner entry of FEATURES. No files were changed.',
+    `[Setup] Mark the ${name} lines (// ${name}:start … // ${name}:end; scripts/lib/feature-prune.ts) or fix the ${name} entry of FEATURES. No files were changed.`,
   );
   process.exit(1);
 };
 
 /**
- * Keeps the partner gateway (only its markers go) or removes it (`--no-partner`, D39). True
- * when the gateway was removed, so the migrations and the contract need a new baseline.
+ * Keeps a feature (only its markers go) or removes it (`--no-<name>`, D39, D84). True when it was
+ * removed, so the migrations and the contract need a new baseline.
  */
-function applyPartner(rootDir: string, keepPartner: boolean, dryRun: boolean): boolean {
-  const plan = planFeature(rootDir, partner, keepPartner);
-  if (plan.problems.length > 0) printPartnerProblems(plan.problems);
+function applyFeature(rootDir: string, feature: Feature, keep: boolean, dryRun: boolean): boolean {
+  const plan = planFeature(rootDir, feature, keep);
+  if (plan.problems.length > 0) printFeatureProblems(feature, plan.problems);
   if (plan.regions === 0 && plan.remove.length === 0) return false;
-  if (keepPartner) {
+  if (keep) {
     say(
-      `[Setup] ${dryRun ? 'Would keep' : 'Keep'} the partner gateway (${plan.regions} marked regions: markers removed)`,
+      `[Setup] ${dryRun ? 'Would keep' : 'Keep'} the ${feature.label} (${plan.regions} marked regions: markers removed)`,
     );
   } else {
+    const scripts = feature.scripts.length > 0 ? `, scripts ${feature.scripts.join(', ')}` : '';
     say(
-      `[Setup] ${dryRun ? 'Would remove' : 'Remove'} the partner gateway (--no-partner): ${plan.remove.length} files / folders, ${plan.regions} marked regions, scripts ${partner.scripts.join(', ')}`,
+      `[Setup] ${dryRun ? 'Would remove' : 'Remove'} the ${feature.label} (--no-${feature.name}): ${plan.remove.length} files / folders, ${plan.regions} marked regions${scripts}`,
     );
   }
-  if (dryRun) return !keepPartner;
+  if (dryRun) return !keep;
   for (const path of plan.remove) rmSync(resolve(rootDir, path), { recursive: true, force: true });
   for (const [file, content] of plan.edits) {
     writeFileSync(resolve(rootDir, file), content, 'utf-8');
@@ -609,7 +609,7 @@ function applyPartner(rootDir: string, keepPartner: boolean, dryRun: boolean): b
       );
     }
   }
-  return !keepPartner;
+  return !keep;
 }
 
 /**
@@ -638,7 +638,7 @@ function recordBoilerplateOrigin(
   packageJson.boilerplate = {
     version,
     commit,
-    features: { partner: request.partner },
+    features: Object.fromEntries(features.map(({ name }) => [name, request[name]])),
     setup: { name: identity.name, title: identity.title, keepExamples: request.keepExamples },
   };
   writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, 'utf-8');
@@ -664,7 +664,7 @@ function removeBoilerplatePlans(rootDir: string, dryRun: boolean): void {
 }
 
 /**
- * A new project's first migration and contract, after examples or the partner gateway left:
+ * A new project's first migration and contract, after examples or a feature left:
  * migrations regenerated from scratch (no database exists yet) and the contract snapshot rewritten.
  */
 function regenerateBaseline(rootDir: string, dryRun: boolean): void {
@@ -832,7 +832,7 @@ function ensureEnvFile(
 }
 
 /**
- * Renames, removes or keeps the examples and the partner gateway, and prepares the env file;
+ * Renames, removes or keeps the examples and the optional features, and prepares the env file;
  * `dryRun` only prints.
  */
 function initialize(rootDir: string, request: SetupRequest | undefined, dryRun: boolean): void {
@@ -841,9 +841,14 @@ function initialize(rootDir: string, request: SetupRequest | undefined, dryRun: 
   if (request) {
     identity = toIdentity(request);
     say(`[Setup] name=${identity.name} db=${identity.snakeName}_db title="${identity.title}"`);
-    // Checked before anything is written: the partner markers fail like a drifted identity rule.
-    const partnerPlan = planFeature(rootDir, partner, request.partner);
-    if (partnerPlan.problems.length > 0) printPartnerProblems(partnerPlan.problems);
+    // Checked before anything is written: a feature's markers fail like a drifted identity rule.
+    // Each plan starts from what the one before would leave.
+    const planned = new Map<string, string>();
+    for (const feature of features) {
+      const plan = planFeature(rootDir, feature, request[feature.name], planned);
+      if (plan.problems.length > 0) printFeatureProblems(feature, plan.problems);
+      for (const [file, content] of plan.edits) planned.set(file, content);
+    }
     // Rename first so a freshly created env file inherits the new identity from .env.example.
     applyIdentity(rootDir, identity, dryRun);
     let newBaseline = false;
@@ -853,8 +858,10 @@ function initialize(rootDir: string, request: SetupRequest | undefined, dryRun: 
     } else {
       newBaseline = removeExamples(rootDir, dryRun);
     }
-    newBaseline = applyPartner(rootDir, request.partner, dryRun) || newBaseline;
-    if (dryRun) template = partnerPlan.edits.get('.env.example');
+    for (const feature of features) {
+      newBaseline = applyFeature(rootDir, feature, request[feature.name], dryRun) || newBaseline;
+    }
+    if (dryRun) template = planned.get('.env.example');
     const boilerplateVersion = recordBoilerplateOrigin(rootDir, request, identity, dryRun);
     if (boilerplateVersion !== undefined) {
       startProjectChangelog(rootDir, boilerplateVersion, dryRun);
@@ -907,8 +914,8 @@ async function runSetup(): Promise<void> {
   // The wizard (D40): the answers become the same arguments as a typed command, parsed like one.
   const prompter = terminalPrompter;
   prompter.intro('bun run setup');
-  const answers = await completeSetup(args, prompter, (text) => {
-    prompter.note(text, 'Partner gateway');
+  const answers = await completeSetup(args, prompter, (text, title) => {
+    prompter.note(text, title);
   });
   const request = requestOf({ ...parseSetupArgs(setupArgv(answers)), name: answers.name });
   prompter.note(

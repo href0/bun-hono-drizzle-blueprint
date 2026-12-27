@@ -15,9 +15,10 @@
  *   except where both sides only added lines above a permanent `// scaffold:` marker (both stay);
  * - documentation the project rewrote or deleted never blocks the code: it is left as it is and
  *   listed (`manual`) for the developer to update;
- * - `package.json` gets the scripts the feature adds and `boilerplate.features.<name> = true`;
+ * - `package.json` gets the scripts and packages the feature adds (a package the project already has
+ *   keeps its version) and `boilerplate.features.<name> = true`;
  * - generated and project-owned files (`drizzle/`, `docs/api/`, `CHANGELOG.md`, `bun.lock`) are
- *   left to `db:generate` and `openapi:update`.
+ *   left to `db:generate`, `openapi:update` and `bun install`.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -65,6 +66,10 @@ export interface EnablePlan {
   merged: number;
   /** Documentation left as the project has it, although the feature changes it: updated by hand. */
   manual: string[];
+  /** Packages the feature adds to `package.json`: `bun install` is then a next step. */
+  packages: string[];
+  /** Packages the project already has in another version than the feature: the project's stays. */
+  keptPackages: string[];
   /** Everything that stops the command before it writes (then `edits` and `copies` are empty). */
   problems: string[];
 }
@@ -295,12 +300,20 @@ const listing = (root: string, dir = root): string[] =>
 const isDocumentation = (file: string): boolean =>
   file.endsWith('.md') || file.startsWith('docs-site/');
 
-const scriptsOf = (dir: string): Record<string, string> =>
-  (
-    JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')) as {
-      scripts?: Record<string, string>;
-    }
-  ).scripts ?? {};
+type PackageEntries = Partial<
+  Record<'scripts' | 'dependencies' | 'devDependencies', Record<string, string>>
+>;
+
+/** The entries of a `package.json` section that only the replay with the feature has. */
+const addedEntries = (
+  replays: Pick<Replays, 'without' | 'with'>,
+  section: keyof PackageEntries,
+): [name: string, value: string][] => {
+  const entriesOf = (dir: string): Record<string, string> =>
+    (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')) as PackageEntries)[section] ?? {};
+  const without = entriesOf(replays.without);
+  return Object.entries(entriesOf(replays.with)).filter(([name, value]) => without[name] !== value);
+};
 
 /** What it takes to bring `feature` back, from the two setup replays (see the file header). */
 export const planFeatureEnable = (
@@ -314,6 +327,8 @@ export const planFeatureEnable = (
     copies: new Map(),
     merged: 0,
     manual: [],
+    packages: [],
+    keptPackages: [],
     problems: [],
   };
   /** Stops the command, or for documentation only lists the file. */
@@ -325,6 +340,8 @@ export const planFeatureEnable = (
     copies: new Map(),
     merged: plan.merged,
     manual: plan.manual,
+    packages: [],
+    keptPackages: [],
     problems: plan.problems,
   });
 
@@ -379,15 +396,12 @@ export const planFeatureEnable = (
     } else if (merged.content !== ours) plan.edits.set(file, merged.content);
   }
 
-  // The scripts the feature adds, and the record.
-  const project = JSON.parse(projectPackage) as {
-    scripts?: Record<string, string>;
+  // The scripts and packages the feature adds, and the record.
+  const project = JSON.parse(projectPackage) as PackageEntries & {
     boilerplate: { features?: Record<string, boolean> } & Record<string, unknown>;
   };
-  const without = scriptsOf(replays.without);
   const scripts = { ...project.scripts };
-  for (const [name, command] of Object.entries(scriptsOf(replays.with))) {
-    if (without[name] === command) continue;
+  for (const [name, command] of addedEntries(replays, 'scripts')) {
     if (name in scripts && scripts[name] !== command) {
       plan.problems.push(
         `package.json script "${name}": the project has another command (not overwritten)`,
@@ -399,6 +413,21 @@ export const planFeatureEnable = (
     Object.entries(project.boilerplate).filter(([key]) => key !== feature.name),
   );
   project.scripts = scripts;
+  const installed = { ...project.dependencies, ...project.devDependencies };
+  for (const section of ['dependencies', 'devDependencies'] as const) {
+    const added = addedEntries(replays, section).filter(([name, version]) => {
+      if (!(name in installed)) return true;
+      const own = installed[name];
+      if (own !== version) plan.keptPackages.push(`${name} ${own} (the feature: ${version})`);
+      return false;
+    });
+    if (added.length === 0) continue;
+    plan.packages.push(...added.map(([name, version]) => `${name}@${version}`));
+    // Sorted, as `bun add` writes them.
+    project[section] = Object.fromEntries(
+      [...Object.entries(project[section] ?? {}), ...added].sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
+  }
   project.boilerplate = { ...boilerplate, features: { ...recorded, [feature.name]: true } };
   plan.edits.set('package.json', `${JSON.stringify(project, null, 2)}\n`);
 
@@ -413,7 +442,8 @@ export const FEATURE_ENABLE_USAGE = `Usage: bun run feature:enable <feature> [--
   conflict with your own changes, a feature file you changed, or uncommitted changes.
   Documentation (*.md, docs-site/) you rewrote or deleted is left as it is and listed instead.
   --dry-run   print what it would change; write nothing
-  Afterwards: bun run db:generate, bun run openapi:update, bun run validate:full.`;
+  Afterwards: bun run db:generate, bun run env dev db:migrate, bun run openapi:update,
+  bun run validate:full (it lists them, with bun install when the feature adds packages).`;
 
 /** The feature of the registry with this name. */
 export const featureByName = (name: string): Feature | undefined =>
@@ -503,6 +533,13 @@ export const runFeatureEnable = (
     for (const file of plan.manual) log(`  - ${file}`);
   }
 
+  if (plan.packages.length > 0) {
+    say(`${dryRun ? 'Would add' : 'Added'} to package.json: ${plan.packages.join(', ')}`);
+  }
+  if (plan.keptPackages.length > 0) {
+    say(`Your version stays, check that it fits: ${plan.keptPackages.join(', ')}`);
+  }
+
   if (!dryRun) {
     for (const [file, content] of plan.edits)
       writeFileSync(resolve(rootDir, file), content, 'utf-8');
@@ -532,9 +569,16 @@ export const runFeatureEnable = (
   }
   feature.afterEnable?.({ rootDir });
   say(`The ${feature.label} is back. Next:`);
-  log('  1. Review the changes: git status, git diff');
-  log('  2. bun run db:generate      (a migration for the tables it brings back)');
-  log('  3. bun run openapi:update   (the API contract with its routes)');
-  log('  4. bun run validate:full');
+  const steps = [
+    'Review the changes: git status, git diff',
+    ...(plan.packages.length > 0 ? ['bun install                 (the packages it adds)'] : []),
+    'bun run db:generate         (a migration for the tables it brings back)',
+    'bun run env dev db:migrate  (your own database; the server refuses to start without it)',
+    'bun run openapi:update      (the API contract with its routes)',
+    'bun run validate:full',
+  ];
+  steps.forEach((step, index) => {
+    log(`  ${String(index + 1)}. ${step}`);
+  });
   return 0;
 };
