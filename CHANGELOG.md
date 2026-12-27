@@ -4,6 +4,11 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- **Releases come in smaller steps** (D127, [git-workflow.md](docs/standards/git-workflow.md) §1.1): a fix goes out at once as a PATCH and a finished capability as a MINOR; breaking changes are collected for one planned MAJOR.
+- [raw-queries.md](docs/standards/raw-queries.md) §1 says how to write a `Temporal` value in hand-written SQL: as it is, it fails when the query runs.
+
 ## [6.0.0] - 2026-12-26
 
 **Breaking (MAJOR).** The database driver is `postgres` 4: a project that writes SQL by hand or calls the driver itself checks its code, as *Upgrading a project* below says. Fixed: a connection lost inside a transaction could damage the data of another request, in every earlier release. New: lists that stay fast to their last page, many rows stored at once, and records that belong to a user. The API contract of the platform does not change.

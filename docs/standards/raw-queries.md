@@ -23,6 +23,16 @@ const result = await txHost.tx.execute(
 );
 ```
 
+**Time values need their column or a cast.** A `Temporal.Instant` or `Temporal.PlainDate` put into `` sql`…` `` as it is fails when the query runs, with a `TypeError` of the driver (`must be of type string or an instance of Buffer`); the compiler says nothing. Only a column knows how to write it:
+
+| Where the value stands | Write |
+|---|---|
+| Compared with a column | The query builder: `gt(table.createdAt, from)`, `eq(table.dueDate, day)` |
+| The same inside `` sql`…` `` | `${table.createdAt} >= ${sql.param(from, table.createdAt)}` |
+| In an expression, or next to one | A cast: `${from.toString()}::timestamptz - interval '1 day'`, `${day.toString()}::date` |
+
+`gt()` with an expression on its left side (`` gt(sql`date_trunc('day', ${table.createdAt})`, from) ``) fails like the plain value: there is no column to ask.
+
 ---
 
 ## 2. When `sql.raw()` IS Allowed

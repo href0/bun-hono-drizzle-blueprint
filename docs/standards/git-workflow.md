@@ -12,11 +12,17 @@ Read this file when: creating a branch, writing a commit message, or preparing a
 
 ### 1.1 Releasing this boilerplate
 
-1. Branch `chore/release-vX.Y.Z` from `main`. Version: **MAJOR** when a derived project must change its own code to take the release (a repository base, an envelope, an environment variable renamed or removed), **MINOR** for a new capability, **PATCH** for a fix.
+1. Branch `chore/release-vX.Y.Z` from `main`. Version: **MAJOR** when a derived project must change its own code to take the release (a repository base, an envelope, an environment variable renamed or removed), **MINOR** for a new capability, **PATCH** for a fix. Which one is due when: below.
 2. The skill `update-version` sets `package.json` from the branch name and writes the `CHANGELOG.md` entry — what changed **for a derived project**, per area. A MAJOR release also gets *Upgrading a project*: the steps, tried on a project set up from the previous release (D95).
 3. `bun run acceptance --combo a` on the release commit ([manual-acceptance.md](manual-acceptance.md)), then a separate reviewer reads the range since the last tag as a whole ([code-review.md](code-review.md) §2; a fix starts this step again), then pull request → CI green → merge into `main` (§3.3).
 4. Tag only the merge commit on `main`, after CI on `main` is green: `git tag -a vX.Y.Z -m "vX.Y.Z"`, then `git push origin vX.Y.Z`. A tag is never moved; a fix is the next PATCH.
 5. Publish a GitHub Release from the tag (title `vX.Y.Z`, set as the latest release): its notes are the version's `CHANGELOG.md` entry without the `<!-- partner -->` markers, ending with how to start from the tag ([project-setup.md](project-setup.md) §1). New projects find the tags there (README quickstart).
+
+**When to release** (D127): what is on `main` never breaks a derived project, so it can go out as a MINOR or a PATCH at any time.
+
+- **A fix** is released as a PATCH once it is on `main`, **a finished capability** as a MINOR; neither waits for other work. Both unreleased at once: one MINOR.
+- **A breaking change does not go to `main` alone.** First look for a form that breaks nothing: the old name keeps working next to the new one, and the changelog names both. Do not mark it `@deprecated`: ESLint (`no-deprecated`) then fails in every project that uses it. A new lint rule or convention test that the code of a project can fail is a breaking change too. Where no such form exists, the branch waits, with a row in the backlog ([decisions.md](../decisions.md) §3), and all of them are merged one after the other for one planned MAJOR.
+- **The exception**: a fix for a security hole or for damaged data that cannot be made without breaking something is released at once, as a MAJOR.
 
 ### 1.2 Taking boilerplate updates in a derived project
 
