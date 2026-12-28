@@ -154,5 +154,5 @@ Text only (`summary`, `description`, `tags`, `example`, success messages, …) i
 ## 7. Not covered yet
 
 - Cookie-authenticated endpoints (`/auth/refresh`, `/auth/logout`) describe the `refresh_token` cookie in their `description`; it is not a declared security scheme.
-- Non-JSON endpoints (file upload/download): describe the body/response with `describeRoute()` from `hono-openapi` directly and add a test.
+- A **response** that is not JSON (a download): describe it with `describeRoute()` from `hono-openapi` directly and add a test. A **body** that is a file: `describeEndpoint({ fileBody: { contentTypes, description } })`; the route takes no `body` in `validate()` and needs an entry in `BODY_LIMITS` ([bootstrap.md](bootstrap.md) §1).
 - The contract guard proves only the paths the tests execute: an error code thrown on an untested branch is caught by review (and by the generated documents, which list what the route promises). Platform codes are allowed on every route at runtime; the document lists them only where their middleware runs.

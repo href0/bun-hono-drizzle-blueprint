@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { buildFilesConfig } from './files.config';
+import { buildFilesConfig, buildUploadConfig } from './files.config';
 
 const production = { NODE_ENV: 'production' } as const;
 const development = { NODE_ENV: 'development' } as const;
@@ -111,5 +111,16 @@ describe('files configuration (D128, D129)', () => {
     expect(problemOf({ FILES_STORAGE: 'ftp' }, production)).toContain(
       'FILES_STORAGE: must be one of: disk | s3',
     );
+  });
+});
+
+describe('upload configuration (D133, D134)', () => {
+  it('has a limit without being asked: 10 MB, 25 megapixels', () => {
+    expect(buildUploadConfig({})).toEqual({ maxBytes: 10_485_760, maxImagePixels: 25_000_000 });
+  });
+
+  it('takes no body the server would refuse before the application sees it', () => {
+    const over = { FILES_MAX_BYTES: String(128 * 1024 * 1024 + 1) };
+    expect(() => buildUploadConfig(over)).toThrow('FILES_MAX_BYTES');
   });
 });

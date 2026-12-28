@@ -2,16 +2,37 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1 selesai dan ditinjau (APPROVED), menunggu izin commit |
+| Status | IN PROGRESS — Langkah 1 di `main` (PR #50); Langkah 2 selesai dan APPROVED di `feat/file-upload`, menunggu izin membuka PR |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `feat/file-storage` (hanya lokal, tanpa commit) dari `main` @ `5b08f20`. Seluruh Langkah 1 ada di folder kerja, belum di-commit.
-**Sedang dikerjakan — Langkah 1**: kode, test, dan dokumen selesai; uji upgrade, gate, acceptance (tahap A–C), dan review terpisah hijau (baris log terakhir).
+**Posisi repo**: branch `feat/file-upload` dari `main` @ `86b860a`, berisi seluruh Langkah 2.
+**Langkah 2 selesai**: gate dan acceptance hijau, review terpisah putaran 2 APPROVED.
 **Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27).
-**Berikutnya, berurutan**: (1) commit, push, dan PR, masing-masing setelah diizinkan; (2) di PR: job CI `integration` (S3) dan `docker` (volume) harus hijau.
+**Berikutnya, berurutan**: (1) PR setelah diizinkan user, merge oleh user; (2) Langkah 3, dimulai dari pertanyaan terbukanya dan catatan review di bawah.
+
+**Temuan review Langkah 2, putaran 1, dan jawabannya**:
+
+1. WebP animasi ditolak, bukan disimpan bingkai pertamanya: teksnya dibetulkan di route, kode, dan `files.md`; PNG dan WebP animasi masing-masing punya test.
+2. Profil ICC tetap disalin (tanpa itu warna foto berubah): pengecualiannya ditulis di `files.md` dan D133, dengan test.
+3. Berkas sementara hasil tulis ulang dibuat lebih dulu dengan mode 600; Bun mempertahankannya.
+4. Bawaan `FILES_MAX_IMAGE_PIXELS` 25 MP; dokumen menyebut sekitar 10 byte per piksel. Diukur ulang: satu gambar 25 MP sampai 252 MB, dua 504 MB, 22 kiriman sekaligus 645 MB.
+5. Antrean gambar (`ImageQueue`): dua dikerjakan, 20 menunggu, berikutnya 503 `ERR_FILE_IMAGES_BUSY` dengan `Retry-After`; klien yang pergi keluar dari antrean. `ServiceUnavailableError` mendapat `retryAfterSeconds`.
+6. Jumlah yang berjalan bersamaan diuji (`image-queue.test.ts`).
+7. Arti `ERR_PAYLOAD_TOO_LARGE` menyebut juga batas milik route.
+8. Orientasi EXIF hanya diterapkan pada JPEG: batasnya ditulis di `files.md`, dengan test untuk WebP.
+
+Catatan peninjau juga ditulis: ukuran tersimpan, makro, `deleted_at` di `withFiles()`, `tmpfs`, `CHANGELOG.md`, serta `README.md` dan skill `init-project`.
+
+**Untuk Langkah 3, dari review Langkah 2**:
+
+- Proses yang mati antara `storage.save()` dan barisnya meninggalkan isi yang tidak ditemukan `files:purge`.
+- `Retry-After` pada 503 belum tertulis sebagai header di dokumen OpenAPI (`common-headers.ts:90` hanya untuk 429); arti kode errornya sudah menyebutnya.
+- `files.md` §5: klien yang pergi *setelah* seluruh berkas diterima tetap bisa meninggalkan baris; kalimat "leaves no row" berlaku untuk koneksi yang putus sebelum itu.
+- `files.md` §5: antrean gambar dihitung per server, bukan per pengguna; sarankan klien mengunggah beberapa saja sekaligus.
+- Test yang memegang `imageQueue` melepasnya di `finally`, supaya satu test yang gagal tidak menjatuhkan yang lain.
 
 **Konteks untuk sesi baru**:
 
@@ -78,19 +99,19 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 
 | ID | Keputusan | Opsi | Usul | Alasan | Langkah |
 |---|---|---|---|---|---|
-| D133 | Mengenali jenis berkas | (a) pemeriksa sendiri untuk lima jenis (JPEG, PNG, WebP, PDF, XLSX), gambar ditulis ulang `Bun.Image` · (b) pustaka `file-type` | **(a)** | Yang diterima daftar pendek, jadi yang diperiksa juga pendek; kedua kerentanan `file-type` ada di format di luar kebutuhan atau di pembacaan ZIP. Menulis ulang gambar membuang EXIF dan data tempelan | 2 |
-| D134 | Batas ukuran per route | (a) bagian `bodyLimits` di `AppParts`, terlihat di `src/app.ts` seperti `PUBLIC_ROUTES` (D105) · (b) menaikkan `HTTP_BODY_LIMIT_BYTES` | **(a)** | Batas 1 MB berlaku global sebelum route dikenali (`build-app.ts`, langkah 5). (b) membuka 10 MB juga untuk login. Bagian ini **harus opsional**: `AppParts` yang wajib membuat setiap proyek gagal type-check, jadi MAJOR (D127) | 2 |
+| D133 (disetujui 2026-12-27) | Mengenali jenis berkas | (a) pemeriksa sendiri untuk lima jenis (JPEG, PNG, WebP, PDF, XLSX), gambar ditulis ulang `Bun.Image` · (b) pustaka `file-type` | **(a)** | Yang diterima daftar pendek, jadi yang diperiksa juga pendek; kedua kerentanan `file-type` ada di format di luar kebutuhan atau di pembacaan ZIP. Menulis ulang gambar membuang EXIF dan data tempelan | 2 |
+| D134 (disetujui 2026-12-27) | Batas ukuran per route | (a) bagian `bodyLimits` di `AppParts`, terlihat di `src/app.ts` seperti `PUBLIC_ROUTES` (D105) · (b) menaikkan `HTTP_BODY_LIMIT_BYTES` | **(a)** | Batas 1 MB berlaku global sebelum route dikenali (`build-app.ts`, langkah 5). (b) membuka 10 MB juga untuk login. Bagian ini **harus opsional**: `AppParts` yang wajib membuat setiap proyek gagal type-check, jadi MAJOR (D127) | 2 |
 | D135 | Pustaka Excel | (a) `hucre` di balik antarmuka sendiri · (b) `write-excel-file` + `read-excel-file` · (c) `exceljs` | **(a)** | Satu-satunya yang streaming di hasil ukur, tanpa dependency, MIT. **Risikonya**: baru sejak Maret 2026 dan satu pemelihara. Karena itu versinya dikunci, dan test membuka hasilnya dengan pustaka lain. (c) kerentanan high | 4 |
 | D136 | Tempat pekerjaan berat | (a) yang membaca kiriman orang atau menahan server (impor, PDF) di proses anak; ekspor streaming dan gambar tetap di server · (b) semuanya di proses anak · (c) worker | **(a)** | Ekspor hanya menahan 15–18 ms, jadi proses anak menambah rumit tanpa hasil. Batas memori worker tidak berlaku di Bun 1.5.0 | 5 |
 | D137 | Pustaka PDF | (a) `pdfmake` · (b) `pdfkit` langsung · (c) HTML lewat Chromium | **(a)** | Tabel dengan kepala berulang dan nomor halaman sudah ada, dan akses berkas serta jaringannya bisa ditutup (`setLocalAccessPolicy`, `setUrlAccessPolicy`). (b) menulis tata letak sendiri. (c) menambah browser ke image dan permukaan serangan | 6 |
-| D138 | Modul contoh | (a) `project-attachments` di bawah `projects`; ekspor dan impor di `project-tasks`; PDF dari `orders` · (b) modul baru yang berdiri sendiri | **(a)** | Lampiran di bawah proyek menguji pemilik data dua tingkat (D107). Semuanya dihapus `setup` | 2 |
+| D138 (disetujui 2026-12-27) | Modul contoh | (a) `project-attachments` di bawah `projects`; ekspor dan impor di `project-tasks`; PDF dari `orders` · (b) modul baru yang berdiri sendiri | **(a)** | Lampiran di bawah proyek menguji pemilik data dua tingkat (D107). Semuanya dihapus `setup` | 2 |
 
 ## Langkah
 
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
-| 1 | Fitur `files` dan penyimpanan |  | 👀 |  |
-| 2 | Unggah |  | ⬜ |  |
+| 1 | Fitur `files` dan penyimpanan |  | ✅ | `86b860a` |
+| 2 | Unggah |  | 👀 |  |
 | 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ⬜ |  |
 | 4 | Ekspor Excel dan CSV |  | ⬜ |  |
 | 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ⬜ |  |
@@ -118,7 +139,7 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 **Selesai bila**:
 
-- [ ] Satu set test yang sama lulus untuk `disk` dan `s3`; `s3` terhadap server sungguhan di CI (lihat *Pertanyaan terbuka*)
+- [x] Satu set test yang sama lulus untuk `disk` dan `s3`; `s3` terhadap server sungguhan di CI (PR #50)
 - [x] Kunci seperti `../../etc/passwd` tidak pernah keluar dari folder penyimpanan
 - [x] `setup --no-files` tidak menyisakan jejak (`lint:setup`), dan `feature:enable files` mengembalikannya di proyek yang sudah berisi modul
 - [x] Proyek v6.0.0 naik ke isi ini, dengan dan tanpa fiturnya, tanpa mengubah kode sendiri
@@ -130,13 +151,13 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 **Selesai bila**:
 
-- [ ] Jenis ditentukan isi: HTML bernama `foto.jpg`, atau dengan `Content-Type: image/jpeg`, ditolak 400 yang menyebut jenis yang diterima
-- [ ] Ukuran berlebih = 413, juga tanpa `Content-Length`; route lain tetap 1 MB (chaos: batas dicabut → test gagal)
-- [ ] Foto dengan lokasi GPS tersimpan tanpa lokasinya
-- [ ] Koneksi yang putus di tengah unggahan, atau penyimpanan yang gagal, tidak menyisakan berkas sementara maupun baris
-- [ ] Menautkan berkas milik orang lain, atau yang sudah tertaut, = 404 / 409
-- [ ] 20 unggahan 10 MB sekaligus menambah memori di bawah 100 MB
-- [ ] `openapi:check`: hanya perubahan `safe`; gate hijau; dokumen diperbarui
+- [x] Jenis ditentukan isi: HTML bernama `foto.jpg`, atau dengan `Content-Type: image/jpeg`, ditolak 400 yang menyebut jenis yang diterima
+- [x] Ukuran berlebih = 413, juga tanpa `Content-Length`; route lain tetap 1 MB (chaos: batas dicabut → test gagal)
+- [x] Foto dengan lokasi GPS tersimpan tanpa lokasinya
+- [x] Koneksi yang putus di tengah unggahan, atau penyimpanan yang gagal, tidak menyisakan berkas sementara maupun baris
+- [x] Menautkan berkas milik orang lain, atau yang sudah tertaut, = 404 / 409
+- [x] 20 unggahan 10 MB sekaligus menambah memori di bawah 100 MB
+- [x] `openapi:check`: tidak ada perubahan BREAKING; gate hijau; dokumen diperbarui
 
 ### Langkah 3 — Unduh, tautan, dan pembersihan
 
@@ -225,3 +246,7 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 | 2026-12-27 | 1 | **Review terpisah, putaran 1**: 0 blocker, 6 should fix, semuanya diperbaiki: variabel `options` di resep upgrade bentrok dengan zsh; `disk` kini juga menyinkronkan folder setelah rename; aliran yang dibaca mendapat batas waktu dan 503 yang sama; `verify()` S3 menulis dan menghapus isi percobaan; keterangan tentang volume yang lupa dipasang dibetulkan; `docs-sync.test.ts` memotong ID aturan tiga digit di satu tempat lagi. Dua catatan dipindahkan ke Langkah 3 (urutan cadangan) dan 4 (`devDependencies`) |
 | 2026-12-27 | 1 | **Review terpisah, putaran 2**: keenam temuan selesai; satu temuan baru dari perbaikannya, juga diperbaiki: klien yang memutus unduhan tidak lagi dicatat sebagai kegagalan penyimpanan. `disk` kini memeriksa sinkronisasi folder saat start, dan `save()` yang gagal di situ tidak menyisakan isi |
 | 2026-12-27 | 1 | **Review terpisah, putaran 3: APPROVED** pada isi `d67996200efd03094270cb1a66020ab2d42e0a27` (sesudahnya hanya plan ini yang berubah). Gate lengkap hijau pada isi itu. Acceptance: kombinasi 1, 3, dan 4 lulus; kombinasi 2 gagal sekali, bukan pada test-nya (154 lulus) melainkan saat `test:int` menghapus databasenya (`permission denied to terminate process`, dugaan: autovacuum), lalu lulus saat diulang pada commit yang sama |
+| 2026-12-27 | 2 | D133, D134, dan D138 disetujui, semuanya (a). **Ditulis**: `POST /files` (`src/modules/files`, `src/core/files/upload`), `BODY_LIMITS` (R102), `fileBody` di `describeEndpoint()`, `FilesRepository.attach()`, contoh `project-attachments` (migrasi 0016). **Yang mengubah rancangan**: pembatas body Hono menampung kiriman tanpa `Content-Length` di memori, sebelum login diperiksa; route di `BODY_LIMITS` karena itu dihitung sambil dibaca. Satu gambar 48 MP memakan 196 MB saat ditulis ulang, jadi paling banyak dua sekaligus. Koneksi yang putus selalu melempar `AbortError` di Bun, dengan dan tanpa `Content-Length`. **Terukur** di server sungguhan: 20 unggahan 10 MB menambah 73 MB (81 MB tanpa `Content-Length`), dan 20 gambar 12 MP 99 MB. **Berbeda dari rencana**: entri `FEATURES` mendapat `examples`, karena modul contoh ini bagian dari fitur dan juga dari contoh. **Hijau** di clone dengan kontrak yang sudah diperbarui: `validate:full` (1936 test), `build`, `docs:build`, `verify:scaffold`, dan proyek hasil `setup` dalam empat bentuk; `test:int` 171 dengan S3; enam pengaman dicabut satu per satu, masing-masing menggagalkan test |
+| 2026-12-27 | 2 | User menjalankan `openapi:update` (586 perubahan, 0 BREAKING). Gate lengkap dan acceptance kombinasi 1–4 (A–C) hijau pada isi `c878169a`. **Review terpisah, putaran 1: CHANGES REQUESTED**, 0 blocker, 8 should fix, 7 catatan. Yang dicoba dijebol dan bertahan: batas body di koneksi nyata, klien yang putus, 7.500 gambar rusak, penautan bersamaan, lingkup pemilik. User memutuskan batas piksel bawaan 25 MP. Dihentikan di sini karena konteks sesi penuh |
+| 2026-12-28 | 2 | **Kedelapan temuan putaran 1 diperbaiki**, dengan test. 12 pengaman dicabut satu per satu, semuanya menggagalkan test. Hijau di clone dengan kontrak yang diperbarui di sana (isi `5b11bf6b`): `validate:full` (1949 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 171 dengan S3, proyek hasil `setup` dalam empat bentuk, dan acceptance kombinasi 1–4 tahap A–C (tahap D dilewati: tidak ada Docker). **Belum**: `openapi:update` oleh user, review putaran 2 |
+| 2026-12-28 | 2 | User menjalankan `openapi:update`; `docs/api` sama persis dengan isi yang sudah lulus gate. **Review terpisah, putaran 2: APPROVED** pada isi `24c6de4bf94e3b170009a798ddd0f413d8417843` (sesudahnya hanya plan ini yang berubah), 5 catatan, dipindahkan ke Langkah 3. Yang dicoba dijebol dan bertahan: antrean pada koneksi nyata dengan klien yang pergi di saat acak (5.200 permintaan); gambar kecil orang lain kini menunggu 0,2 detik, bukan 11,9 |

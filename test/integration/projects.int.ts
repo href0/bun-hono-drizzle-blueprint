@@ -328,6 +328,9 @@ const beforeOwners = async (fn: (sql: TransactionSql) => Promise<void>): Promise
       await sql.unsafe('alter table projects drop column owner_id');
       await sql.unsafe('delete from project_tasks');
       await sql.unsafe('delete from project_budgets');
+      // files:start
+      await sql.unsafe('delete from project_attachments');
+      // files:end
       await sql.unsafe('delete from project_comments');
       await sql.unsafe('delete from projects');
       await fn(sql);

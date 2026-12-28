@@ -261,7 +261,7 @@ Pesan: `Komentar proyek berhasil diperbarui` (en: `Project comment updated succe
 | 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
 | 403 | `ERR_PERMISSION_FORBIDDEN` | Pengguna tidak memiliki permission yang dibutuhkan endpoint ini |
 | 404 | `ERR_NOT_FOUND` | Data tidak ditemukan |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
 
@@ -353,7 +353,7 @@ Pesan: `Komentar proyek berhasil diperbarui` (en: `Project comment updated succe
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",
@@ -1023,7 +1023,7 @@ Pesan: `Komentar proyek berhasil dibuat` (en: `Project comment created successfu
 | 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
 | 403 | `ERR_PERMISSION_FORBIDDEN` | Pengguna tidak memiliki permission yang dibutuhkan endpoint ini |
 | 404 | `ERR_NOT_FOUND` | Data tidak ditemukan |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
 
@@ -1115,7 +1115,7 @@ Pesan: `Komentar proyek berhasil dibuat` (en: `Project comment created successfu
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",

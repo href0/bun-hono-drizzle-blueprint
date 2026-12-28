@@ -38,6 +38,11 @@ export interface Feature {
   only: readonly string[];
   /** `package.json` scripts only the feature needs (JSON has no comments to mark). */
   scripts: readonly string[];
+  /**
+   * Paths of the feature inside an example module: removed with either of them, so an earlier step of
+   * setup may have taken them already.
+   */
+  examples?: readonly string[];
   /** Packages of `package.json` only the feature needs. */
   dependencies?: readonly string[];
   /** Settings of `.env.example` the feature needs: the keys `feature:enable` has to fill. */
@@ -77,7 +82,7 @@ export const FEATURES = {
     name: 'files',
     label: 'file storage',
     trace:
-      '\\bFILES_|TEST_S3_|(core|config|database)/files\\b|files\\.(config|schema|repository)|FileStorage|storage[_-]?key|StoredFile',
+      '\\bFILES_|TEST_S3_|(core|config|database)/files\\b|files\\.(config|schema|repository)|FileStorage|storage[_-]?key|StoredFile|modules/files\\b|FILE_(ERRORS|MESSAGES|PERMISSIONS|TYPES)\\b|filesRouter|[pP]roject-?[aA]ttachments?',
     only: [
       'src/config/files.config.ts',
       'src/config/files.config.test.ts',
@@ -85,10 +90,20 @@ export const FEATURES = {
       'src/core/files',
       'src/database/files',
       'src/database/schema/domain/files.schema.ts',
+      'src/modules/files',
       'test/helpers/file-storage-contract.ts',
       'test/helpers/s3-server.ts',
+      'test/helpers/sample-files.ts',
+      'test/files.e2e.test.ts',
       'test/integration/files.int.ts',
       'docs/standards/files.md',
+      'docs/api/files.md',
+    ],
+    examples: [
+      'src/modules/projects/project-attachments',
+      'src/database/schema/domain/project-attachments.schema.ts',
+      'test/integration/project-attachments.int.ts',
+      'docs/api/projects/project-attachments.md',
     ],
     scripts: [],
     envKeys: [],
@@ -254,8 +269,10 @@ export interface FeaturePlan {
 const isInNoTraceRoot = (file: string): boolean =>
   NO_TRACE_ROOTS.some((root) => (root.endsWith('/') ? file.startsWith(root) : file === root));
 
+const pathsOf = ({ only, examples = [] }: Feature): readonly string[] => [...only, ...examples];
+
 const isFeatureOnly = (file: string, feature: Feature): boolean =>
-  feature.only.some((path) => file === path || file.startsWith(`${path}/`));
+  pathsOf(feature).some((path) => file === path || file.startsWith(`${path}/`));
 
 /**
  * What setup does to `feature`, computed in memory. `pending` holds contents an earlier setup step
@@ -298,7 +315,7 @@ export const planFeature = (
     }
   }
 
-  const present = feature.only.filter((path) => existsSync(resolve(rootDir, path)));
+  const present = pathsOf(feature).filter((path) => existsSync(resolve(rootDir, path)));
   const packageJson = read('package.json');
   if (recordedFeatures(packageJson) !== undefined) {
     // An initialized project (setup recorded its origin): the markers are gone and the feature,

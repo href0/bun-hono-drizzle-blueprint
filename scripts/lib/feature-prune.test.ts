@@ -267,6 +267,23 @@ describe('planFeature (on a temporary tree)', () => {
     ]);
   });
 
+  it('a part inside an example goes with the feature, and may be gone before (setup removes examples first)', () => {
+    const app = '// files:start\nconst a = 1;\n// files:end';
+    const attachments = 'src/modules/projects/project-attachments';
+    const kept = tree({ 'src/app.ts': app, [`${attachments}/a.ts`]: 'fileStorage' }, [files]);
+    expect(planFeature(kept, files, false)).toMatchObject({
+      problems: [],
+      remove: [...files.only, attachments],
+    });
+
+    const removedBefore = tree({ 'src/app.ts': app }, [files]);
+    expect(planFeature(removedBefore, files, false)).toMatchObject({
+      problems: [],
+      remove: [...files.only],
+    });
+    expect(planFeature(removedBefore, files, true).problems).toEqual([]);
+  });
+
   it('a boilerplate without markers is drift; an initialized project is left alone', () => {
     expect(planFeature(tree({ 'src/app.ts': 'const a = 1;' }), partner, true).problems).toEqual([
       'no partner markers found in the boilerplate',

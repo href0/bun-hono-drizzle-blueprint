@@ -6,7 +6,10 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Added
 
-- **Files, a new optional feature** (D128, [files.md](docs/standards/files.md)): the contents of files on disk or S3 behind one interface (`src/core/files`), and the table `files` whose rows belong to the user who uploaded them (`src/database/files`). It asks for no setting: without `FILES_STORAGE` production runs as before and says in its log that files are switched off. No route uses it yet. New migration: `files`. A project of its own with a table `files` or a folder `src/core/files` takes this release with `--no-files` ([git-workflow.md](docs/standards/git-workflow.md) §1.2).
+- **Files, a new optional feature** (D128, [files.md](docs/standards/files.md)): the contents of files on disk or S3 behind one interface (`src/core/files`), and the table `files` whose rows belong to the user who uploaded them (`src/database/files`). It asks for no setting: without `FILES_STORAGE` production runs as before and says in its log that files are switched off. New migrations: `files`, and `project_attachments` for the example. A project of its own with a table `files`, a folder `src/core/files` or `src/modules/files`, a route `/files` or a permission `files.create` takes this release with `--no-files` ([git-workflow.md](docs/standards/git-workflow.md) §1.2).
+- **Uploads** (D130, D133, [files.md](docs/standards/files.md) §5): `POST /files` takes a JPEG, PNG, WebP, PDF or XLSX as the request body, tells the type from the content, writes images anew without their metadata (at most 25 megapixels; two at a time, 20 more wait), and stores the file for its uploader (permission `files.create`). `FilesRepository.attach()` gives it to a record; the example `project-attachments` shows how (D131, D138). New settings with defaults: `FILES_MAX_BYTES`, `FILES_MAX_IMAGE_PIXELS`.
+- **A body limit per route** (D134): `BODY_LIMITS` in `src/app.ts`, an optional part of `buildApp()`. `describeEndpoint({ fileBody })` documents a body that is a file.
+- `ServiceUnavailableError` takes `retryAfterSeconds`, sent as `Retry-After` like that of a 429.
 - `bun run setup --no-files`, a question of the wizard, and `bun run feature:enable files`.
 
 ### Changed

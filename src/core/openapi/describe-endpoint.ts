@@ -14,7 +14,7 @@ const ERROR_DESCRIPTIONS = {
   403: 'Authenticated but not allowed',
   404: 'Resource not found',
   409: 'Conflicts with the current state',
-  413: 'Request body over HTTP_BODY_LIMIT_BYTES',
+  413: 'Request body over HTTP_BODY_LIMIT_BYTES, or over the limit of this route',
   429: 'Rate limit exceeded; retry after the Retry-After header',
   500: 'Unexpected server error (details are never exposed)',
   502: 'An upstream service failed',
@@ -89,6 +89,14 @@ export interface EndpointDoc {
    * `validate()`, 401 / 403 by the authentication and role middlewares.
    */
   errors?: readonly ErrorSpec[];
+  /**
+   * The body is a file and not JSON (D130): the types it may have, and what a client must know
+   * about it. The route reads `c.req.raw.body` itself; `validate()` takes no `body` then. Adds 413.
+   */
+  fileBody?: {
+    readonly contentTypes: readonly [string, ...string[]];
+    readonly description: string;
+  };
 }
 
 const json = (
@@ -167,6 +175,21 @@ const contractOf = (doc: EndpointDoc, errors: readonly ErrorSpec[]): EndpointCon
   };
 };
 
+const fileRequestBody = ({
+  contentTypes,
+  description,
+}: NonNullable<EndpointDoc['fileBody']>): {
+  required: true;
+  description: string;
+  content: Record<string, { schema: { type: 'string'; format: 'binary' } }>;
+} => ({
+  required: true,
+  description,
+  content: Object.fromEntries(
+    contentTypes.map((type) => [type, { schema: { type: 'string', format: 'binary' } }]),
+  ),
+});
+
 const envelopeOf = (response: EndpointDoc['response']): z.ZodType => {
   if ('data' in response) return successEnvelope(response.data);
   if ('cursorItem' in response) return cursorEnvelope(response.cursorItem);
@@ -181,13 +204,18 @@ const envelopeOf = (response: EndpointDoc['response']): z.ZodType => {
  */
 export const describeEndpoint = (doc: EndpointDoc): MiddlewareHandler => {
   const envelope = envelopeOf(doc.response);
-  const errors: readonly ErrorSpec[] = [...(doc.errors ?? []), ...ALWAYS_POSSIBLE];
+  const errors: readonly ErrorSpec[] = [
+    ...(doc.errors ?? []),
+    ...(doc.fileBody === undefined ? [] : [413 as const]),
+    ...ALWAYS_POSSIBLE,
+  ];
   const documented = documentErrors(errors);
 
   const middleware = describeRoute({
     tags: doc.tags,
     summary: doc.summary,
     ...(doc.description === undefined ? {} : { description: doc.description }),
+    ...(doc.fileBody === undefined ? {} : { requestBody: fileRequestBody(doc.fileBody) }),
     responses: {
       ...documented.responses,
       ...Object.fromEntries(

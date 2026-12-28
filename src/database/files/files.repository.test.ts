@@ -50,6 +50,41 @@ describe('FilesRepository (Unit)', () => {
     expect(recorder.statements.at(0)?.params).toContain(OWNER);
   });
 
+  describe('attach() (D131)', () => {
+    const upload = {
+      id: FILE,
+      storageKey: '2026/12/key',
+      originalName: 'laporan.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 7,
+      sha256: 'a'.repeat(64),
+      attachedAt: null,
+      createdAt: Temporal.Instant.from('2026-12-27T03:00:00Z'),
+      updatedAt: Temporal.Instant.from('2026-12-27T03:00:00Z'),
+      createdBy: `user:${OWNER}`,
+      updatedBy: `user:${OWNER}`,
+      deletedAt: null,
+      ownerId: OWNER,
+    } satisfies StoredFile;
+    const at = Temporal.Instant.from('2026-12-27T04:00:00Z');
+    const attach = (...found: StoredFile[]) => {
+      recorder.respondWith(found.map((file) => rowOf(files, file)));
+      return asUser(OWNER, () => repository.attach(FILE));
+    };
+
+    it('locks the file of the signed-in user before it looks at it', async () => {
+      expect(await attach()).toEqual({ refused: 'not_found' });
+      expect(recorder.statements.at(1)?.sql).toMatch(/"owner_id" = .* for update$/);
+      expect(recorder.statements.at(1)?.params).toContain(OWNER);
+    });
+
+    it('refuses a deleted file like a missing one, and a file that is used', async () => {
+      expect(await attach({ ...upload, deletedAt: at })).toEqual({ refused: 'not_found' });
+      expect(await attach({ ...upload, attachedAt: at })).toEqual({ refused: 'already_attached' });
+      expect(recorder.statements.some(({ sql }) => sql.startsWith('update'))).toBe(false);
+    });
+  });
+
   it('refuses to work without a signed-in user', async () => {
     const error: unknown = await repository.findById(FILE).catch((reason: unknown) => reason);
     expect(String(error)).toContain('without a signed-in user');

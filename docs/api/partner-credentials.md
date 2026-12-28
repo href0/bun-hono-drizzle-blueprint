@@ -284,7 +284,7 @@ Pesan: `Kredensial partner berhasil dibuat; simpan API key dan secret sekarang, 
 | 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
 | 403 | `ERR_PERMISSION_FORBIDDEN` | Pengguna tidak memiliki permission yang dibutuhkan endpoint ini |
 | 409 | `ERR_CONFLICT` | Bentrok dengan data yang ada (mis. nilai unik sudah dipakai) |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
 
@@ -376,7 +376,7 @@ Pesan: `Kredensial partner berhasil dibuat; simpan API key dan secret sekarang, 
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",
@@ -703,7 +703,7 @@ Pesan: `Kredensial partner berhasil diperbarui` (en: `Partner credential updated
 | 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
 | 403 | `ERR_PERMISSION_FORBIDDEN` | Pengguna tidak memiliki permission yang dibutuhkan endpoint ini |
 | 404 | `ERR_NOT_FOUND` | Data tidak ditemukan |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
 
@@ -795,7 +795,7 @@ Pesan: `Kredensial partner berhasil diperbarui` (en: `Partner credential updated
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",

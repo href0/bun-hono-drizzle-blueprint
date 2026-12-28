@@ -33,6 +33,7 @@ The full setup:
    |---|---|
    | Header + detail | `src/modules/orders` (with `order_items`) |
    | Dependent modules | `src/modules/projects` and its `project-tasks/` (1:N), `project-budgets/` (1:1), `project-comments/` (1:N, cursor list) |
+   | Files attached to a record | `src/modules/projects/project-attachments/` | <!-- files -->
    | Vendor webhook | `src/integrations/demo-pay` + `src/modules/payment-notifications`, `DEMO_PAY_*` |
    | Outbound adapter | `src/integrations/jsonplaceholder` + `src/modules/user-posts` (`/users/:id/external-posts`), `JSONPLACEHOLDER_*` |
 
@@ -124,7 +125,7 @@ A project that never needs one can start without it. Both work the same way (§4
 
 ### 4.1 What the options remove
 
-`--no-files` removes the `only` paths of the `files` entry in `FEATURES` (`src/core/files`, `src/database/files`, the table `files`, its configuration and tests, the standard `files.md`), its marked regions (startup check, `Dockerfile`, compose, CI, documents) and the `FILES_*` settings. `--no-partner`:
+`--no-files` removes the `only` paths of the `files` entry in `FEATURES` (`src/core/files`, `src/database/files`, `src/modules/files`, the table `files`, the example `project-attachments`, its configuration and tests, the standard `files.md`), its marked regions (startup check, `Dockerfile`, compose, CI, documents) and the `FILES_*` settings. `--no-partner`:
 
 | What | Where |
 |---|---|

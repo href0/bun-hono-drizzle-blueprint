@@ -1,8 +1,11 @@
 import { Hono } from 'hono';
 import packageJson from '../package.json';
 import { appConfig } from './config';
+// files:start
+import { uploadConfig } from './config';
+// files:end
 import { buildApp } from './core/app';
-import type { WebhookVendor } from './core/middlewares';
+import type { RouteBodyLimit, WebhookVendor } from './core/middlewares';
 // partner:start
 import { partnerChannel } from './core/partner';
 // partner:end
@@ -22,6 +25,9 @@ import { partnerCredentialsService } from './modules/partner-credentials/partner
 import { partnerGatewayRoutes } from './modules/partner-gateway/partner-gateway.partner.routes';
 // partner:end
 import { userRoutes } from './modules/users/users.routes';
+// files:start
+import { filesRouter } from './modules/files/files.routes';
+// files:end
 // Example outbound module (JSONPlaceholder → /users/:id/external-posts): removed by `bun run setup <name>` unless --keep-examples.
 import { userPostRoutes } from './modules/user-posts/user-posts.routes';
 // Example module (header + detail): removed by `bun run setup <name>` unless --keep-examples.
@@ -43,6 +49,12 @@ import {
   projectCommentsParentRouter,
   projectCommentsRouter,
 } from './modules/projects/project-comments/project-comments.routes';
+// files:start
+import {
+  projectAttachmentsParentRouter,
+  projectAttachmentsRouter,
+} from './modules/projects/project-attachments/project-attachments.routes';
+// files:end
 // scaffold:imports — `bun run scaffold` adds module and vendor imports above this line; keep it.
 
 /**
@@ -71,6 +83,16 @@ export const INBOUND_CHANNELS: readonly InboundChannel[] = [
  */
 export const PUBLIC_ROUTES: readonly PublicRoute[] = [...AUTH_PUBLIC_ROUTES];
 
+/**
+ * Versioned routes whose body may have another size than `HTTP_BODY_LIMIT_BYTES` (D134), relative
+ * to `<API_BASE_PATH>/v1`. Their body is not held in memory: the handler reads it piece by piece.
+ */
+export const BODY_LIMITS: readonly RouteBodyLimit[] = [
+  // files:start
+  { method: 'POST', path: '/files', maxBytes: uploadConfig.maxBytes },
+  // files:end
+];
+
 export interface AppOptions {
   /**
    * Resolves a user's effective permissions for `requirePermission()` (D49); default: the RBAC
@@ -94,6 +116,9 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
   v1.route('/users', rbacUserAccessRouter);
   v1.route('/me', rbacMeRouter);
   v1.route('/users', userPostRoutes);
+  // files:start
+  v1.route('/files', filesRouter);
+  // files:end
   // partner:start
   v1.route('/partner-credentials', partnerCredentialRoutes);
   v1.route('/partner', partnerGatewayRoutes);
@@ -106,6 +131,10 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
   v1.route('/project-budgets', projectBudgetsRouter);
   v1.route('/projects/:projectId/comments', projectCommentsParentRouter);
   v1.route('/project-comments', projectCommentsRouter);
+  // files:start
+  v1.route('/projects/:projectId/attachments', projectAttachmentsParentRouter);
+  v1.route('/project-attachments', projectAttachmentsRouter);
+  // files:end
   // scaffold:v1-routes — `bun run scaffold` adds versioned routes above this line; keep it.
 
   // Receivers of the vendors above: each runs behind its vendor's verifier
@@ -126,5 +155,6 @@ export const createApp = ({ permissionLookup = rbacLookup }: AppOptions = {}): H
     publicRoutes: PUBLIC_ROUTES,
     v1Routes: v1,
     permissionLookup,
+    bodyLimits: BODY_LIMITS,
   });
 };

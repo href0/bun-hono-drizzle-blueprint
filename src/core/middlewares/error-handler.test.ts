@@ -114,10 +114,14 @@ describe('globalErrorHandler — error envelope contract', () => {
     ]);
   });
 
-  it('should set Retry-After for rate-limited responses', async () => {
-    const { res } = await call(new TooManyRequestsError('Slow down', { retryAfterSeconds: 12.2 }));
+  it('should set Retry-After on a 429 and a 503 that say how long to wait', async () => {
+    const limited = await call(new TooManyRequestsError('Slow down', { retryAfterSeconds: 12.2 }));
+    const busy = await call(new ServiceUnavailableError('Busy', { retryAfterSeconds: 5 }));
+    const down = await call(new ServiceUnavailableError());
 
-    expect(res.headers.get('Retry-After')).toBe('13');
+    expect(limited.res.headers.get('Retry-After')).toBe('13');
+    expect(busy.res.headers.get('Retry-After')).toBe('5');
+    expect(down.res.headers.has('Retry-After')).toBe(false);
   });
 
   it('should hide the message and details of internal errors', async () => {

@@ -69,7 +69,7 @@ Pesan: `Signature partner valid; body diterima` (en: `Partner signature verified
 | 401 | `ERR_PARTNER_SIGNATURE_INVALID` | Signature partner tidak cocok |
 | 403 | `ERR_PARTNER_IP_FORBIDDEN` | IP pemanggil tidak ada di `ip_whitelist` partner |
 | 403 | `ERR_PARTNER_ROUTE_FORBIDDEN` | Route tidak termasuk `allowed_routes` partner (atau khusus partner lain) |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
 
@@ -142,7 +142,7 @@ Pesan: `Signature partner valid; body diterima` (en: `Partner signature verified
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",
