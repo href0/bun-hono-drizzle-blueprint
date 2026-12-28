@@ -93,7 +93,7 @@ One factory serves `src/index.ts` and every e2e test, so tests run the productio
  2. loggerMiddleware()    request in/out log
  3. secureHeaders()       security headers
  4. cors()                only when CORS_ORIGINS is set (empty = no CORS headers)
- 5. bodySizeLimit()       413 in the standard envelope
+ 5. bodySizeLimits()      413 in the standard envelope; routes of BODY_LIMITS have their own
  6. rateLimit()           global per IP (Redis, fail-open) — except health and the self-authenticated prefixes;
     rejectionLimit()      on the self-authenticated prefixes: per IP only 401/403 answers count
  7. health                public, outside /v1
@@ -387,6 +387,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R100 | The server starts only on a database that has run every migration of the code, and names what is missing; one that is ahead is accepted (D116–D118, [database.md](docs/standards/database.md) §4). Migrations stay in the order they were generated: `db:migrate` refuses one the migrator would pass over | [test:migration-gaps] [test:startup] [test:migrate] [test:migrations] |
 | R101 | The content of a file is stored and read only through `FileStorage`, under a key `newStorageKey()` made: any other key is refused before a storage sees it, and every kind of storage passes the same set of tests (D129, [files.md](docs/standards/files.md) §1). Files are an optional feature that nothing else in `src/core` and `src/database` imports (D128) | [test:disk-storage] [test:storage-key] [test:files] [depcruise:core-without-files] | <!-- files -->
 <!-- no-files: | R101 | File storage: removed by `bun run setup --no-files` (D128) — no table, no storage | [review-only] | -->
+| R102 | A request body has one size limit, `HTTP_BODY_LIMIT_BYTES`; only a route in `BODY_LIMITS` (`src/app.ts`) has another, and its body is counted while it is read instead of held in memory, because the limit comes before the login (D134, [bootstrap.md](docs/standards/bootstrap.md) §3) | [test:body-limit] |
 
 ---
 

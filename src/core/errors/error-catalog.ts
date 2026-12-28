@@ -158,8 +158,8 @@ export const ERROR_CATALOG: Readonly<Record<PlatformErrorCode, ErrorCodeEntry>> 
     status: 413,
     type: TYPE.PAYLOAD_TOO_LARGE,
     meaning: {
-      id: 'Body melebihi `HTTP_BODY_LIMIT_BYTES`',
-      en: 'The body is over `HTTP_BODY_LIMIT_BYTES`',
+      id: 'Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada',
+      en: 'The body is over `HTTP_BODY_LIMIT_BYTES`, or over the limit of the route if it has its own',
     },
   },
   [CODE.RATE_LIMITED]: {

@@ -75,7 +75,7 @@ Pesan: `Notifikasi pembayaran diterima` (en: `Payment notification received`) ·
 | 400 | `ERR_INVALID_JSON` | Body bukan JSON yang valid |
 | 400 | `ERR_NON_SNAKE_CASE_KEY` | Key body / query bukan snake_case (`field` = key seperti dikirim) |
 | 401 | `ERR_WEBHOOK_SIGNATURE_INVALID` | Signature webhook vendor tidak ada atau tidak cocok |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
 
@@ -129,7 +129,7 @@ Pesan: `Notifikasi pembayaran diterima` (en: `Payment notification received`) ·
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",

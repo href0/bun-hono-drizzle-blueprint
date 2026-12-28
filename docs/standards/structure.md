@@ -47,12 +47,12 @@ src/
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
 │   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, decimal.dto.ts (decimalField), list-query.dto.ts (sort, q, filters of a list — http-contract.md §8), cursor-query.dto.ts (the same with a cursor, D120)
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
-│   ├── files/                   # Contents of files, a feature of its own (D128): FileStorage on disk or S3, newStorageKey(), the check at startup (files.md) <!-- files -->
+│   ├── files/                   # Contents of files, a feature of its own (D128): FileStorage on disk or S3, newStorageKey(), the check at startup; upload/ receives a file and checks its content (files.md) <!-- files -->
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
 │   ├── lifecycle/               # graceful-shutdown.ts: running requests finish within a limit, then the resources close (D85)
 │   ├── logger/                  # Pino logger with redaction; error-serializer.ts: errors without query values, safeErrorMessage()
-│   ├── middlewares/             # requestContext, clientIp, cors, bodySizeLimit, rateLimit, csrfProtection, authenticate, webhookAuth, permissionContext / requirePermission / requireSelfOrPermission / allowAnyUser, validate, globalErrorHandler, …
+│   ├── middlewares/             # requestContext, clientIp, cors, bodySizeLimits, rateLimit, csrfProtection, authenticate, webhookAuth, permissionContext / requirePermission / requireSelfOrPermission / allowAnyUser, validate, globalErrorHandler, …
 │   ├── openapi/                 # describeEndpoint, envelope schemas, OpenAPI document + Scalar UI (<base>/docs), contract guard (NODE_ENV=test)
 │   ├── partner/                 # The partner gateway, a feature of its own (D104): partnerChannel() for INBOUND_CHANNELS, partnerAuth(), currentPartner() / requirePartner(), API keys and secret cipher, its error codes, messages and cache keys <!-- partner -->
 │   ├── response/                # ApiResponse (success envelope), error envelope builder
@@ -102,6 +102,7 @@ src/
 │   │   ├── project-tasks/       # Example dependent 1:N (/api/v1/projects/:projectId/tasks, /api/v1/project-tasks/:id)
 │   │   ├── project-budgets/     # Example dependent 1:1 (/api/v1/projects/:projectId/budget, /api/v1/project-budgets/:id)
 │   │   ├── project-comments/    # Example dependent 1:N with a cursor list (/api/v1/projects/:projectId/comments, /api/v1/project-comments/:id)
+│   │   ├── project-attachments/ # Example dependent that attaches files (/api/v1/projects/:projectId/attachments, /api/v1/project-attachments/:id) <!-- files -->
 │   ├── rbac/                    # rbac.service.ts = effective permissions of a user, cached per user, and `forget` (D52–D53, D63); rbac-access.service.ts = every change of roles / role mappings / per-user grants, per item and the checklist replaces (D68–D75); admin API /roles + /permissions (rbac-roles.*, rbac-permissions.*), /users/:id/roles + /users/:id/permissions (rbac-user-access.*), GET /me/permissions (rbac-me.routes.ts); rbac-replace.* = the checklist replace (diffIds, body and answer schemas, D72); rbac-grant-guard.util.ts = no escalation (giving and taking), super_admin only by a super admin; rbac-scope.util.ts = the one filter of every RBAC query (D56)
 │   ├── user-posts/              # Example module consuming an outbound adapter (/api/v1/users/:id/external-posts) (removed by `bun run setup` unless --keep-examples)
 │   └── users/                   # Reference standalone-table module (/api/v1/users)
@@ -115,7 +116,7 @@ src/
 │       └── *.test.ts            # Co-located unit tests
 │
 ├── utils/                       # Pure functions (datetime, exact decimals, crypto, secret cipher, case converter, ip/route match, record diff, …)
-├── app.ts                       # createApp(): the parts of this project for buildApp(): versioned router, webhook receivers, WEBHOOK_VENDORS, INBOUND_CHANNELS, PUBLIC_ROUTES; `// scaffold:*` markers = where `bun run scaffold` registers
+├── app.ts                       # createApp(): the parts of this project for buildApp(): versioned router, webhook receivers, WEBHOOK_VENDORS, INBOUND_CHANNELS, PUBLIC_ROUTES, BODY_LIMITS; `// scaffold:*` markers = where `bun run scaffold` registers
 ├── permissions.ts               # PERMISSION_REGISTRY: `<CONST>.all` of every `<module>.permissions.ts` (D47–D49), synced into the database; `// scaffold:permission*` markers = where `bun run scaffold` registers
 └── index.ts                     # Bun.serve, startup checks, graceful shutdown
 ```
@@ -128,9 +129,11 @@ test/
 ├── helpers/                     # sql-recorder.ts (+ sql-recorder.test.ts; SQL recorder), table-conventions.ts (+ table-conventions.test.ts; schemaViolations(): the table conventions, R25), repository-fixtures.ts (generic test tables), auth-fakes.ts (in-memory auth repositories), authorized-app.ts (createTestApp + authorize: tokens and permissions for contract tests), signed-in.ts (+ signed-in.test.ts; signedIn(grant) for a router on a bare Hono, asUser(id, fn) for a scoped repository), sample-project.ts and sample-config.ts (a project that extends the platform; run by extension-points.test.ts in a process of its own, never imported), integration.ts (asActor, rejectionOf, unique, runProcess, resetMigrationTable for test:int)
 │   ├── file-storage-contract.ts # describeFileStorage(): one set of tests for every kind of storage (D129) <!-- files -->
 │   ├── s3-server.ts             # an S3 server in memory for the unit tests <!-- files -->
+│   ├── sample-files.ts          # small real files made in code: images, a photo with its place, ZIP and PDF <!-- files -->
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, migrate, shutdown, startup, redis, auth, rbac, projects (example), … (*.int.ts)
-│   ├── files.int.ts             # both storages under one contract, and the files of two users <!-- files -->
+│   ├── files.int.ts             # both storages under one contract, the files of two users, uploads that break off <!-- files -->
+│   ├── project-attachments.int.ts # example: files attached to a project, by two users and at the same moment <!-- files -->
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
 ├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel, webhook vendor, cache prefix, public routes and tables without editing src/core, on the real pipeline (D101–D106)

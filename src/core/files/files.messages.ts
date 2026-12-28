@@ -5,4 +5,24 @@ export const FILE_MESSAGES = {
     id: 'Penyimpanan berkas sedang tidak tersedia',
     en: 'File storage is not available at the moment',
   },
+  TYPE_UNSUPPORTED: {
+    id: 'Isi berkas tidak dikenali. Yang diterima: JPEG, PNG, WebP, PDF, dan XLSX',
+    en: 'The content of the file is not supported. Accepted: JPEG, PNG, WebP, PDF and XLSX',
+  },
+  IMAGE_TOO_LARGE: {
+    id: 'Ukuran gambar terlalu besar. Perkecil lebar dan tingginya, lalu unggah lagi',
+    en: 'The image is too large. Reduce its width and height, then upload it again',
+  },
+  IMAGES_BUSY: {
+    id: 'Server sedang memproses banyak gambar. Coba lagi beberapa saat lagi',
+    en: 'The server is processing many images. Try again in a moment',
+  },
+  UPLOAD_INCOMPLETE: {
+    id: 'Berkas tidak diterima seluruhnya. Unggah lagi',
+    en: 'The file did not arrive completely. Upload it again',
+  },
+  ALREADY_ATTACHED: {
+    id: 'Berkas sudah dipakai data lain. Unggah lagi untuk memakainya di sini',
+    en: 'Another record already uses the file. Upload it again to use it here',
+  },
 } as const satisfies Record<string, LocalizedMessage>;

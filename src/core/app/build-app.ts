@@ -6,7 +6,7 @@ import { I18N_MESSAGES } from '../i18n';
 import {
   asyncHandler,
   authenticate,
-  bodySizeLimit,
+  bodySizeLimits,
   corsMiddleware,
   globalErrorHandler,
   isUnderPath,
@@ -18,6 +18,7 @@ import {
   requestContextMiddleware,
   requireVerifiedWebhook,
   webhookAuth,
+  type RouteBodyLimit,
   type WebhookVendor,
 } from '../middlewares';
 import {
@@ -41,8 +42,8 @@ const serviceInfoSchema = z.object({
 });
 
 /**
- * What a project states about its application (D106). Every part is required: one that is forgotten
- * is a type error, not a route that is missing or open.
+ * What a project states about its application (D106). Every part that opens or closes a route is
+ * required: one that is forgotten is a type error, not a route that is missing or open.
  */
 export interface AppParts {
   /** Title, version and description: the OpenAPI document and `GET /`. */
@@ -61,6 +62,11 @@ export interface AppParts {
   v1Routes: Hono;
   /** Resolves a user's effective permissions for `requirePermission()` (D49). */
   permissionLookup: PermissionLookup;
+  /**
+   * Versioned routes whose body may have another size than `HTTP_BODY_LIMIT_BYTES` (D134). Left
+   * out = none: every route has the general limit.
+   */
+  bodyLimits?: readonly RouteBodyLimit[];
 }
 
 /**
@@ -76,6 +82,7 @@ export const buildApp = ({
   publicRoutes,
   v1Routes,
   permissionLookup,
+  bodyLimits = [],
 }: AppParts): Hono => {
   const app = new Hono();
   const basePath = appConfig.API_BASE_PATH;
@@ -98,8 +105,8 @@ export const buildApp = ({
     app.use('*', corsMiddleware(httpConfig.CORS_ORIGINS));
   }
 
-  // 5. Body size limit → 413 in the standard error envelope
-  app.use('*', bodySizeLimit(httpConfig.HTTP_BODY_LIMIT_BYTES));
+  // 5. Body size limit → 413 in the standard error envelope; a route of `bodyLimits` has its own
+  app.use('*', bodySizeLimits(httpConfig.HTTP_BODY_LIMIT_BYTES, v1Path, bodyLimits));
 
   // 6. Global rate limit per trusted client IP (Redis, fail-open). Exempt: probes, and the
   //    self-authenticated prefixes — per IP only their refused attempts are limited

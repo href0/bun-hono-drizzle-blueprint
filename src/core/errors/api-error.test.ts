@@ -50,7 +50,8 @@ describe('ApiError hierarchy (Unit)', () => {
     expect(error.details).toEqual([{ field: 'body', message: 'Malformed JSON' }]);
   });
 
-  it('TooManyRequestsError should carry retryAfterSeconds', () => {
+  it('TooManyRequestsError and ServiceUnavailableError should carry retryAfterSeconds', () => {
+    expect(new ServiceUnavailableError('Busy', { retryAfterSeconds: 5 }).retryAfterSeconds).toBe(5);
     expect(new TooManyRequestsError('Slow down', { retryAfterSeconds: 30 }).retryAfterSeconds).toBe(
       30,
     );

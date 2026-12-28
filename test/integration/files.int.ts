@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFileStorage, newStorageKey } from '../../src/core/files';
+import { createApp } from '../../src/app';
+import { signAccessToken } from '../../src/core/security/jwt';
+import { db } from '../../src/database/connection';
+import { files } from '../../src/database/schema';
 import { FilesRepository } from '../../src/database/files/files.repository';
 import { isUniqueViolation } from '../../src/database';
 import { hasSqlState } from '../../src/database/unique-violation';
@@ -128,6 +133,67 @@ describe('files belong to the user who uploaded them (D107)', () => {
       asUser(ada, () => repository.create(upload({ sizeBytes: -1 }))),
     );
     expect(hasSqlState(error, '23514')).toBe(true);
+  });
+});
+
+describe('an upload that breaks off (D130)', () => {
+  // A client that goes away is only seen on a real connection.
+  const app = createApp({
+    permissionLookup: () => Promise.resolve({ superAdmin: true, permissions: [] }),
+  });
+  let server: ReturnType<typeof Bun.serve>;
+  let head = '';
+  const answered: number[] = [];
+
+  beforeAll(async () => {
+    const user = await asActor(() =>
+      new UsersRepository().create({
+        email: `${unique('cut')}@example.com`,
+        fullName: 'Uploader',
+        passwordHash: 'not-a-real-hash',
+      }),
+    );
+    const { token } = await signAccessToken({ userId: user.id });
+    head = `POST /api/v1/files?file_name=cut.pdf HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${token}\r\n`;
+    server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: async (request) => {
+        const response = await app.fetch(request);
+        answered.push(response.status);
+        return response;
+      },
+    });
+  });
+  afterAll(() => server.stop(true));
+
+  it.each([
+    ['with a declared length', 'Content-Length: 1000000', (part: string) => part],
+    [
+      'without one',
+      'Transfer-Encoding: chunked',
+      (part: string) => `${part.length.toString(16)}\r\n${part}\r\n`,
+    ],
+  ])('%s leaves no row and no temporary file', async (_title, header, framed) => {
+    const temporary = (): string[] => readdirSync(tmpdir()).filter((name) => /^upload-/.test(name));
+    const before = temporary();
+    const rows = await db.$count(files);
+    const answers = answered.length;
+
+    // What arrived is a PDF by itself: only the end of the connection says that something is missing.
+    const socket = connect(server.port ?? 0, '127.0.0.1');
+    socket.on('error', () => undefined);
+    socket.write(`${head}${header}\r\n\r\n${framed(`%PDF-1.7\n${'x'.repeat(5000)}`)}`);
+    for (let wait = 0; wait < 100 && temporary().length === before.length; wait += 1) {
+      await Bun.sleep(20);
+    }
+    expect(temporary().length).toBe(before.length + 1);
+    socket.destroy();
+    for (let wait = 0; wait < 100 && answered.length === answers; wait += 1) await Bun.sleep(20);
+
+    expect(answered.at(-1)).toBe(400);
+    expect(temporary()).toEqual(before);
+    expect(await db.$count(files)).toBe(rows);
   });
 });
 

@@ -3,6 +3,7 @@ import { uniqueSymbol } from 'hono-openapi';
 import { z } from 'zod';
 import { builtInMessage } from '../../config/platform';
 import { findNonSnakeCaseKeys, snakeToCamelCasePreserving } from '../../utils/case-converter.util';
+import { ApiError } from '../errors/api-error';
 import { APP_ERROR_CODES } from '../errors/error-codes';
 import { ValidationError } from '../errors/validation.error';
 import { I18N_MESSAGES } from '../i18n/messages';
@@ -125,7 +126,9 @@ const parseRequestBody = async (c: Context): Promise<unknown> => {
 
   try {
     return (await c.req.json()) as unknown;
-  } catch {
+  } catch (error: unknown) {
+    // A body over the limit of its route fails while it is read (413): that is not malformed JSON.
+    if (error instanceof ApiError) throw error;
     throw new ValidationError(I18N_MESSAGES.INVALID_JSON_BODY, {
       code: APP_ERROR_CODES.INVALID_JSON,
       details: [{ field: 'body', message: I18N_MESSAGES.INVALID_JSON_DETAIL }],

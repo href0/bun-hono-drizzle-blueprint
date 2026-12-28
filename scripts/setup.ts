@@ -215,15 +215,17 @@ const EXAMPLE_MODULES: ExampleModule[] = [
   },
   {
     label:
-      'projects + project-tasks (1:N) + project-budgets (1:1) + project-comments (cursor list) (dependent modules example)',
+      'projects + project-tasks (1:N) + project-budgets (1:1) + project-comments (cursor list) + project-attachments (files) (dependent modules example)',
     paths: [
       'src/modules/projects',
       'src/database/schema/domain/projects.schema.ts',
       'src/database/schema/domain/project-tasks.schema.ts',
       'src/database/schema/domain/project-budgets.schema.ts',
       'src/database/schema/domain/project-comments.schema.ts',
+      'src/database/schema/domain/project-attachments.schema.ts',
       'test/projects.e2e.test.ts',
       'test/integration/projects.int.ts',
+      'test/integration/project-attachments.int.ts',
     ],
     lines: [
       { file: 'src/database/schema/domain/index.ts', line: "export * from './projects.schema';" },
@@ -238,6 +240,10 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       {
         file: 'src/database/schema/domain/index.ts',
         line: "export * from './project-comments.schema';",
+      },
+      {
+        file: 'src/database/schema/domain/index.ts',
+        line: "export * from './project-attachments.schema';",
       },
       {
         file: 'src/app.ts',
@@ -259,6 +265,10 @@ const EXAMPLE_MODULES: ExampleModule[] = [
         file: 'src/app.ts',
         line: "import {\n  projectCommentsParentRouter,\n  projectCommentsRouter,\n} from './modules/projects/project-comments/project-comments.routes';",
       },
+      {
+        file: 'src/app.ts',
+        line: "import {\n  projectAttachmentsParentRouter,\n  projectAttachmentsRouter,\n} from './modules/projects/project-attachments/project-attachments.routes';",
+      },
       { file: 'src/app.ts', line: "  v1.route('/projects', projectsRouter);" },
       {
         file: 'src/app.ts',
@@ -275,6 +285,23 @@ const EXAMPLE_MODULES: ExampleModule[] = [
         line: "  v1.route('/projects/:projectId/comments', projectCommentsParentRouter);",
       },
       { file: 'src/app.ts', line: "  v1.route('/project-comments', projectCommentsRouter);" },
+      {
+        file: 'src/app.ts',
+        line: "  v1.route('/projects/:projectId/attachments', projectAttachmentsParentRouter);",
+      },
+      {
+        file: 'src/app.ts',
+        line: "  v1.route('/project-attachments', projectAttachmentsRouter);",
+      },
+      {
+        file: 'src/permissions.ts',
+        line: "import { PROJECT_ATTACHMENT_PERMISSIONS } from './modules/projects/project-attachments/project-attachments.permissions';",
+      },
+      { file: 'src/permissions.ts', line: '  ...PROJECT_ATTACHMENT_PERMISSIONS.all,' },
+      {
+        file: 'docs/standards/structure.md',
+        line: '│   │   ├── project-attachments/ # Example dependent that attaches files (/api/v1/projects/:projectId/attachments, /api/v1/project-attachments/:id) <!-- files -->',
+      },
       {
         file: 'src/permissions.ts',
         line: [

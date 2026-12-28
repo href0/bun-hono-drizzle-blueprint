@@ -76,7 +76,7 @@ Pesan: `Password berhasil diganti; sesi di perangkat lain diakhiri` (en: `Passwo
 | 401 | `ERR_AUTH_TOKEN_EXPIRED` | Access token kedaluwarsa: refresh lalu ulangi |
 | 401 | `ERR_AUTH_TOKEN_INVALID` | Access token tidak valid |
 | 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_AUTH_LOGIN_LOCKED` | Terlalu banyak percobaan login untuk email ini dari klien ini |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
@@ -131,7 +131,7 @@ Pesan: `Password berhasil diganti; sesi di perangkat lain diakhiri` (en: `Passwo
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",
@@ -247,7 +247,7 @@ Pesan: `Login berhasil` (en: `Logged in successfully`)
 | 400 | `ERR_NON_SNAKE_CASE_KEY` | Key body / query bukan snake_case (`field` = key seperti dikirim) |
 | 401 | `ERR_AUTH_INVALID_CREDENTIALS` | Email atau password salah (sengaja tidak dibedakan) |
 | 403 | `ERR_CSRF_ORIGIN_FORBIDDEN` | `Origin` tidak diizinkan untuk endpoint ber-cookie (CSRF) |
-| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES` |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
 | 429 | `ERR_AUTH_LOGIN_LOCKED` | Terlalu banyak percobaan login untuk email ini dari klien ini |
 | 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
 | 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
@@ -321,7 +321,7 @@ Pesan: `Login berhasil` (en: `Logged in successfully`)
 {
   "success": false,
   "status_code": 413,
-  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`",
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
   "error": {
     "type": "PAYLOAD_TOO_LARGE",
     "code": "ERR_PAYLOAD_TOO_LARGE",

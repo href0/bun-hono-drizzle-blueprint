@@ -51,7 +51,8 @@ const toApiError = (err: unknown): ApiError => {
 
 /** Serializes an `ApiError` into the standard error envelope (shared with the 404 handler). */
 export const sendError = (c: Context, error: ApiError): Response => {
-  if (error instanceof TooManyRequestsError && error.retryAfterSeconds !== undefined) {
+  const waits = error instanceof TooManyRequestsError || error instanceof ServiceUnavailableError;
+  if (waits && error.retryAfterSeconds !== undefined) {
     c.header('Retry-After', String(Math.ceil(error.retryAfterSeconds)));
   }
 

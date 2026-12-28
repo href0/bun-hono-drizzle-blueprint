@@ -18,3 +18,6 @@ export * from './projects.schema';
 export * from './project-tasks.schema';
 export * from './project-budgets.schema';
 export * from './project-comments.schema';
+// files:start
+export * from './project-attachments.schema';
+// files:end

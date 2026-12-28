@@ -92,7 +92,7 @@ Built in one place (`buildErrorBody()` in `src/core/response/error-response.ts`,
 - `details[].field` is always snake_case (`address.postal_code`); Zod field messages are not translated (known limitation).
 - A validation error lists at most the first 100 problems, and a field name over 200 characters is cut and ends in `…` (D96, `validate()`): every entry repeats the whole path, so without a bound a request of 29 KB took an answer of 24 MB, and as much in the log. A client that shows every mistake of a longer list validates it itself first.
 - A 500 (`InternalServerError` or an unknown error) never exposes its message or details — they are logged only.
-- A 429 with `retryAfterSeconds` sends `Retry-After`.
+- A 429 or 503 with `retryAfterSeconds` sends `Retry-After`.
 
 ## 5. Semantic errors
 
@@ -108,7 +108,7 @@ Business failures **throw** an `ApiError` subclass from `src/core/errors/`: `new
 | `ConflictError` | 409 | `CONFLICT` | `ERR_CONFLICT` | Unique value already taken — map `isUniqueViolation()` to it, never a 500 |
 | `PayloadTooLargeError` | 413 | `PAYLOAD_TOO_LARGE` | `ERR_PAYLOAD_TOO_LARGE` | Body over the limit |
 | `TooManyRequestsError` | 429 | `TOO_MANY_REQUESTS` | `ERR_RATE_LIMITED` (default) · `ERR_AUTH_LOGIN_LOCKED` | Global limit · refused attempts per IP on the self-authenticated prefixes · a caller's own quota (`rate_limit_rpm`) · too many login attempts per (email, IP); optional `retryAfterSeconds` |
-| `ServiceUnavailableError` | 503 | `SERVICE_UNAVAILABLE` | `ERR_SERVICE_UNAVAILABLE` | A core dependency (database) is down |
+| `ServiceUnavailableError` | 503 | `SERVICE_UNAVAILABLE` | `ERR_SERVICE_UNAVAILABLE` | A core dependency (database) is down, or the server is too busy for this work; optional `retryAfterSeconds` |
 | `ExternalServiceError(kind, message, { integration, details? })` | 502 / 504 | `EXTERNAL_SERVICE_ERROR` | `ERR_EXT_TIMEOUT` · `ERR_EXT_UNREACHABLE` · `ERR_EXT_ERROR` | Vendor failure; the vendor's status and body are never forwarded ([integrations.md](integrations.md)) |
 | `InternalServerError` | 500 | `INTERNAL_SERVER_ERROR` | `ERR_INTERNAL` | Broken invariant; its message is logged, never sent |
 

@@ -354,6 +354,16 @@ class ContractMarkdown {
     return get(get(get(this.r.deref(op.requestBody), 'content'), 'application/json'), 'schema');
   }
 
+  /** The media types of a body that is a file and not JSON (`fileBody`), and what to know of it. */
+  private fileBody(op: Json): { types: string[]; description: string } | undefined {
+    const body = this.r.deref(op.requestBody);
+    const content = get(body, 'content');
+    const types = isObject(content)
+      ? Object.keys(content).filter((type) => type !== 'application/json')
+      : [];
+    return types.length === 0 ? undefined : { types, description: asString(body.description) };
+  }
+
   private requestExample({ method, path, op }: Operation): string {
     const parameters = asArray(op.parameters).map((parameter) => this.r.deref(parameter));
     let url = path;
@@ -372,6 +382,8 @@ class ContractMarkdown {
     const body = this.bodySchema(op);
     if (body !== undefined)
       lines.push('Content-Type: application/json', '', json(this.r.example(body)));
+    const file = this.fileBody(op);
+    if (file !== undefined) lines.push(`Content-Type: ${file.types[0] ?? ''}`, '', '<isi berkas>');
     return codeBlock('http', lines.join('\n'));
   }
 
@@ -448,6 +460,11 @@ class ContractMarkdown {
         '|---|---|---|---|',
       );
       lines.push(...this.r.fieldRows(body), '');
+    }
+    const file = this.fileBody(op);
+    if (file !== undefined) {
+      const types = file.types.map((type) => `\`${type}\``).join(', ');
+      lines.push(`**Body** (isi berkas: ${types})`, '', file.description, '');
     }
     lines.push('**Contoh request**', '', this.requestExample(operation), '');
 

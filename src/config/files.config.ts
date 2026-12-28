@@ -56,6 +56,31 @@ const kindSchema = z.object({
   FILES_STORAGE: optionalText.pipe(z.enum(['disk', 's3']).optional()),
 });
 
+/** As much as `Bun.serve` accepts by default: more never reaches the application. */
+const MAX_BODY_BYTES = 128 * 1024 * 1024;
+
+const uploadSchema = z.object({
+  /** One uploaded file; every other request keeps `HTTP_BODY_LIMIT_BYTES` (D134). */
+  FILES_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(MAX_BODY_BYTES)
+    .default(10 * 1024 * 1024),
+  /** Width × height. An image takes about 10 bytes per pixel while it is written anew, two at a time. */
+  FILES_MAX_IMAGE_PIXELS: z.coerce.number().int().positive().default(25_000_000),
+});
+
+export interface UploadConfig {
+  maxBytes: number;
+  maxImagePixels: number;
+}
+
+export const buildUploadConfig = (source: EnvSource): UploadConfig => {
+  const parsed = parseEnv('files', uploadSchema, source);
+  return { maxBytes: parsed.FILES_MAX_BYTES, maxImagePixels: parsed.FILES_MAX_IMAGE_PIXELS };
+};
+
 /** Where the contents of files are kept. `none` = not configured: the file routes answer 503. */
 export type FilesConfig =
   | { storage: 'none' }
@@ -107,5 +132,7 @@ export const buildFilesConfig = (
     timeoutMs: s3.FILES_S3_TIMEOUT_MS,
   };
 };
+
+export const uploadConfig = configLoader.load(buildUploadConfig);
 
 export const filesConfig = configLoader.load((source) => buildFilesConfig(source, appConfig));
