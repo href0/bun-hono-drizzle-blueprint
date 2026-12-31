@@ -12,8 +12,13 @@ import {
 import { I18N_MESSAGES } from '../i18n/messages';
 import { asyncHandler, globalErrorHandler, requestContextMiddleware } from '../middlewares';
 import { documentsForbidden } from '../middlewares/require-permission';
-import { ApiResponse } from '../response';
-import { CONTRACT_CHECKS, errorViolation, successViolation } from './contract-guard';
+import { ApiResponse, DownloadResponse } from '../response';
+import {
+  CONTRACT_CHECKS,
+  downloadViolation,
+  errorViolation,
+  successViolation,
+} from './contract-guard';
 import { describeEndpoint } from './describe-endpoint';
 
 const CREATED = { id: 'Dibuat', en: 'Created' };
@@ -54,6 +59,43 @@ describe('contract guard (NODE_ENV=test)', () => {
         throw new NotFoundError();
       }),
     ).toBe(404);
+  });
+
+  it('a file passes with a type its route documents; JSON there, or a file elsewhere, is a 500', async () => {
+    const app = new Hono();
+    app.use('*', requestContextMiddleware());
+    let answer: () => ApiResponse | DownloadResponse = () => new ApiResponse(null, CREATED, 200);
+    app.get(
+      '/file',
+      describeEndpoint({
+        tags: ['Probe'],
+        summary: 'A file',
+        response: { status: 200, description: 'x', file: { contentTypes: ['application/pdf'] } },
+      }),
+      asyncHandler(() => Promise.resolve(answer())),
+    );
+    app.onError(globalErrorHandler);
+    const file = (contentType: string): DownloadResponse =>
+      new DownloadResponse({
+        contentType,
+        fileName: 'a.pdf',
+        disposition: 'inline',
+        stream: () => new Blob(['content']).stream(),
+      });
+
+    expect((await app.request('/file')).status).toBe(500);
+    answer = () => file('text/html');
+    expect((await app.request('/file')).status).toBe(500);
+    answer = () => file('application/pdf');
+    const sent = await app.request('/file');
+    expect([sent.status, await sent.text()]).toEqual([200, 'content']);
+    expect(Object.fromEntries(sent.headers)).toMatchObject({
+      'content-type': 'application/pdf',
+      'content-disposition': `inline; filename="a.pdf"; filename*=UTF-8''a.pdf`,
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'private, no-store',
+    });
+    expect(downloadViolation('x/y')).toBeUndefined();
   });
 
   it('turns an undocumented status, message or error code into a 500', async () => {

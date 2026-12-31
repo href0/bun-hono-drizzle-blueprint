@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { rmSync } from 'node:fs';
+import { HERMETIC_ENV } from '../../../../test/setup/hermetic-env';
 import { logger } from '../../logger';
 import { createFileStorage, fileStorage, reportFileStorage } from './create-storage';
 import { newStorageKey } from './storage-key';
@@ -42,6 +44,10 @@ describe('reportFileStorage (at startup)', () => {
   const spies = { info: spyOn(logger, 'info'), warn: spyOn(logger, 'warn') };
   afterEach(() => {
     for (const spy of Object.values(spies)) spy.mockClear();
+  });
+  // The check creates the folder.
+  afterAll(() => {
+    rmSync(HERMETIC_ENV.FILES_DISK_PATH, { recursive: true, force: true });
   });
 
   it('says that files can be stored', async () => {

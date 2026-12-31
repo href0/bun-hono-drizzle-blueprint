@@ -234,6 +234,18 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
       },
     ],
   },
+  // files:start
+  {
+    title: 'Files',
+    commands: [
+      {
+        script: 'files:purge',
+        summary: 'Delete uploads that no record used within N hours: schedule it daily',
+        developer: true,
+      },
+    ],
+  },
+  // files:end
   // partner:start
   {
     title: 'Partner gateway',
@@ -330,6 +342,13 @@ export const SCRIPT_USAGE: Scripts = {
   Deletes refresh tokens that expired more than N days ago (default 7). Schedule it daily: cron,
   a CI job, a Kubernetes CronJob — without a terminal it never asks. In a terminal it shows how many
   would go and asks first (default No).`,
+  // files:start
+  'purge-files.ts': `Usage: bun run files:purge [--hours <whole number ≥ 1>]
+  Deletes uploads, rows and contents, that no record took within N hours (default 24). A file a
+  record uses always stays, also when the record is deleted. Schedule it daily: without a terminal it
+  never asks; in a terminal it shows how many would go and asks first (default No). With
+  FILES_STORAGE=disk it needs the folder of the server.`,
+  // files:end
   // partner:start
   'partner-sign.ts': `Usage: bun run partner:sign --key <api key> --url <absolute url> [--method GET] [--body '<raw body>' | --body-file <path>] [--send]
   Prints the four x-partner-* headers and a ready curl (single use, valid within the server's

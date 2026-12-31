@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { FILE_ERRORS } from '../../../core/files';
+import { FILE_ERRORS, FILE_TYPES } from '../../../core/files';
 import { uuidParamSchema } from '../../../core/dto/common.dto';
 import { requirePermission, validate } from '../../../core/middlewares';
 import { describeEndpoint } from '../../../core/openapi';
@@ -8,6 +8,8 @@ import { projectAttachmentsController } from './project-attachments.controller';
 import { PROJECT_ATTACHMENT_MESSAGES } from './project-attachments.messages';
 import {
   createProjectAttachmentSchema,
+  projectAttachmentContentQuerySchema,
+  projectAttachmentLinkResponseSchema,
   projectAttachmentListQuerySchema,
   projectAttachmentParentParamSchema,
   projectAttachmentResponseSchema,
@@ -74,6 +76,51 @@ router.get(
   requirePermission(PROJECT_ATTACHMENT_PERMISSIONS.read),
   validate({ params: uuidParamSchema }),
   projectAttachmentsController.getById,
+);
+router.get(
+  '/:id/content',
+  describeEndpoint({
+    tags,
+    summary: 'Download the file of a projectAttachment',
+    description:
+      'The file itself, not JSON. `disposition=inline` shows an image or a PDF; every other file is always saved. For `<img src>` or a plain link, which send no access token, ask for a link instead.',
+    response: {
+      status: 200,
+      description: 'The file',
+      file: {
+        contentTypes: [
+          FILE_TYPES.jpeg,
+          FILE_TYPES.png,
+          FILE_TYPES.webp,
+          FILE_TYPES.pdf,
+          FILE_TYPES.xlsx,
+        ],
+      },
+    },
+    errors: [404, { status: 503, codes: [FILE_ERRORS.FILE_STORAGE_UNAVAILABLE] }],
+  }),
+  requirePermission(PROJECT_ATTACHMENT_PERMISSIONS.read),
+  validate({ params: uuidParamSchema, query: projectAttachmentContentQuerySchema }),
+  projectAttachmentsController.content,
+);
+router.post(
+  '/:id/link',
+  describeEndpoint({
+    tags,
+    summary: 'Make a link to the file of a projectAttachment',
+    description:
+      'The link opens the file without an access token until `expires_at` (`FILES_LINK_TTL_SECONDS`, 5 minutes by default), for whoever has it. `url` is complete or a path of this API: resolve it against the address of the API, `new URL(url, apiUrl)`.',
+    response: {
+      status: 200,
+      description: 'Created',
+      message: PROJECT_ATTACHMENT_MESSAGES.LINK_CREATED,
+      data: projectAttachmentLinkResponseSchema,
+    },
+    errors: [404, { status: 503, codes: [FILE_ERRORS.FILE_STORAGE_UNAVAILABLE] }],
+  }),
+  requirePermission(PROJECT_ATTACHMENT_PERMISSIONS.read),
+  validate({ params: uuidParamSchema, query: projectAttachmentContentQuerySchema }),
+  projectAttachmentsController.link,
 );
 router.delete(
   '/:id',

@@ -45,6 +45,7 @@ describe('ProjectAttachmentsRepository (Unit)', () => {
       contentType: 'application/pdf',
       sizeBytes: 7,
       sha256: 'a'.repeat(64),
+      storedAt: AT,
       attachedAt: AT,
       createdAt: AT,
       updatedAt: AT,

@@ -18,6 +18,7 @@ This document explains **what and why** for every architectural decision. **How*
 | Outbound integrations, OpenAPI, testing | [integrations.md](docs/standards/integrations.md), [openapi.md](docs/standards/openapi.md), [testing.md](docs/standards/testing.md) |
 | Naming, new modules, git | [naming.md](docs/standards/naming.md), [new-module.md](docs/standards/new-module.md), [git-workflow.md](docs/standards/git-workflow.md) |
 | Frontend and deployment guides | [docs/auth-guide.md](docs/auth-guide.md), [docs/deployment.md](docs/deployment.md) |
+| Files guide (frontend) | [docs/files-guide.md](docs/files-guide.md) | <!-- files -->
 | Partner guide | [docs/partner-integration-guide.md](docs/partner-integration-guide.md) | <!-- partner -->
 | Decisions and their reasons — `D13` in comments and documents refers to them — exceptions and backlog | [docs/decisions.md](docs/decisions.md) |
 | Active work plans | [docs/plans/](docs/plans/) |
@@ -388,6 +389,7 @@ Labels (checked by `test/docs-sync.test.ts`: every row has one, every label poin
 | R101 | The content of a file is stored and read only through `FileStorage`, under a key `newStorageKey()` made: any other key is refused before a storage sees it, and every kind of storage passes the same set of tests (D129, [files.md](docs/standards/files.md) §1). Files are an optional feature that nothing else in `src/core` and `src/database` imports (D128) | [test:disk-storage] [test:storage-key] [test:files] [depcruise:core-without-files] | <!-- files -->
 <!-- no-files: | R101 | File storage: removed by `bun run setup --no-files` (D128) — no table, no storage | [review-only] | -->
 | R102 | A request body has one size limit, `HTTP_BODY_LIMIT_BYTES`; only a route in `BODY_LIMITS` (`src/app.ts`) has another, and its body is counted while it is read instead of held in memory, because the limit comes before the login (D134, [bootstrap.md](docs/standards/bootstrap.md) §3) | [test:body-limit] |
+| R103 | An answer that is a file is a `DownloadResponse`: streamed, with a type the route documents, `nosniff`, `no-store` and a name that cannot leave its header ([http-contract.md](docs/standards/http-contract.md) §1) | [test:download-response] [test:contract-guard] |
 
 ---
 

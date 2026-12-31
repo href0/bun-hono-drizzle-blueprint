@@ -1,6 +1,6 @@
 # Files
 
-Read this file when: storing or reading the content of a file, attaching a file to a record, or configuring where files are kept.
+Read this file when: storing, reading or sending the content of a file, attaching a file to a record, or configuring where files are kept. Frontend-facing guide: [docs/files-guide.md](../files-guide.md).
 
 ---
 
@@ -12,6 +12,8 @@ Files are an optional feature (D128): `bun run setup --no-files` removes it, `bu
 | What is known about it: owner, name, type, size, checksum | the table `files`, `FilesRepository` in `src/database/files/` (§2) |
 | Receiving a file and checking what it is | `POST /files`, `src/modules/files/`, `src/core/files/upload/` (§5) |
 | Attaching it to a record | `FilesRepository.attach()`, example `src/modules/projects/project-attachments/` (§6) |
+| Sending it: a download, a link | `FileStorage.download()`, `FileStorage.link()` (§7) |
+| Deleting what nobody uses | `bun run files:purge` (§8) |
 | Where contents are kept | `FILES_*`, `src/config/files.config.ts` (§3) |
 
 ## 1. Storage
@@ -22,21 +24,22 @@ import { fileStorage, newStorageKey } from '../../core/files';
 const storageKey = newStorageKey(); // 2026/12/<uuid>
 await fileStorage.save(storageKey, temporaryPath, 'application/pdf'); // the caller removes temporaryPath
 const stored = await fileStorage.open(storageKey); // { size, stream() } | undefined
-await fileStorage.delete(storageKey); // nothing there is no error
+await fileStorage.delete(storageKey); // also what a broken save left; nothing there is no error
 ```
 
 - **The key is made by `newStorageKey()`**, never from a name a client sent. Every method refuses any other key before the storage sees it, so `../../etc/passwd` never becomes a path (R101).
 - **All or nothing**: until the whole content is stored, `open()` finds nothing.
 - **A failure is one 503** (`ERR_FILE_STORAGE_UNAVAILABLE`); the reason is in the log only. A storage that fails while `stream()` is read breaks the stream off with the same error: once an answer has begun, its status can no longer change. List the code in the `errors` of a route that uses the storage.
-- **The storage is not part of the transaction.** Store the content first, then the row; when the row fails, delete the content. The other way round, a row can name a content that does not exist.
+- **The storage is not part of the transaction.** Write the row first, then the content, then the mark that it is there, each committed before the next: `FilesRepository.create()`, `save()`, `FilesRepository.markStored()` (D140). Whatever breaks off, a row leads `files:purge` to the content, or to the part of it that was written. So never inside a transaction: rolled back, it takes the row away and leaves the content.
 - A test passes a storage of its own (`createFileStorage({ storage: 'disk', path })` on a temporary folder); the hermetic preload keeps the default one outside the project.
-- **Another kind of storage** extends `FileStorage` (`write`, `read`, `remove`, `verify`), gets a case in `createFileStorage()`, and passes `describeFileStorage()` (`test/helpers/file-storage-contract.ts`), the one set of tests for every kind.
+- **Another kind of storage** extends `FileStorage` (`write`, `read`, `remove`, `sign`, `verify`), gets a case in `createFileStorage()`, and passes `describeFileStorage()` (`test/helpers/file-storage-contract.ts`), the one set of tests for every kind.
 
 ## 2. The row
 
 - `FilesRepository` sees the uploads of the signed-in user only (R98): another user's file is a 404.
 - A row is one content that never changes. A new content is a new file; `storage_key` is unique for good.
 - `content_type` is what the content was found to be, `original_name` only a text to show: never a path, never trusted.
+- `stored_at` is empty until the whole content is in the storage (D140), and again once `files:purge` starts to delete the file (§8). Such a row exists for nobody: no read of `FilesRepository` finds it and `attach()` answers `not_found`.
 - `attached_at` is empty until a record takes the file as its own (D131). Who may read an attached file follows from that record, not from the row here.
 
 ## 3. Configuration
@@ -48,8 +51,8 @@ await fileStorage.delete(storageKey); // nothing there is no error
 | `s3` | a bucket of Amazon S3 or a compatible service | the bucket, created before and private; `FILES_S3_BUCKET`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`; `FILES_S3_ENDPOINT` for a service that is not Amazon |
 
 - At startup the server stores and removes a small content (with a key that may not delete, one stays behind at every start), then logs `File storage is ready`, or a warning with the reason. It starts either way.
-- Bun's S3 client has no time limit; `FILES_S3_TIMEOUT_MS` is ours: for a whole request, and while reading for each piece. After it the request fails, while Bun may still finish the upload: a content nobody knows of can stay behind.
-- A server that is killed while it stores on the disk leaves a `*.part` file next to the contents. Nothing reads it; it can be deleted.
+- Bun's S3 client has no time limit; `FILES_S3_TIMEOUT_MS` is ours: for a whole request, and while reading for each piece. After it the request fails, while Bun may still finish the upload: its row has no `stored_at`, and `files:purge` deletes both.
+- A server that is killed **while** it stores leaves a part of the content that nothing reads. On the disk it is `<key>.part`, and `files:purge` deletes it with the row. On S3 a content above about 5 MB is sent in parts, which stay in the bucket, invisible and paid for: `files:purge` cannot reach them, so the bucket needs a lifecycle rule with `AbortIncompleteMultipartUpload` ([deployment.md](../deployment.md) §2).
 - `AWS_SESSION_TOKEN` and `S3_SESSION_TOKEN` are refused with `s3`: Bun would send them along with the keys above, and no option prevents that.
 - Both kinds use the same keys: to move from one to the other, copy the contents under their keys, then change the setting.
 - What production needs (volume, backup): [deployment.md](../deployment.md) §2.
@@ -83,8 +86,8 @@ await fetch(`/api/v1/files?file_name=${encodeURIComponent(file.name)}`, {
 - **The content decides the type** (D133): JPEG, PNG, WebP, PDF, XLSX, nothing else. HTML called `photo.jpg`, a workbook with macros (known by the name of its part, `vbaProject.bin`) and any other ZIP file are a 400 `ERR_FILE_TYPE_UNSUPPORTED`. That a PDF or XLSX is harmless is not checked: never open one in the server process, and never send one to a browser as a page.
 - **Images are written anew**: the place, the camera, comments and anything appended are gone. Only the colour profile is copied as it was sent, or the colours would change: its bytes can be anything, so trust a stored image no more than a PDF. A JPEG is turned the way its metadata said; a PNG or WebP is not (`Bun.Image` reads the orientation of a JPEG only). An animated PNG keeps its first frame, an animated WebP is refused. JPEG and WebP are compressed again (quality 90). `size_bytes` and `sha256` are of the stored file.
 - **Limits**: `FILES_MAX_BYTES` (413; only this route, R102) and `FILES_MAX_IMAGE_PIXELS` (400). An image takes about 10 bytes of memory per pixel while it is processed, two at a time: the default of 25 megapixels needs 500 to 650 MB (measured with 22 progressive JPEGs at once). A stored image can be larger than the one that was sent, and than `FILES_MAX_BYTES`.
-- **A line for images** (`ImageQueue`): 20 wait behind the two; the next one is a 503 `ERR_FILE_IMAGES_BUSY` with `Retry-After`. A client that goes away leaves the line. PDF and XLSX never wait.
-- **Nothing half**: a connection that breaks off, a content that is refused, a storage or a database that fails leaves no row and no temporary file. A server that is killed can leave `upload-*` in the temporary folder. Where that folder is a `tmpfs`, uploads take memory there instead of disk.
+- **A line for images** (`ImageQueue`): 20 wait behind the two; the next one is a 503 `ERR_FILE_IMAGES_BUSY` with `Retry-After`. A client that goes away leaves the line. PDF and XLSX never wait. The line is one for the server, not one per user: somebody who sends thirty photos at once makes the others wait, so a frontend sends a few at a time.
+- **Nothing half**: a connection that breaks off before the whole file arrived and a content that is refused leave no row and no temporary file. A storage or a database that fails, or a server that is killed, while the content is being stored leaves a row without `stored_at`, which nobody sees and `files:purge` deletes with what there is of its content (D140; for the parts of a large one on S3: §3). A client that goes away after its last byte has uploaded a file like any other; `files:purge` takes it when nobody uses it. A server that is killed can also leave `upload-*` in the temporary folder: delete those by hand. Where that folder is a `tmpfs`, uploads take memory there instead of disk.
 - `files.create` lets a user upload; it opens no file. A new type needs a case in `detectFileType()`, its entry in `FILE_TYPES`, the messages that name the types, and tests with files that only look like it.
 
 ## 6. Attaching a file to a record
@@ -104,3 +107,33 @@ async createProjectAttachment(projectId: string, { fileId }: CreateProjectAttach
 - **Once and for good**: a file belongs to one record. Of two that take it at the same moment, one gets it. Deleting the record keeps the file attached, so the record can be restored.
 - The table has a foreign key to `files` and an `activeUniqueIndex` on it.
 - Read the row of an attached file through the repository of the record (`withFiles()` in the example), never through `FilesRepository`: that one only knows the uploads of the caller.
+
+## 7. Sending a file
+
+A module serves the files of its records under its own permission and scope (D131): read the record first, then hand its file to the storage.
+
+```typescript
+// service: the 404 of the record comes first, always
+const { file } = await this.getProjectAttachmentById(id);
+return this.storage.download(file, disposition); // or this.storage.link(file, disposition)
+
+// controller
+return new DownloadResponse(await this.service.downloadProjectAttachment(id, disposition));
+return new ApiResponse(link, PROJECT_ATTACHMENT_MESSAGES.LINK_CREATED, 200); // { url, expires_at }
+```
+
+- **`DownloadResponse`** (R103) sends the content piece by piece, with the type that was found, `nosniff`, `no-store` and a safe name. A handler never builds such an answer itself. The route documents it with `describeEndpoint({ response: { status: 200, description, file: { contentTypes } } })`.
+- **`attachment` unless asked otherwise**, and `inline` for images and PDF only: `download()` and `link()` decide that, whatever the client wanted. The saved name gets an ending that is true (`page.html` holding a PDF becomes `page.html.pdf`).
+- **A link** (D132) is for `<img src>` and for saving a file, which send no access token. Whoever has it can open that one file until `expires_at` (`FILES_LINK_TTL_SECONDS`, 5 minutes): it cannot be taken back, so check the right to read before making one, and never log it.
+- **`url` has two forms**: with S3 a complete address of the storage, with `disk` a path of this API (`/api/v1/files/content?token=…`), because the application does not know its public address. A client resolves both the same way: `new URL(url, apiUrl)`.
+- The links of S3 are signed in `s3-link.ts`: `Bun.S3Client.presign()` refuses an address above about 960 characters, which a name of about 30 Chinese characters reaches.
+- The links of `disk` are signed with a key made from `JWT_SECRET`: changing that secret ends them, and every server needs the same one. A link that is over, was changed or was made up gets one and the same 403 `ERR_FILE_LINK_INVALID`.
+- A row whose content is missing is a 503 and an error in the log: the storage is the wrong one, or was damaged.
+
+## 8. Deleting what nobody uses
+
+`bun run files:purge [--hours 24]` deletes the uploads that no record took within that time, rows and contents (D139), and with them the ones that broke off (D140). Schedule it daily ([deployment.md](../deployment.md) §5).
+
+- **A file that a record uses stays**, also when the record is deleted: it can be restored (§6). Deleting such files for good, for a retention rule or a request of a person, is a decision of the project.
+- Safe beside running requests: it takes the lock `attach()` takes, so a file is either used and stays, or gone and a 404.
+- First `stored_at` is emptied, in a transaction of its own: from then on the file exists for nobody, whatever breaks off. Then the row and last the content go, in a second one: what cannot be deleted keeps its row, is tried again by the next run, and makes this one end with an error. Both changes are in `record_changes`.

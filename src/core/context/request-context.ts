@@ -24,6 +24,8 @@ export interface EndpointContract {
   readonly summary: string;
   /** Documented success statuses, each with the messages it may carry. */
   readonly successMessages: ReadonlyMap<number, readonly LocalizedMessage[]>;
+  /** Media types of the file it answers with; none for a route that answers JSON. */
+  readonly downloadTypes?: ReadonlySet<string>;
   /** Documented domain codes per error status (platform codes are always allowed). */
   readonly errorCodes: ReadonlyMap<number, ReadonlySet<string>>;
 }

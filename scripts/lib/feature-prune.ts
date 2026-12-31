@@ -82,7 +82,7 @@ export const FEATURES = {
     name: 'files',
     label: 'file storage',
     trace:
-      '\\bFILES_|TEST_S3_|(core|config|database)/files\\b|files\\.(config|schema|repository)|FileStorage|storage[_-]?key|StoredFile|modules/files\\b|FILE_(ERRORS|MESSAGES|PERMISSIONS|TYPES)\\b|filesRouter|[pP]roject-?[aA]ttachments?',
+      '\\bFILES_|TEST_S3_|(core|config|database)/files\\b|files\\.(config|schema|repository)|FileStorage|storage[_-]?key|StoredFile|modules/files\\b|FILE_(ERRORS|LINK_PATH|MESSAGES|PERMISSIONS|TYPES)\\b|FILES_PUBLIC|files:purge|purge-files|files-guide|filesRouter|[pP]roject-?[aA]ttachments?',
     only: [
       'src/config/files.config.ts',
       'src/config/files.config.test.ts',
@@ -94,8 +94,12 @@ export const FEATURES = {
       'test/helpers/file-storage-contract.ts',
       'test/helpers/s3-server.ts',
       'test/helpers/sample-files.ts',
+      'test/helpers/upload-folder.ts',
+      'test/helpers/killed-upload.ts',
       'test/files.e2e.test.ts',
       'test/integration/files.int.ts',
+      'scripts/purge-files.ts',
+      'docs/files-guide.md',
       'docs/standards/files.md',
       'docs/api/files.md',
     ],
@@ -105,7 +109,7 @@ export const FEATURES = {
       'test/integration/project-attachments.int.ts',
       'docs/api/projects/project-attachments.md',
     ],
-    scripts: [],
+    scripts: ['files:purge'],
     envKeys: [],
   },
 } as const satisfies Record<string, Feature>;

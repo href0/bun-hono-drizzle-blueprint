@@ -95,6 +95,13 @@ const PAGES: Page[] = [
     slug: 'guides/auth-guide',
     description: 'Panduan integrasi frontend: login, refresh cookie, CSRF',
   },
+  // files:start
+  {
+    source: 'docs/files-guide.md',
+    slug: 'guides/files-guide',
+    description: 'Panduan frontend: unggah, tampilkan, dan unduh berkas',
+  },
+  // files:end
   // partner:start
   {
     source: 'docs/partner-integration-guide.md',

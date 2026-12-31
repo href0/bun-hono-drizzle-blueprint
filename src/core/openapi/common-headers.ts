@@ -50,7 +50,7 @@ const COMMON_HEADERS = {
   ),
   RateLimitRemaining: integerHeader('Requests left in the current window'),
   RateLimitReset: integerHeader('Seconds until the window resets'),
-  RetryAfter: integerHeader('Seconds to wait before retrying'),
+  RetryAfter: integerHeader('Seconds to wait before retrying; on a 503 only when it is known'),
 };
 
 /* eslint-enable @typescript-eslint/naming-convention -- end of the OpenAPI component name maps */
@@ -67,7 +67,7 @@ const isOperation = (value: unknown): value is Operation =>
 /**
  * Documents the headers every endpoint shares, set by the platform middlewares rather than by
  * routes: `Accept-Language` / `X-Request-ID` in; `X-Request-ID`, `Content-Language` and the
- * `RateLimit-*` headers out; `Retry-After` on 429.
+ * `RateLimit-*` headers out; `Retry-After` on 429 and 503.
  */
 export const addCommonHeaders = <T extends DocumentShape>(document: T): T => {
   const paths = Object.fromEntries(
@@ -87,7 +87,9 @@ export const addCommonHeaders = <T extends DocumentShape>(document: T): T => {
                       [REQUEST_ID_HEADER]: ref('headers', 'RequestId'),
                       'Content-Language': ref('headers', 'ContentLanguage'),
                       ...RATE_LIMIT_HEADERS,
-                      ...(status === '429' ? { 'Retry-After': ref('headers', 'RetryAfter') } : {}),
+                      ...(status === '429' || status === '503'
+                        ? { 'Retry-After': ref('headers', 'RetryAfter') }
+                        : {}),
                     },
                   },
             ]),

@@ -388,6 +388,12 @@ class ContractMarkdown {
   }
 
   private successExample(status: string, response: Json): string {
+    const content = get(response, 'content');
+    const types = isObject(content) ? Object.keys(content) : [];
+    if (types.length > 0 && !types.includes('application/json')) {
+      const header = 'Content-Disposition: attachment; filename="…"; filename*=UTF-8\'\'…';
+      return codeBlock('http', `Content-Type: ${types[0] ?? ''}\n${header}\n\n<isi berkas>`);
+    }
     const schema = get(get(get(response, 'content'), 'application/json'), 'schema');
     const example = this.r.example(schema);
     const messages = asArray(response['x-success-messages']);
@@ -478,6 +484,10 @@ class ContractMarkdown {
       );
       lines.push(`**${status} — ${asString(response.description)}**`, '');
       if (messages.length > 0) lines.push(`Pesan: ${messages.join(' · ')}`, '');
+      const sent = Object.keys(get(response, 'content') ?? {});
+      if (!sent.includes('application/json')) {
+        lines.push(`Isi berkas, bukan JSON: ${sent.map((type) => `\`${type}\``).join(', ')}`, '');
+      }
       lines.push(this.successExample(status, response), '');
     }
 

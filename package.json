@@ -50,6 +50,7 @@
     "db:studio": "drizzle-kit studio",
     "seed:admin": "bun scripts/seed-admin.ts",
     "auth:purge-tokens": "bun scripts/purge-refresh-tokens.ts",
+    "files:purge": "bun scripts/purge-files.ts",
     "partner:sign": "bun scripts/partner-sign.ts",
     "openapi:check": "bun scripts/openapi.ts check",
     "openapi:update": "bun scripts/openapi.ts update",

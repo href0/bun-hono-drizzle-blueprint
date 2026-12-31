@@ -1,5 +1,7 @@
 import { chmod, copyFile, mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { Temporal } from 'temporal-polyfill';
+import { fileLinkPath, type LinkTarget } from './file-link';
 import { FileStorage, type StoredContent } from './file-storage';
 
 /** Only the user that runs the server may look into the folders it creates. */
@@ -22,6 +24,13 @@ const syncFolder = async (path: string): Promise<void> => {
   if (process.platform !== 'win32') await syncToDisk(path, 'r');
 };
 
+/**
+ * The copy while it is written, next to the target: a rename is all or nothing only inside one file
+ * system. One name per key, so that `remove()` finds what a server that was killed left behind; a
+ * key is stored once, and never has a dot.
+ */
+const partialOf = (target: string): string => `${target}.part`;
+
 const isMissing = (error: unknown): boolean => (error as { code?: string }).code === 'ENOENT';
 
 /**
@@ -38,13 +47,12 @@ export class DiskStorage extends FileStorage {
   protected async write(key: string, sourcePath: string): Promise<void> {
     const target = join(this.root, key);
     await mkdir(dirname(target), { recursive: true, mode: PRIVATE_FOLDER });
-    // Next to the target: a rename is all or nothing only inside one file system.
-    const partial = `${target}.${crypto.randomUUID()}.part`;
+    const partial = partialOf(target);
     try {
       await copyFile(sourcePath, partial);
       // The copy has the mode of the source, which may be read-only.
       await chmod(partial, PRIVATE_FILE);
-      // On the disk before the row that names it can be committed: the content, then its name.
+      // On the disk before its row can say that it is stored: the content, then its name.
       await syncToDisk(partial, 'r+');
       await rename(partial, target);
     } catch (err: unknown) {
@@ -77,7 +85,15 @@ export class DiskStorage extends FileStorage {
   }
 
   protected async remove(key: string): Promise<void> {
-    await rm(join(this.root, key), { force: true });
+    const target = join(this.root, key);
+    // The copy first: a save that is still running then fails, or has its content removed here.
+    await rm(partialOf(target), { force: true });
+    await rm(target, { force: true });
+  }
+
+  /** The application answers its own links: nothing else can read the folder. */
+  protected sign(target: LinkTarget, { expiresAt }: { expiresAt: Temporal.Instant }): string {
+    return fileLinkPath(target, expiresAt);
   }
 
   async verify(): Promise<void> {

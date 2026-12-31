@@ -75,14 +75,14 @@ Error:
 ## Modul
 
 - [auth](auth.md) — 6 endpoint
-- [files](files.md) — 1 endpoint
+- [files](files.md) — 2 endpoint
 - [health](health.md) — 3 endpoint
 - [orders](orders.md) — 11 endpoint
 - [partner-credentials](partner-credentials.md) — 10 endpoint
 - [partner-gateway](partner-gateway.md) — 2 endpoint
 - [payment-notifications](payment-notifications.md) — 1 endpoint
 - [projects](projects.md) — 6 endpoint
-  - [project-attachments](projects/project-attachments.md) — 5 endpoint
+  - [project-attachments](projects/project-attachments.md) — 7 endpoint
   - [project-budgets](projects/project-budgets.md) — 5 endpoint
   - [project-comments](projects/project-comments.md) — 6 endpoint
   - [project-tasks](projects/project-tasks.md) — 6 endpoint
@@ -198,6 +198,7 @@ Pesan: `Layanan aktif` (en: `Service online`)
 | `ERR_FILE_ALREADY_ATTACHED` | 409 | `CONFLICT` | Berkas sudah dipakai data lain; unggah lagi untuk memakainya di tempat lain |
 | `ERR_FILE_IMAGE_TOO_LARGE` | 400 | `BAD_REQUEST` | Ukuran gambar (lebar × tinggi) melebihi batas server |
 | `ERR_FILE_IMAGES_BUSY` | 503 | `SERVICE_UNAVAILABLE` | Terlalu banyak gambar sedang diproses: tunggu `Retry-After` detik, lalu unggah lagi |
+| `ERR_FILE_LINK_INVALID` | 403 | `FORBIDDEN` | Tautan berkas sudah kedaluwarsa, diubah, atau bukan buatan server ini: minta tautan baru |
 | `ERR_FILE_STORAGE_UNAVAILABLE` | 503 | `SERVICE_UNAVAILABLE` | Penyimpanan berkas belum diatur di server, atau sedang tidak bisa dipakai |
 | `ERR_FILE_TYPE_UNSUPPORTED` | 400 | `BAD_REQUEST` | Isi berkas bukan JPEG, PNG, WebP, PDF, atau XLSX yang bisa dibaca, apa pun nama dan Content-Type-nya |
 | `ERR_FILE_UPLOAD_INCOMPLETE` | 400 | `BAD_REQUEST` | Koneksi terputus sebelum seluruh berkas diterima |

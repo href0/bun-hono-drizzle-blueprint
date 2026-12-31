@@ -68,8 +68,19 @@ interface SuccessDoc {
   message: LocalizedMessage | readonly [LocalizedMessage, ...LocalizedMessage[]];
 }
 
+/** A file instead of JSON (`DownloadResponse`): no envelope, and so no message. */
+interface FileDoc {
+  status: 200;
+  description: string;
+  /** Every type the route may send. */
+  file: { readonly contentTypes: readonly [string, ...string[]] };
+}
+
 const messagesOf = (success: SuccessDoc): readonly LocalizedMessage[] =>
   Array.isArray(success.message) ? success.message : [success.message as LocalizedMessage];
+
+type JsonDoc = SuccessDoc &
+  ({ data: z.ZodType } | { paginatedItem: z.ZodType } | { cursorItem: z.ZodType });
 
 export interface EndpointDoc {
   tags: string[];
@@ -77,10 +88,10 @@ export interface EndpointDoc {
   description?: string;
   /**
    * `data`: wrapped in the success envelope · `paginatedItem`: a page of items + `meta` ·
-   * `cursorItem`: the same for a cursor list, whose `meta` holds the next cursor (D120).
+   * `cursorItem`: the same for a cursor list, whose `meta` holds the next cursor (D120) ·
+   * `file`: the content of a file, of one of these types (`DownloadResponse`).
    */
-  response: SuccessDoc &
-    ({ data: z.ZodType } | { paginatedItem: z.ZodType } | { cursorItem: z.ZodType });
+  response: FileDoc | JsonDoc;
   /** Another success outcome with the same data (an upsert: 201 created or 200 updated). */
   alsoResponds?: readonly SuccessDoc[];
   /**
@@ -157,6 +168,11 @@ export const documentErrors = (
   [ERROR_CODE_LIST]: errorCodeEntries(specs),
 });
 
+const jsonSuccesses = (doc: EndpointDoc): readonly SuccessDoc[] => [
+  ...('file' in doc.response ? [] : [doc.response]),
+  ...(doc.alsoResponds ?? []),
+];
+
 const contractOf = (doc: EndpointDoc, errors: readonly ErrorSpec[]): EndpointContract => {
   const errorCodes = new Map<number, Set<string>>();
   for (const spec of errors) {
@@ -166,14 +182,19 @@ const contractOf = (doc: EndpointDoc, errors: readonly ErrorSpec[]): EndpointCon
   return {
     summary: doc.summary,
     successMessages: new Map(
-      [doc.response, ...(doc.alsoResponds ?? [])].map((success) => [
-        success.status,
-        messagesOf(success),
-      ]),
+      jsonSuccesses(doc).map((success) => [success.status, messagesOf(success)]),
     ),
+    downloadTypes: new Set('file' in doc.response ? doc.response.file.contentTypes : []),
     errorCodes,
   };
 };
+
+type BinaryContent = Record<string, { schema: { type: 'string'; format: 'binary' } }>;
+
+const binaryContent = (contentTypes: readonly string[]): BinaryContent =>
+  Object.fromEntries(
+    contentTypes.map((type) => [type, { schema: { type: 'string', format: 'binary' } }]),
+  );
 
 const fileRequestBody = ({
   contentTypes,
@@ -181,19 +202,38 @@ const fileRequestBody = ({
 }: NonNullable<EndpointDoc['fileBody']>): {
   required: true;
   description: string;
-  content: Record<string, { schema: { type: 'string'; format: 'binary' } }>;
+  content: BinaryContent;
 } => ({
   required: true,
   description,
-  content: Object.fromEntries(
-    contentTypes.map((type) => [type, { schema: { type: 'string', format: 'binary' } }]),
-  ),
+  content: binaryContent(contentTypes),
 });
 
-const envelopeOf = (response: EndpointDoc['response']): z.ZodType => {
+const envelopeOf = (response: JsonDoc): z.ZodType => {
   if ('data' in response) return successEnvelope(response.data);
   if ('cursorItem' in response) return cursorEnvelope(response.cursorItem);
   return paginatedEnvelope(response.paginatedItem);
+};
+
+const successResponses = (
+  doc: EndpointDoc,
+): NonNullable<Parameters<typeof describeRoute>[0]['responses']> => {
+  const { response } = doc;
+  if ('file' in response) {
+    const { status, description, file } = response;
+    return { [String(status)]: { description, content: binaryContent(file.contentTypes) } };
+  }
+  const envelope = envelopeOf(response);
+  return Object.fromEntries(
+    jsonSuccesses(doc).map((success) => [
+      String(success.status),
+      {
+        description: success.description,
+        content: json(envelope),
+        [SUCCESS_MESSAGES_KEY]: messagesOf(success),
+      },
+    ]),
+  );
 };
 
 /**
@@ -203,7 +243,6 @@ const envelopeOf = (response: EndpointDoc['response']): z.ZodType => {
  * so a response that disagrees with it fails the test (`contract-guard.ts`).
  */
 export const describeEndpoint = (doc: EndpointDoc): MiddlewareHandler => {
-  const envelope = envelopeOf(doc.response);
   const errors: readonly ErrorSpec[] = [
     ...(doc.errors ?? []),
     ...(doc.fileBody === undefined ? [] : [413 as const]),
@@ -218,16 +257,7 @@ export const describeEndpoint = (doc: EndpointDoc): MiddlewareHandler => {
     ...(doc.fileBody === undefined ? {} : { requestBody: fileRequestBody(doc.fileBody) }),
     responses: {
       ...documented.responses,
-      ...Object.fromEntries(
-        [doc.response, ...(doc.alsoResponds ?? [])].map((success) => [
-          String(success.status),
-          {
-            description: success.description,
-            content: json(envelope),
-            [SUCCESS_MESSAGES_KEY]: messagesOf(success),
-          },
-        ]),
-      ),
+      ...successResponses(doc),
     },
     [ERROR_CODE_LIST]: documented[ERROR_CODE_LIST],
   });

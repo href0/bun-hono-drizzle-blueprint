@@ -15,6 +15,7 @@ Read this file when: placing a new file, adding an import between layers, or add
 ├── docs/
 │   ├── standards/               # The single source of every coding standard (this folder)
 │   ├── auth-guide.md            # For frontend developers (Indonesian)
+│   ├── files-guide.md           # For frontend developers: upload, show and download files (Indonesian) <!-- files -->
 │   ├── partner-integration-guide.md # For partners (Indonesian), guarded by test/partner-guide.test.ts <!-- partner -->
 │   ├── deployment.md            # For whoever deploys (Indonesian): images, production config, migrations
 │   ├── api/                     # API contract: openapi.json snapshot + one Markdown per module, per router when a module has several (README.md index), written by bun run openapi:update after review, never by hand (R76, R78)
@@ -47,7 +48,7 @@ src/
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
 │   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, decimal.dto.ts (decimalField), list-query.dto.ts (sort, q, filters of a list — http-contract.md §8), cursor-query.dto.ts (the same with a cursor, D120)
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
-│   ├── files/                   # Contents of files, a feature of its own (D128): FileStorage on disk or S3, newStorageKey(), the check at startup; upload/ receives a file and checks its content (files.md) <!-- files -->
+│   ├── files/                   # Contents of files, a feature of its own (D128): FileStorage on disk or S3, newStorageKey(), the check at startup; upload/ receives a file and checks its content; storage/file-link.ts signs the links of the disk, storage/s3-link.ts those of S3 (files.md) <!-- files -->
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
 │   ├── lifecycle/               # graceful-shutdown.ts: running requests finish within a limit, then the resources close (D85)
@@ -55,7 +56,7 @@ src/
 │   ├── middlewares/             # requestContext, clientIp, cors, bodySizeLimits, rateLimit, csrfProtection, authenticate, webhookAuth, permissionContext / requirePermission / requireSelfOrPermission / allowAnyUser, validate, globalErrorHandler, …
 │   ├── openapi/                 # describeEndpoint, envelope schemas, OpenAPI document + Scalar UI (<base>/docs), contract guard (NODE_ENV=test)
 │   ├── partner/                 # The partner gateway, a feature of its own (D104): partnerChannel() for INBOUND_CHANNELS, partnerAuth(), currentPartner() / requirePartner(), API keys and secret cipher, its error codes, messages and cache keys <!-- partner -->
-│   ├── response/                # ApiResponse (success envelope), error envelope builder
+│   ├── response/                # ApiResponse (success envelope), DownloadResponse (a file), error envelope builder
 │   └── security/                # JWT HS256 access tokens (no role claim), public-routes.ts (PublicRoute, how PUBLIC_ROUTES matches), inbound-channel.ts (InboundChannel: routes another guard authenticates, D103), rbac.ts (PermissionDefinition, crudPermissions, registry checks, SYSTEM_ROLES)
 │
 ├── database/                    # Drizzle infrastructure & data layer
@@ -73,7 +74,7 @@ src/
 │   ├── transactional.decorator.ts # @Transactional() and runInTransaction()
 │   ├── health-probe.ts          # pingDatabase() for health checks
 │   ├── migration-gaps.ts        # findMigrationGaps(): the migrations of the code the database has not run; the server and db:migrate refuse on them (D116–D118)
-│   ├── files/                   # files.repository.ts: the files a user uploaded, for every module that attaches them (D131) <!-- files -->
+│   ├── files/                   # files.repository.ts: the files a user uploaded, for every module that attaches them (D131); unused-files.repository.ts + purge-files.ts: what `files:purge` deletes (D139, D140) <!-- files -->
 │   ├── seeds/                   # seed-admin.ts (`bun run seed:admin`)
 │   ├── maintenance/             # purge-refresh-tokens.ts (`bun run auth:purge-tokens`: the purge and the count it shows first)
 │   ├── rbac/                    # default-role.ts (the system role user of every new user, D59); super-admins.ts (who else can still sign in as super admin: the anti-lockout rule of rbac and users); permission-sync.ts: the permission registry into `permissions` + the system roles (`bun run db:sync-permissions`, run by `db:migrate`), the start check
@@ -130,9 +131,11 @@ test/
 │   ├── file-storage-contract.ts # describeFileStorage(): one set of tests for every kind of storage (D129) <!-- files -->
 │   ├── s3-server.ts             # an S3 server in memory for the unit tests <!-- files -->
 │   ├── sample-files.ts          # small real files made in code: images, a photo with its place, ZIP and PDF <!-- files -->
+│   ├── upload-folder.ts         # ownUploadFolder(): a temporary folder of the calling tests, where only their uploads are <!-- files -->
+│   ├── killed-upload.ts         # killedUpload(): an upload whose server is killed, in a process of its own <!-- files -->
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, migrate, shutdown, startup, redis, auth, rbac, projects (example), … (*.int.ts)
-│   ├── files.int.ts             # both storages under one contract, the files of two users, uploads that break off <!-- files -->
+│   ├── files.int.ts             # both storages under one contract, the files of two users, uploads that break off, the purge <!-- files -->
 │   ├── project-attachments.int.ts # example: files attached to a project, by two users and at the same moment <!-- files -->
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
@@ -185,7 +188,7 @@ scripts/
 ├── lib/sync-permissions.ts      # The permission sync of db:sync-permissions and db:migrate
 ├── lib/admin-questions.ts       # What bun run seed:admin asks in a terminal: email, name, password twice (+ lib/admin-questions.test.ts)
 ├── lib/cli-args.ts              # The command line of every script: --help / -h → usage, exit 0, before any work; unknown option → exit 1 (+ lib/cli-args.test.ts)
-├── lib/confirmations.ts         # What openapi:update and auth:purge-tokens show and ask in a terminal before they write (+ lib/confirmations.test.ts)
+├── lib/confirmations.ts         # What openapi:update and the purges show and ask in a terminal before they write (+ lib/confirmations.test.ts)
 ├── lib/commands.ts              # The bun run help registry (COMMAND_GROUPS) and the usage of every script (SCRIPT_USAGE), R83 (+ lib/commands.test.ts)
 ├── lib/scaffold.ts              # Scaffold engine (pure): template parser, names, plan of files + registrations (+ lib/scaffold.test.ts)
 ├── lib/test-services.ts         # PostgreSQL + Redis of disposable runs (test:int, acceptance): TEST_* or local only; Redis key cleanup
@@ -201,6 +204,7 @@ scripts/
 ├── lib/dependency-audit.ts     # deps:audit: which advisories count, AUDIT_EXCEPTIONS with reason and review date (D87; + lib/dependency-audit.test.ts)
 ├── lib/env-secrets.ts          # The secrets the app refuses to start without, generated into the local env file when missing — setup and feature:enable (D82; + lib/env-secrets.test.ts)
 ├── lib/scaffold-wizard.ts       # The scaffold wizard (D36): questions per shape → the same flags, @clack/prompts (+ lib/scaffold-wizard.test.ts)
+├── purge-files.ts               # `bun run files:purge [--hours N]` <!-- files -->
 └── purge-refresh-tokens.ts      # `bun run auth:purge-tokens [--days N]`
 ```
 

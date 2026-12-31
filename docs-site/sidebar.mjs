@@ -35,6 +35,9 @@ export const SIDEBAR = [
     items: [
       { label: 'Auth & Inbound Channels', slug: 'standards/auth-and-inbound' },
       { label: 'Auth Guide (Frontend)', slug: 'guides/auth-guide' },
+      // files:start
+      { label: 'Files Guide (Frontend)', slug: 'guides/files-guide' },
+      // files:end
       // partner:start
       { label: 'Partner Integration Guide', slug: 'guides/partner-integration-guide' },
       // partner:end

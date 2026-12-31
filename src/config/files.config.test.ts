@@ -115,12 +115,23 @@ describe('files configuration (D128, D129)', () => {
 });
 
 describe('upload configuration (D133, D134)', () => {
-  it('has a limit without being asked: 10 MB, 25 megapixels', () => {
-    expect(buildUploadConfig({})).toEqual({ maxBytes: 10_485_760, maxImagePixels: 25_000_000 });
+  it('has a limit without being asked: 10 MB, 25 megapixels, links of 5 minutes', () => {
+    expect(buildUploadConfig({})).toEqual({
+      maxBytes: 10_485_760,
+      maxImagePixels: 25_000_000,
+      linkSeconds: 300,
+    });
   });
 
   it('takes no body the server would refuse before the application sees it', () => {
     const over = { FILES_MAX_BYTES: String(128 * 1024 * 1024 + 1) };
     expect(() => buildUploadConfig(over)).toThrow('FILES_MAX_BYTES');
+  });
+
+  it('a link works for a week at most: S3 refuses a longer one', () => {
+    expect(buildUploadConfig({ FILES_LINK_TTL_SECONDS: '604800' }).linkSeconds).toBe(604_800);
+    expect(() => buildUploadConfig({ FILES_LINK_TTL_SECONDS: '604801' })).toThrow(
+      'FILES_LINK_TTL_SECONDS',
+    );
   });
 });

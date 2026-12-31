@@ -26,6 +26,8 @@ Services never receive the Hono `Context` and never return HTTP responses: they 
 
 **Transformers** (`<name>.transformer.ts`: `to<Name>Response`, `to<Name>ListResponse`) are pure functions typed by the response schema (`z.infer<typeof <name>ResponseSchema>`), so sensitive columns (password hashes, internal tokens) never leave the service. `[review-only]`: that a controller passes data through a transformer is not machine-checked — a raw entity with extra columns still compiles.
 
+An answer that is a file, not JSON, is a `new DownloadResponse(download)` (R103): `asyncHandler` streams it with its type, a safe name and the headers it needs. Never answer with `c.body()` or a `Response` of your own.
+
 ## 2. Validation first
 
 Every route that takes input binds `validate({ body, query, params })` with Zod schemas; controllers never parse raw input.

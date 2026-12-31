@@ -6,6 +6,10 @@
  */
 import { afterAll } from 'bun:test';
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api';
+// files:start
+import { rmSync } from 'node:fs';
+import { HERMETIC_ENV } from '../setup/hermetic-env';
+// files:end
 
 const DISPOSABLE_DATABASE = /_it_[a-z0-9]+$/;
 
@@ -77,3 +81,10 @@ await redisClient.connect();
 afterAll(async () => {
   await Promise.all([sqlClient.end(), closeRedisClient(redisClient)]);
 });
+// files:start
+
+// What the suites stored through the application, in the folder of this run.
+afterAll(() => {
+  rmSync(HERMETIC_ENV.FILES_DISK_PATH, { recursive: true, force: true });
+});
+// files:end
