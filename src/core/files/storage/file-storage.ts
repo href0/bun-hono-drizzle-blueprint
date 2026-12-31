@@ -1,7 +1,13 @@
+import type { Temporal } from 'temporal-polyfill';
+import { nowInstant } from '../../../utils/datetime.util';
 import { ServiceUnavailableError } from '../../errors';
+import { uploadConfig } from '../../../config/files';
 import { logger } from '../../logger';
 import { FILE_ERRORS } from '../files.errors';
+import type { Disposition, Download } from '../../response/download-response';
 import { FILE_MESSAGES } from '../files.messages';
+import { savedName, SHOWN_TYPES } from '../upload/file-type';
+import type { LinkTarget } from './file-link';
 import { assertStorageKey } from './storage-key';
 
 /**
@@ -11,6 +17,26 @@ import { assertStorageKey } from './storage-key';
 export interface StoredContent {
   size: number;
   stream: () => ReadableStream<Uint8Array>;
+}
+
+/** What a file is sent with: a row of `files` has all of it. */
+export interface SendableFile {
+  storageKey: string;
+  originalName: string;
+  contentType: string;
+}
+
+/** Opens one file for whoever has it, until `expiresAt` (D132). */
+export interface FileLink {
+  /** Complete, or a path of this application: resolve it against the address of the API. */
+  url: string;
+  expiresAt: Temporal.Instant;
+}
+
+/** As long as `FILES_LINK_TTL_SECONDS` when nothing else is asked for. */
+export interface LinkOptions {
+  seconds?: number;
+  now?: Temporal.Instant;
 }
 
 export const storageUnavailable = (): ServiceUnavailableError =>
@@ -29,6 +55,8 @@ export const storageUnavailable = (): ServiceUnavailableError =>
 export abstract class FileStorage {
   abstract readonly kind: 'disk' | 's3' | 'none';
 
+  constructor(private readonly linkSeconds: number = uploadConfig.linkSeconds) {}
+
   /**
    * Stores a copy of the local file `sourcePath`; the caller removes the local file. All or
    * nothing: until the whole content is there, `open()` finds nothing.
@@ -45,7 +73,40 @@ export abstract class FileStorage {
     });
   }
 
-  /** Removes the content; nothing stored under `key` is no error. */
+  /**
+   * The content of `file` for a `DownloadResponse`. The caller has checked who may read it. A content
+   * that is gone is a 503 with an error in the log: the row says there is one, so the storage is
+   * the wrong one, or was damaged.
+   */
+  async download(file: SendableFile, disposition: Disposition): Promise<Download> {
+    const { storageKey, ...sent } = this.targetOf(file, disposition);
+    const content = await this.open(storageKey);
+    if (content === undefined) {
+      throw this.failed('download', storageKey, new Error('No content under this key'));
+    }
+    return { ...sent, stream: content.stream };
+  }
+
+  /**
+   * A link to the content of `file`, for `<img src>` and for saving a file, which send no access
+   * token. The caller has checked who may read it: afterwards the link alone is enough.
+   */
+  link(
+    file: SendableFile,
+    disposition: Disposition,
+    { seconds = this.linkSeconds, now = nowInstant() }: LinkOptions = {},
+  ): Promise<FileLink> {
+    const target = this.targetOf(file, disposition);
+    return this.attempt('link', target.storageKey, async () => {
+      const expiresAt = now.add({ seconds });
+      return { url: await this.sign(target, { seconds, expiresAt }), expiresAt };
+    });
+  }
+
+  /**
+   * Removes the content, and what a save that broke off left of it (S3: the lifecycle rule of the
+   * bucket does that, docs/deployment.md §2); nothing stored under `key` is no error.
+   */
   delete(key: string): Promise<void> {
     return this.attempt('delete', key, () => this.remove(key));
   }
@@ -56,10 +117,21 @@ export abstract class FileStorage {
   protected abstract write(key: string, sourcePath: string, contentType: string): Promise<void>;
   protected abstract read(key: string): Promise<StoredContent | undefined>;
   protected abstract remove(key: string): Promise<void>;
+  protected abstract sign(
+    target: LinkTarget,
+    until: { seconds: number; expiresAt: Temporal.Instant },
+  ): string | Promise<string>;
 
   /** For a storage that can stay silent: rejects when `work` takes too long. The disk has no limit. */
   protected inTime<T>(work: Promise<T>): Promise<T> {
     return work;
+  }
+
+  /** Only what a browser shows safely may be `inline`; the name ends the way the content is. */
+  private targetOf(file: SendableFile, wanted: Disposition): LinkTarget {
+    const { storageKey, originalName, contentType } = file;
+    const disposition = SHOWN_TYPES.has(contentType) ? wanted : 'attachment';
+    return { storageKey, fileName: savedName(originalName, contentType), contentType, disposition };
   }
 
   /** `source`, with the limit and the 503 of every other operation on each piece. */

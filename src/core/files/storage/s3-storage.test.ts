@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bu
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LONGEST_NAMES } from '../../../../test/helpers/file-storage-contract';
 import { startFakeS3, type FakeS3 } from '../../../../test/helpers/s3-server';
 import { logger } from '../../logger';
 import { S3Storage } from './s3-storage';
@@ -48,6 +49,32 @@ describe('S3Storage (Unit)', () => {
     await storageWith().delete(key);
     expect(server.objects.has(`/documents/${key}`)).toBe(false);
     expect(await storageWith().open(key)).toBeUndefined();
+  });
+
+  it('a link leads to the storage, with the type and the name to answer with', async () => {
+    const key = newStorageKey();
+    const file = { storageKey: key, originalName: 'é "a".pdf', contentType: 'application/pdf' };
+    const { url } = await storageWith().link(file, 'inline', { seconds: 60 });
+    const { origin, pathname, searchParams } = new URL(url);
+    expect([origin, pathname]).toEqual([server.endpoint, `/documents/${key}`]);
+    expect(searchParams.get('X-Amz-Expires')).toBe('60');
+    expect(searchParams.get('response-content-type')).toBe('application/pdf');
+    expect(searchParams.get('response-content-disposition')).toBe(
+      `inline; filename="_ _a_.pdf"; filename*=UTF-8''%C3%A9%20%22a%22.pdf`,
+    );
+    expect(server.requests).toEqual([]);
+  });
+
+  it.each(LONGEST_NAMES)('a link keeps the whole of the longest name, all %s', async (_, name) => {
+    const file = {
+      storageKey: newStorageKey(),
+      originalName: name,
+      contentType: 'application/pdf',
+    };
+    const { url } = await storageWith().link(file, 'attachment');
+    expect(new URL(url).searchParams.get('response-content-disposition')).toEndWith(
+      `filename*=UTF-8''${encodeURIComponent(name)}`,
+    );
   });
 
   it('a refusal of the server is a 503 without its words', async () => {

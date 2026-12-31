@@ -6,14 +6,17 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ### Added
 
-- **Files, a new optional feature** (D128, [files.md](docs/standards/files.md)): the contents of files on disk or S3 behind one interface (`src/core/files`), and the table `files` whose rows belong to the user who uploaded them (`src/database/files`). It asks for no setting: without `FILES_STORAGE` production runs as before and says in its log that files are switched off. New migrations: `files`, and `project_attachments` for the example. A project of its own with a table `files`, a folder `src/core/files` or `src/modules/files`, a route `/files` or a permission `files.create` takes this release with `--no-files` ([git-workflow.md](docs/standards/git-workflow.md) §1.2).
+- **Files, a new optional feature** (D128, [files.md](docs/standards/files.md)): the contents of files on disk or S3 behind one interface (`src/core/files`), and the table `files` whose rows belong to the user who uploaded them (`src/database/files`). It asks for no setting: without `FILES_STORAGE` production runs as before and says in its log that files are switched off. New migrations: `files`, `files_stored_at`, and `project_attachments` for the example. A project of its own with a table `files`, a folder `src/core/files` or `src/modules/files`, a route `/files` or a permission `files.create` takes this release with `--no-files` ([git-workflow.md](docs/standards/git-workflow.md) §1.2).
 - **Uploads** (D130, D133, [files.md](docs/standards/files.md) §5): `POST /files` takes a JPEG, PNG, WebP, PDF or XLSX as the request body, tells the type from the content, writes images anew without their metadata (at most 25 megapixels; two at a time, 20 more wait), and stores the file for its uploader (permission `files.create`). `FilesRepository.attach()` gives it to a record; the example `project-attachments` shows how (D131, D138). New settings with defaults: `FILES_MAX_BYTES`, `FILES_MAX_IMAGE_PIXELS`.
+- **Downloads and links** (D131, D132, [files.md](docs/standards/files.md) §7): `FileStorage.download()` streams a file and `FileStorage.link()` makes a signed link of 5 minutes for `<img src>`, on disk and on S3. The example `project-attachments` serves both under its own permission. A handler answers with a file by returning a `DownloadResponse` (R103), documented with `describeEndpoint({ response: { file } })`. New setting with a default: `FILES_LINK_TTL_SECONDS`. Guide for frontends: [files-guide.md](docs/files-guide.md).
+- `bun run files:purge` deletes uploads no record used within 24 hours (D139), and what an upload left that broke off (D140): schedule it daily ([deployment.md](docs/deployment.md) §5). With S3 the bucket also needs a lifecycle rule for incomplete uploads (§2 there).
 - **A body limit per route** (D134): `BODY_LIMITS` in `src/app.ts`, an optional part of `buildApp()`. `describeEndpoint({ fileBody })` documents a body that is a file.
 - `ServiceUnavailableError` takes `retryAfterSeconds`, sent as `Retry-After` like that of a 429.
 - `bun run setup --no-files`, a question of the wizard, and `bun run feature:enable files`.
 
 ### Changed
 
+- `secureHeaders()` leaves a security header alone that a handler set itself; before, it replaced it. The API document lists `Retry-After` on 503 too.
 - `bun run feature:enable` also adds the packages of a feature to `package.json`, and its next steps name `bun install` and `db:migrate`.
 - The production image has the folder `/data/files` for `FILES_STORAGE=disk`; `docker compose --profile full` keeps files on a volume.
 

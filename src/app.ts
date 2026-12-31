@@ -26,7 +26,7 @@ import { partnerGatewayRoutes } from './modules/partner-gateway/partner-gateway.
 // partner:end
 import { userRoutes } from './modules/users/users.routes';
 // files:start
-import { filesRouter } from './modules/files/files.routes';
+import { FILES_PUBLIC_ROUTES, filesRouter } from './modules/files/files.routes';
 // files:end
 // Example outbound module (JSONPlaceholder → /users/:id/external-posts): removed by `bun run setup <name>` unless --keep-examples.
 import { userPostRoutes } from './modules/user-posts/user-posts.routes';
@@ -81,7 +81,12 @@ export const INBOUND_CHANNELS: readonly InboundChannel[] = [
  * entry that also matches a guarded route fails test/route-permissions.e2e.test.ts. Routes outside
  * `/v1` (health probes, API docs, `/`) are public by design.
  */
-export const PUBLIC_ROUTES: readonly PublicRoute[] = [...AUTH_PUBLIC_ROUTES];
+export const PUBLIC_ROUTES: readonly PublicRoute[] = [
+  ...AUTH_PUBLIC_ROUTES,
+  // files:start
+  ...FILES_PUBLIC_ROUTES,
+  // files:end
+];
 
 /**
  * Versioned routes whose body may have another size than `HTTP_BODY_LIMIT_BYTES` (D134), relative

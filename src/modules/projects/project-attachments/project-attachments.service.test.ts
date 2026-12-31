@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { NotFoundError } from '../../../core/errors';
+import type { FileLink, FileStorage } from '../../../core/files';
+import type { Download } from '../../../core/response';
 import type { AttachResult, FilesRepository } from '../../../database/files/files.repository';
 import type { ProjectAttachment, StoredFile } from '../../../database/schema';
 import type { ProjectAttachmentsRepository } from './project-attachments.repository';
@@ -25,6 +27,12 @@ const inTransaction = <T>(fn: () => Promise<T>): Promise<T> => runInFakeTransact
 const byId = (id: string): Promise<ProjectAttachment | null> =>
   Promise.resolve(id === ID ? attachment : null);
 
+/** Says what it was asked for: who may ask is decided before. */
+const storage = {
+  download: (sent: StoredFile, disposition: string) => Promise.resolve([sent, disposition]),
+  link: (sent: StoredFile, disposition: string) => Promise.resolve([sent, disposition]),
+} as unknown as FileStorage;
+
 const serviceWith = (attached: AttachResult = { file }, calls: unknown[][] = []) =>
   new ProjectAttachmentsService(
     {
@@ -40,6 +48,7 @@ const serviceWith = (attached: AttachResult = { file }, calls: unknown[][] = [])
         Promise.resolve(rows.map((row) => ({ attachment: row, file }))),
     } as unknown as ProjectAttachmentsRepository,
     { attach: () => Promise.resolve(attached) } as unknown as FilesRepository,
+    storage,
   );
 
 /** The transaction around taking the file: test/integration/project-attachments.int.ts. */
@@ -67,6 +76,19 @@ describe('ProjectAttachmentsService (Unit)', () => {
     expect(await serviceWith().listProjectAttachments(PARENT_ID, { page: 1, perPage: 10 })).toEqual(
       { records: [{ attachment, file }], total: 5 },
     );
+  });
+
+  it('hands out the file of an attachment it may read, and asks the storage for no other', async () => {
+    const service = serviceWith();
+    const asked = [file, 'inline'] as unknown;
+    expect(await service.downloadProjectAttachment(ID, 'inline')).toEqual(asked as Download);
+    expect(await service.linkProjectAttachment(ID, 'inline')).toEqual(asked as FileLink);
+    for (const attempt of [
+      service.downloadProjectAttachment(MISSING, 'inline'),
+      service.linkProjectAttachment(MISSING, 'inline'),
+    ]) {
+      expect(await errorOf(attempt)).toBeInstanceOf(NotFoundError);
+    }
   });
 
   it('finds, deletes and restores by id; each is a NotFoundError for a missing row', async () => {

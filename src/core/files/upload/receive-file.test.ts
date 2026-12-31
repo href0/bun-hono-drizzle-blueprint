@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, statSync } from 'node:fs';
 import {
   animatedPng,
   animatedWebp,
@@ -16,6 +15,7 @@ import {
   withPhotoMetadata,
   WORKBOOK_PARTS,
 } from '../../../../test/helpers/sample-files';
+import { ownUploadFolder } from '../../../../test/helpers/upload-folder';
 import { PayloadTooLargeError } from '../../errors';
 import { imageQueue } from './image-queue';
 import { withReceivedFile, type ReceivedFile } from './receive-file';
@@ -23,7 +23,7 @@ import { withReceivedFile, type ReceivedFile } from './receive-file';
 const LIMITS = { maxImagePixels: 10_000 };
 const sha256 = (content: Uint8Array): string =>
   new Bun.CryptoHasher('sha256').update(content).digest('hex');
-const leftovers = (): string[] => readdirSync(tmpdir()).filter((name) => /^upload-/.test(name));
+const leftovers = ownUploadFolder();
 
 const errorOf = async (promise: Promise<unknown>): Promise<unknown> =>
   promise.then(
@@ -158,18 +158,20 @@ describe('withReceivedFile (D130, D133)', () => {
   });
 
   it('leaves no temporary file, also when the work fails', async () => {
-    const before = leftovers();
     const failure = new Error('storage down');
-    const failed = withReceivedFile(inPieces(samplePng(8, 8)), LIMITS, () =>
-      Promise.reject(failure),
-    );
+    let during = 0;
+    const failed = withReceivedFile(inPieces(samplePng(8, 8)), LIMITS, () => {
+      during = leftovers().length;
+      return Promise.reject(failure);
+    });
     expect(await errorOf(failed)).toBe(failure);
     await errorOf(receive(Buffer.from('<html>')));
-    expect(leftovers().filter((name) => !before.includes(name))).toEqual([]);
+    // As sent and written anew: the folder that is looked at is the one that is used.
+    expect(during).toBe(2);
+    expect(leftovers()).toEqual([]);
   });
 
   it('an image waits for its turn, and gives it up when its client leaves; a PDF never waits', async () => {
-    const before = leftovers();
     const gate = Promise.withResolvers<undefined>();
     const busy = [1, 2].map(() => imageQueue.run(() => gate.promise));
     const client = new AbortController();
@@ -178,17 +180,21 @@ describe('withReceivedFile (D130, D133)', () => {
     const send = (content: Uint8Array): Promise<number> =>
       withReceivedFile(inPieces(content), { ...LIMITS, signal: client.signal }, store);
 
-    const image = errorOf(send(samplePng(8, 8)));
-    await send(samplePdf());
-    await Bun.sleep(50);
-    expect(stored).toBe(1);
+    try {
+      const image = errorOf(send(samplePng(8, 8)));
+      await send(samplePdf());
+      await Bun.sleep(50);
+      expect(stored).toBe(1);
 
-    client.abort();
-    expect(await image).toMatchObject({ errorCode: 'ERR_FILE_UPLOAD_INCOMPLETE' });
-    gate.resolve(undefined);
-    await Promise.all(busy);
+      client.abort();
+      expect(await image).toMatchObject({ errorCode: 'ERR_FILE_UPLOAD_INCOMPLETE' });
+    } finally {
+      // Or every image test after this one waits for good.
+      gate.resolve(undefined);
+      await Promise.all(busy);
+    }
     expect(stored).toBe(1);
-    expect(leftovers().filter((name) => !before.includes(name))).toEqual([]);
+    expect(leftovers()).toEqual([]);
   });
 
   it('many images at once all arrive, and a broken one holds up nobody', async () => {

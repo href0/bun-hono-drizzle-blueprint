@@ -23,6 +23,10 @@ class NoStorage extends FileStorage {
   protected remove(): Promise<never> {
     return this.verify();
   }
+
+  protected sign(): Promise<never> {
+    return this.verify();
+  }
 }
 
 export const createFileStorage = (config: FilesConfig): FileStorage => {

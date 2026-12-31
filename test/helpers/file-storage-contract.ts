@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newStorageKey, type FileStorage } from '../../src/core/files';
 import { ApiError } from '../../src/core/errors';
+import { parseInstant } from '../../src/utils/datetime.util';
 
 /** Keys a client could have sent; none of them may reach a storage. */
 export const FOREIGN_KEYS = [
@@ -22,6 +23,11 @@ export const FOREIGN_KEYS = [
   '2026/12/a\n',
   `2026/12/${'a'.repeat(255)}`,
 ];
+
+/** 255 characters, what `POST /files` accepts: the last ones take the most bytes. */
+export const LONGEST_NAMES = ['a', 'é', '報'].map(
+  (letter) => [letter, `${letter.repeat(251)}.pdf`] as const,
+);
 
 /** Awaited first, asserted after: also used by the integration suite (testing.md §7). */
 const errorOf = async (promise: Promise<unknown>): Promise<unknown> =>
@@ -116,6 +122,59 @@ export const describeFileStorage = (name: string, create: () => FileStorage): vo
       expect(await storage.open(key)).toBeUndefined();
     });
 
+    it('hands a file over under a name that is true, and shows only what is safe to show', async () => {
+      const storageKey = newStorageKey();
+      await storage.save(storageKey, await local(new TextEncoder().encode('content')), 'x/y');
+      const send = (originalName: string, contentType: string, wanted: 'attachment' | 'inline') =>
+        storage.download({ storageKey, originalName, contentType }, wanted);
+
+      const pdf = await send('laporan.PDF', 'application/pdf', 'inline');
+      expect(pdf).toMatchObject({ fileName: 'laporan.PDF', disposition: 'inline' });
+      expect(await new Response(pdf.stream()).text()).toBe('content');
+      expect(await send('page.html', 'application/pdf', 'attachment')).toMatchObject({
+        fileName: 'page.html.pdf',
+        disposition: 'attachment',
+      });
+      const sheet = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      expect((await send('a.xlsx', sheet, 'inline')).disposition).toBe('attachment');
+      expect((await send('a.html', 'text/html', 'inline')).disposition).toBe('attachment');
+    });
+
+    it('a content that is gone although a row names it is a 503, not an empty file', async () => {
+      const missing = {
+        storageKey: newStorageKey(),
+        originalName: 'a.pdf',
+        contentType: 'application/pdf',
+      };
+      expect(await errorOf(storage.download(missing, 'inline'))).toMatchObject({
+        statusCode: 503,
+        errorCode: 'ERR_FILE_STORAGE_UNAVAILABLE',
+      });
+    });
+
+    it('makes a link that says when it ends', async () => {
+      const file = {
+        storageKey: newStorageKey(),
+        originalName: 'a.pdf',
+        contentType: 'application/pdf',
+      };
+      const now = parseInstant('2026-12-29T03:00:00Z');
+      const link = await storage.link(file, 'inline', { seconds: 60, now });
+      expect(link.expiresAt.toString()).toBe('2026-12-29T03:01:00Z');
+      expect(URL.canParse(link.url, 'https://api.example.com')).toBe(true);
+      const standard = await storage.link(file, 'inline', { now });
+      expect(standard.expiresAt.toString()).toBe('2026-12-29T03:05:00Z');
+    });
+
+    it.each(LONGEST_NAMES)('makes a link for the longest name, all %s', async (_letter, name) => {
+      const file = {
+        storageKey: newStorageKey(),
+        originalName: name,
+        contentType: 'application/pdf',
+      };
+      expect(await errorOf(storage.link(file, 'inline'))).toBeUndefined();
+    });
+
     it('refuses a key the application did not make, before the storage sees it', async () => {
       const source = await local(new TextEncoder().encode('content'));
       for (const key of FOREIGN_KEYS) {
@@ -123,6 +182,7 @@ export const describeFileStorage = (name: string, create: () => FileStorage): vo
           () => storage.save(key, source, 'text/plain'),
           () => storage.open(key),
           () => storage.delete(key),
+          () => storage.link({ storageKey: key, originalName: 'a', contentType: 'b' }, 'inline'),
         ]) {
           expect(await errorOf(refused())).toMatchObject({
             statusCode: 500,

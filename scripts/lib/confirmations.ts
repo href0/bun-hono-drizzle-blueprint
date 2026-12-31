@@ -68,38 +68,40 @@ export const confirmContractUpdate = async (
   return prompter.confirm('Write the snapshot and docs/api/*.md?', true);
 };
 
-export interface RefreshTokenStore {
-  count: (days: number) => Promise<number>;
-  purge: (days: number) => Promise<number>;
+export interface PurgeStore {
+  count: (age: number) => Promise<number>;
+  purge: (age: number) => Promise<number>;
 }
 
-const tokens = (count: number, days: number): string =>
-  `${String(count)} refresh token(s) expired more than ${String(days)} day(s) ago`;
+const expiredTokens =
+  (days: number) =>
+  (count: number | 'no'): string =>
+    `${String(count)} refresh token(s) expired more than ${String(days)} day(s) ago`;
 
 /**
- * `bun run auth:purge-tokens` in a terminal: the count first, a Yes (default No), then the delete
- * under a spinner. Returns how many were deleted; undefined = the person said No.
+ * A purge in a terminal (`bun run auth:purge-tokens`): the count first, a Yes (default No), then the delete
+ * under a spinner. `what` names what goes, after its count. Returns how many were deleted; undefined =
+ * the person said No.
  */
 export const purgeAfterConfirmation = async (
   prompter: Prompter,
-  days: number,
-  store: RefreshTokenStore,
+  age: number,
+  store: PurgeStore,
+  what: (count: number | 'no') => string = expiredTokens(age),
 ): Promise<number | undefined> => {
-  const found = await store.count(days);
+  const found = await store.count(age);
   if (found === 0) {
-    prompter.outro(
-      `Nothing to delete: no refresh token expired more than ${String(days)} day(s) ago`,
-    );
+    prompter.outro(`Nothing to delete: ${what('no')}`);
     return 0;
   }
-  if (!(await prompter.confirm(`Delete ${tokens(found, days)}?`, false))) {
+  if (!(await prompter.confirm(`Delete ${what(found)}?`, false))) {
     prompter.outro('Nothing was deleted');
     return undefined;
   }
   const line = prompter.spinner();
-  line.start(`Deleting ${tokens(found, days)}`);
-  const deleted = await store.purge(days);
+  line.start(`Deleting ${what(found)}`);
+  const deleted = await store.purge(age);
   line.stop('Deleted');
-  prompter.outro(`Deleted ${tokens(deleted, days)}`);
+  prompter.outro(`Deleted ${what(deleted)}`);
   return deleted;
 };

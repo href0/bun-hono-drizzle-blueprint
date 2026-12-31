@@ -12,6 +12,7 @@ const file: StoredFile = {
   contentType: 'application/pdf',
   sizeBytes: 7,
   sha256: 'a'.repeat(64),
+  storedAt: AT,
   attachedAt: null,
   ownerId: '0192f1d0-0000-7000-8000-00000000a11c',
   createdAt: AT,

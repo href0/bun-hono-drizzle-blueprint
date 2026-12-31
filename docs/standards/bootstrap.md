@@ -52,7 +52,7 @@ Source of truth: `buildApp()` in `src/core/app/build-app.ts`.
 |---|---|---|
 | 1 | `requestContextMiddleware()` | Request ID (safe inbound `X-Request-ID` or UUID v7), locale (`Accept-Language`), trusted client IP (`TRUST_PROXY_HOPS`); runs the rest of the request — including error and not-found handlers — inside the `RequestContext` |
 | 2 | `loggerMiddleware()` | Logs method/path/client IP in and status/duration out (`requestId`/`actor` come from the logger mixin) |
-| 3 | `secureHeaders()` | `X-Content-Type-Options`, `X-Frame-Options`, HSTS, … |
+| 3 | `secureHeaders()` | `X-Content-Type-Options`, `X-Frame-Options`, HSTS, …; a header the handler set itself stays (`DownloadResponse`: a frontend of another origin may show the image) |
 | 4 | `corsMiddleware(CORS_ORIGINS)` | Mounted only when `CORS_ORIGINS` is non-empty; allowlist with credentials; unlisted origins get no `Access-Control-Allow-Origin` |
 | 5 | `bodySizeLimits(HTTP_BODY_LIMIT_BYTES, …, BODY_LIMITS)` | 413 `ERR_PAYLOAD_TOO_LARGE` by `Content-Length`, or while reading when no length is declared. A route of `BODY_LIMITS` has its own limit (R102) |
 | 6 | `rateLimit({ keyPrefix: 'global' })` · `rejectionLimit({ keyPrefix: 'inbound-rejected' })` | Fixed window per trusted client IP via Redis `increment`; `RateLimit-*` headers; 429 + `Retry-After`; fails open; health probes skipped. The self-authenticated prefixes (`selfAuthenticatedPaths`: webhooks — vendors send bursts of retries from few IPs — and gateways with their own quota) skip the global limit: there `rejectionLimit()` counts only refused attempts (401 / 403) per IP, so key or signature guessing still gets 429 before the credential lookup |

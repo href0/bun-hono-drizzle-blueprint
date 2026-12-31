@@ -4,8 +4,10 @@ import { createApp } from '../../src/app';
 import { fileStorage } from '../../src/core/files';
 import { signAccessToken } from '../../src/core/security/jwt';
 import { db } from '../../src/database/connection';
+import { purgeUnusedFiles } from '../../src/database/files/purge-files';
 import { files, projectAttachments } from '../../src/database/schema';
 import { UsersRepository } from '../../src/modules/users/users.repository';
+import { nowInstant } from '../../src/utils/datetime.util';
 import { asActor, unique } from '../helpers/integration';
 import { samplePdf } from '../helpers/sample-files';
 
@@ -57,6 +59,8 @@ const signUp = async () => {
     };
   };
   return {
+    raw: async (path: string) =>
+      app.request(`/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } }),
     call: (method: string, path: string, body?: unknown) =>
       send(path, {
         method,
@@ -140,6 +144,28 @@ describe('files attached to a project (D131)', () => {
       .from(projectAttachments)
       .where(eq(projectAttachments.fileId, file));
     expect(rows).toHaveLength(1);
+  });
+
+  it('its owner downloads it and makes a link that needs no token; another user gets a 404', async () => {
+    const { id } = (await attach(ada, await ada.upload('laporan.pdf'))).data;
+    const content = await ada.raw(`/project-attachments/${id}/content`);
+    expect(content.status).toBe(200);
+    expect(Buffer.from(await content.arrayBuffer()).equals(samplePdf())).toBe(true);
+
+    const made = await ada.call('POST', `/project-attachments/${id}/link?disposition=inline`);
+    expect(made.status).toBe(200);
+    const opened = await app.request(String(made.data['url']));
+    expect(opened.headers.get('Content-Disposition')).toStartWith('inline; filename="laporan.pdf"');
+    expect(Buffer.from(await opened.arrayBuffer()).equals(samplePdf())).toBe(true);
+
+    expect((await bob.raw(`/project-attachments/${id}/content`)).status).toBe(404);
+    expect((await bob.call('POST', `/project-attachments/${id}/link`)).status).toBe(404);
+    // A deleted attachment opens no more, and a purge leaves its file for the day it comes back.
+    await ada.call('DELETE', `/project-attachments/${id}`);
+    expect((await ada.raw(`/project-attachments/${id}/content`)).status).toBe(404);
+    await purgeUnusedFiles(fileStorage, 1, { now: nowInstant().add({ hours: 48 }) });
+    await ada.call('POST', `/project-attachments/${id}/restore`);
+    expect((await ada.raw(`/project-attachments/${id}/content`)).status).toBe(200);
   });
 
   it('another user gets a 404 on every route; a deleted attachment keeps its file and comes back', async () => {

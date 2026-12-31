@@ -35,6 +35,14 @@ Semua konfigurasi lewat environment variable. Daftar lengkap dan defaultnya ada 
 Bila `FILES_STORAGE` kosong, aplikasi tetap jalan, tetapi permintaan yang menyimpan atau membaca berkas dijawab 503. Pilih salah satu:
 
 - **`FILES_STORAGE=s3`**: Amazon S3 atau layanan yang kompatibel. Buat bucket-nya lebih dulu dan biarkan privat, lalu isi `FILES_S3_*`. Kunci aksesnya cukup berhak membaca, menulis, menghapus, dan melihat daftar isi bucket itu. Wajib bila aplikasi berjalan di lebih dari satu server.
+  **Pasang juga aturan lifecycle `AbortIncompleteMultipartUpload`** di bucket itu. Berkas di atas sekitar 5 MB dikirim per bagian; bila server mati di tengahnya, bagian yang sudah terkirim tertinggal, tidak terlihat di daftar isi bucket, tetap ditagih, dan tidak bisa dihapus `files:purge`. Contoh untuk Amazon S3 (perintah ini **mengganti** semua aturan lifecycle bucket itu, jadi gabungkan dengan yang sudah ada):
+
+  ```bash
+  aws s3api put-bucket-lifecycle-configuration --bucket <bucket> --lifecycle-configuration \
+    '{"Rules":[{"ID":"abort-incomplete-uploads","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}'
+  ```
+
+  Layanan lain yang kompatibel punya pengaturan yang sama atau membersihkannya sendiri: periksa dokumentasinya.
 - **`FILES_STORAGE=disk`**: folder di server, hanya untuk **satu** server. Isi `FILES_DISK_PATH` dengan path lengkap di volume, misalnya:
 
   ```bash
@@ -46,7 +54,7 @@ Bila `FILES_STORAGE` kosong, aplikasi tetap jalan, tetapi permintaan yang menyim
 
 Saat start, log menyebut `File storage is ready`, atau sebuah peringatan beserta alasannya. Pemeriksaan itu tidak bisa mengetahui volume yang lupa dipasang: `/data/files` di dalam image juga bisa ditulis.
 
-**Cadangan**: cadangkan database lebih dulu, baru isi berkas. Isi berkas tidak pernah berubah, jadi urutan itu menjamin setiap berkas yang disebut database ada di cadangan. Pindah dari `disk` ke `s3`: salin isinya dengan nama yang sama (`aws s3 sync <folder> s3://<bucket>`), lalu ganti pengaturannya.
+**Cadangan**: cadangkan database lebih dulu, baru isi berkas. Isi berkas tidak pernah berubah, jadi urutan itu menjamin setiap berkas yang dipakai sebuah data ada di cadangan. Jangan menjalankan `files:purge` (§5) di antara keduanya: isi unggahan yang belum dipakai bisa hilang dari cadangan, walau database masih menyebutnya. Pindah dari `disk` ke `s3`: salin isinya dengan nama yang sama (`aws s3 sync <folder> s3://<bucket>`), lalu ganti pengaturannya.
 
 <!-- files:end -->
 ## 3. Urutan deploy
@@ -92,6 +100,10 @@ Jadi bila request boleh berjalan 30 detik: `SHUTDOWN_TIMEOUT_SECONDS=30` dan wak
 - **Pembersihan refresh token kedaluwarsa**, harian (cron, CronJob k8s, atau job CI terjadwal):
   `docker run --rm --env-file <file-env-production> <app>-tools:<versi> bun run auth:purge-tokens`
   (default: token yang kedaluwarsa lebih dari 7 hari; `--days <n>` untuk mengubahnya).
+<!-- files:start -->
+- **Pembersihan unggahan yang tidak dipakai**, harian, dengan image dan env yang sama: `bun run files:purge`
+  (default: yang diunggah lebih dari 24 jam lalu dan tidak ditautkan ke data apa pun, termasuk unggahan yang terputus saat disimpan beserta potongannya di disk (di S3: aturan lifecycle, §2); `--hours <n>` untuk mengubahnya). Dengan `FILES_STORAGE=disk`, pasang volume yang sama (`-v app-files:/data/files`), karena perintah ini juga menghapus isinya. Bila ada yang gagal dihapus, perintah berakhir dengan kode 1 dan run berikutnya mencoba lagi.
+<!-- files:end -->
 
 ## 6. Log
 

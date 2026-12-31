@@ -1,5 +1,8 @@
 import type { FilesConfig } from '../../../config/files';
+import { contentDisposition } from '../../response/download-response';
+import type { LinkTarget } from './file-link';
 import { FileStorage, type StoredContent } from './file-storage';
+import { signS3Link } from './s3-link';
 import { newStorageKey } from './storage-key';
 
 type S3Settings = Omit<Extract<FilesConfig, { storage: 's3' }>, 'storage'>;
@@ -10,11 +13,13 @@ const isMissing = (error: unknown): boolean => (error as { code?: string }).code
 export class S3Storage extends FileStorage {
   readonly kind = 's3';
   private readonly client: Bun.S3Client;
+  private readonly secretAccessKey: string;
   private readonly timeoutMs: number;
 
   constructor(settings: S3Settings) {
     super();
     const { endpoint, region, bucket, accessKeyId, secretAccessKey } = settings;
+    this.secretAccessKey = secretAccessKey;
     this.timeoutMs = settings.timeoutMs;
     // Every one is named: Bun fills what is left out from the environment.
     this.client = new Bun.S3Client({ endpoint, region, bucket, accessKeyId, secretAccessKey });
@@ -40,6 +45,19 @@ export class S3Storage extends FileStorage {
 
   protected async remove(key: string): Promise<void> {
     await this.inTime(this.client.delete(key));
+  }
+
+  /** Signed here, without a request: the storage answers whoever follows it. */
+  protected sign(target: LinkTarget, { seconds }: { seconds: number }): string {
+    const { storageKey, contentType, disposition, fileName } = target;
+    return signS3Link(
+      this.client.presign(storageKey, { method: 'GET', expiresIn: seconds }),
+      {
+        'response-content-type': contentType,
+        'response-content-disposition': contentDisposition(disposition, fileName),
+      },
+      this.secretAccessKey,
+    );
   }
 
   /** Lists, writes and deletes: a key may be allowed one of them and not the others. */

@@ -21,6 +21,10 @@ export const FILE_MESSAGES = {
     id: 'Berkas tidak diterima seluruhnya. Unggah lagi',
     en: 'The file did not arrive completely. Upload it again',
   },
+  LINK_INVALID: {
+    id: 'Tautan berkas tidak berlaku atau sudah kedaluwarsa',
+    en: 'The link to the file is not valid or has expired',
+  },
   ALREADY_ATTACHED: {
     id: 'Berkas sudah dipakai data lain. Unggah lagi untuk memakainya di sini',
     en: 'Another record already uses the file. Upload it again to use it here',

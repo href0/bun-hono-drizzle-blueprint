@@ -11,6 +11,35 @@ export const FILE_TYPES = {
 
 export type FileType = keyof typeof FILE_TYPES;
 
+/** The endings a file of each type may have; the first is added to a name that has none of them. */
+const ENDINGS = new Map<string, readonly [string, ...string[]]>(
+  Object.entries({
+    [FILE_TYPES.jpeg]: ['.jpg', '.jpeg'],
+    [FILE_TYPES.png]: ['.png'],
+    [FILE_TYPES.webp]: ['.webp'],
+    [FILE_TYPES.pdf]: ['.pdf'],
+    [FILE_TYPES.xlsx]: ['.xlsx'],
+  }),
+);
+
+/**
+ * The name to save a file under: with an ending that is true. A PDF called `report.html` would be
+ * opened as a page once it is on somebody's disk.
+ */
+export const savedName = (name: string, contentType: string): string => {
+  const endings = ENDINGS.get(contentType);
+  if (endings === undefined) return name;
+  return endings.some((ending) => name.toLowerCase().endsWith(ending)) ? name : name + endings[0];
+};
+
+/** What a browser shows without running anything of it; everything else is only ever saved. */
+export const SHOWN_TYPES: ReadonlySet<string> = new Set([
+  FILE_TYPES.jpeg,
+  FILE_TYPES.png,
+  FILE_TYPES.webp,
+  FILE_TYPES.pdf,
+]);
+
 const read = async (file: FileHandle, position: number, length: number): Promise<Buffer> => {
   const buffer = Buffer.alloc(length);
   const { bytesRead } = await file.read(buffer, 0, length, position);

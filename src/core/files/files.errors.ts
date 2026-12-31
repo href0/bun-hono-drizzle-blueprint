@@ -37,6 +37,13 @@ export const FILE_ERRORS = defineErrorCodes({
       en: 'Too many images are being processed: wait `Retry-After` seconds, then upload again',
     },
   },
+  FILE_LINK_INVALID: {
+    type: 'FORBIDDEN',
+    meaning: {
+      id: 'Tautan berkas sudah kedaluwarsa, diubah, atau bukan buatan server ini: minta tautan baru',
+      en: 'The link to the file is over, was changed, or was not made by this server: ask for a new one',
+    },
+  },
   FILE_ALREADY_ATTACHED: {
     type: 'CONFLICT',
     meaning: {

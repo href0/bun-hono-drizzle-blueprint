@@ -139,6 +139,14 @@ describe('purgeAfterConfirmation (auth:purge-tokens in a terminal)', () => {
     expect(fake.calls).toEqual(['count 7', 'purge 7']);
   });
 
+  it('names what another purge deletes', async () => {
+    const session = scriptedPrompter(true);
+    const what = (count: number | 'no'): string => `${String(count)} old file(s)`;
+    await purgeAfterConfirmation(session.prompter, 24, store(2).store, what);
+    expect(session.asked).toEqual(['Delete 2 old file(s)?']);
+    expect(session.shown.at(-1)).toBe('outro: Deleted 2 old file(s)');
+  });
+
   it('No (Enter): nothing deleted', async () => {
     const fake = store(3);
     const session = scriptedPrompter(ENTER);
@@ -153,7 +161,7 @@ describe('purgeAfterConfirmation (auth:purge-tokens in a terminal)', () => {
     expect(await purgeAfterConfirmation(session.prompter, 30, fake.store)).toBe(0);
     expect(session.asked).toEqual([]);
     expect(session.shown).toEqual([
-      'outro: Nothing to delete: no refresh token expired more than 30 day(s) ago',
+      'outro: Nothing to delete: no refresh token(s) expired more than 30 day(s) ago',
     ]);
   });
 });

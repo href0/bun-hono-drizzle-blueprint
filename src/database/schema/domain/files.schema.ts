@@ -13,7 +13,8 @@ import { users } from './users.schema';
 
 /**
  * What the application knows about a stored file; its content is in the storage under
- * `storage_key` (D129). A row is one content that never changes: a new content is a new row.
+ * `storage_key` (D129). A row is one content that never changes: a new content is a new row. It is
+ * written before the content (D140), so a row leads to whatever is stored, also to a part of it.
  */
 export const files = appTable(
   'files',
@@ -28,6 +29,12 @@ export const files = appTable(
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     /** Of the stored content, in lowercase hex. */
     sha256: char('sha256', { length: 64 }).notNull(),
+    /**
+     * When the content was completely in the storage (D140); null = the upload is still running or
+     * broke off, or `files:purge` is deleting it: nobody sees the row, and `files:purge` deletes it
+     * with what there is of its content.
+     */
+    storedAt: instant('stored_at'),
     /** When a record took the file as its own (D131); null = an upload nobody uses yet. */
     attachedAt: instant('attached_at'),
     ...timestamps(),

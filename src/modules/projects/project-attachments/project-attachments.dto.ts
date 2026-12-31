@@ -33,6 +33,19 @@ export const projectAttachmentListQuerySchema = strictListQuery(
 
 export type ProjectAttachmentListQueryDto = z.infer<typeof projectAttachmentListQuerySchema>;
 
+/** `inline` to show an image or a PDF; any other file is saved, whatever is asked for. */
+export const projectAttachmentContentQuerySchema = z.object({
+  disposition: z.enum(['attachment', 'inline']).default('attachment'),
+});
+
+export type ProjectAttachmentContentQueryDto = z.infer<typeof projectAttachmentContentQuerySchema>;
+
+export const projectAttachmentLinkResponseSchema = z.object({
+  /** Complete, or a path of this API: resolve it against the address of the API. */
+  url: z.string(),
+  expiresAt: isoInstant(),
+});
+
 export const projectAttachmentResponseSchema = z.object({
   id: z.guid(),
   projectId: z.guid(),

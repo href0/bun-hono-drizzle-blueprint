@@ -69,6 +69,17 @@ describe('ProjectAttachmentsController (through its routes)', () => {
           return record;
         },
       ),
+      spyOn(projectAttachmentsService, 'downloadProjectAttachment').mockImplementation(
+        async (_id, disposition) => ({
+          contentType: 'application/pdf',
+          fileName: 'laporan.pdf',
+          disposition,
+          stream: () => new Blob(['content']).stream(),
+        }),
+      ),
+      spyOn(projectAttachmentsService, 'linkProjectAttachment').mockImplementation(
+        async (_id, disposition) => ({ url: `/${disposition}`, expiresAt: AT }),
+      ),
       spyOn(projectAttachmentsService, 'deleteProjectAttachment').mockImplementation(
         async () => undefined,
       ),
@@ -127,6 +138,26 @@ describe('ProjectAttachmentsController (through its routes)', () => {
 
     expect(res.status).toBe(404);
     expect(body.error.code).toBe('ERR_NOT_FOUND');
+  });
+
+  it('sends the file as it is, shown only when asked for', async () => {
+    const path = `/project-attachments/${ID}/content`;
+    const saved = await app.request(path);
+    expect([saved.status, await saved.text()]).toEqual([200, 'content']);
+    expect(saved.headers.get('Content-Type')).toBe('application/pdf');
+    expect(saved.headers.get('Content-Disposition')).toStartWith('attachment; ');
+    const shown = await app.request(`${path}?disposition=inline`);
+    expect(shown.headers.get('Content-Disposition')).toStartWith('inline; ');
+    expect((await app.request(`${path}?disposition=other`)).status).toBe(400);
+  });
+
+  it('answers a link with its end', async () => {
+    const res = await app.request(`/project-attachments/${ID}/link?disposition=inline`, {
+      method: 'POST',
+    });
+    const body = (await res.json()) as { data: unknown };
+    expect(res.status).toBe(200);
+    expect(body.data).toEqual({ url: '/inline', expires_at: '2026-12-27T03:00:00.000Z' });
   });
 
   it('deletes and restores by its own id', async () => {

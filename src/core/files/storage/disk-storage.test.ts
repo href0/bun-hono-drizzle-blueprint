@@ -64,6 +64,18 @@ describe('DiskStorage', () => {
     expect(existsSync(source)).toBe(true);
   });
 
+  it('delete() also takes the part a killed server left, and no other content', async () => {
+    const root = join(base, 'killed');
+    const storage = new DiskStorage(root);
+    const [key, other] = [newStorageKey(), newStorageKey()];
+    await storage.save(other, source, 'text/plain');
+    writeFileSync(join(root, `${key}.part`), 'conte');
+    writeFileSync(join(root, `${other}.part`), 'conte');
+    expect(await storage.open(key)).toBeUndefined();
+    await storage.delete(key);
+    expect(filesIn(root).sort()).toEqual([join(root, other), join(root, `${other}.part`)]);
+  });
+
   it('stores a read-only source, readable for the user of the server only', async () => {
     const root = join(base, 'modes');
     const readOnly = join(base, 'read-only.txt');

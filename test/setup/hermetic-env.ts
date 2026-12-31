@@ -22,9 +22,10 @@ export const HERMETIC_ENV = {
   REDIS_PORT: '1',
   REDIS_PASSWORD: '',
   // files:start
-  // Never the developer's storage: a folder of its own outside the project.
+  // Never the developer's storage: a folder outside the project, and of this run alone. The tests
+  // that store something remove it, while another run on the machine may still be busy.
   FILES_STORAGE: 'disk',
-  FILES_DISK_PATH: join(tmpdir(), 'hermetic-file-storage'),
+  FILES_DISK_PATH: join(tmpdir(), `hermetic-file-storage-${String(process.pid)}`),
   // files:end
   // partner:start
   // Tests never use the developer's real partner keyring (it encrypts real partner secrets).

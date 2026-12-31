@@ -1,5 +1,6 @@
 import { NotFoundError } from '../../../core/errors';
-import { attachError } from '../../../core/files';
+import { attachError, fileStorage, type FileLink, type FileStorage } from '../../../core/files';
+import type { Disposition, Download } from '../../../core/response';
 import { filesRepository, type FilesRepository } from '../../../database/files/files.repository';
 import type { ProjectAttachment } from '../../../database/schema';
 import { Transactional } from '../../../database/transactional.decorator';
@@ -18,6 +19,7 @@ export class ProjectAttachmentsService {
   constructor(
     private readonly repository: ProjectAttachmentsRepository = projectAttachmentsRepository,
     private readonly files: FilesRepository = filesRepository,
+    private readonly storage: FileStorage = fileStorage,
   ) {}
 
   /** Takes the file and adds the attachment together: a project that is a 404 leaves the file free. */
@@ -42,6 +44,17 @@ export class ProjectAttachmentsService {
 
   async getProjectAttachmentById(id: string): Promise<AttachmentWithFile> {
     return this.withFile(id, await this.repository.findById(id));
+  }
+
+  /** Whoever may read the attachment may read its file (D131): the row is read first, always. */
+  async downloadProjectAttachment(id: string, disposition: Disposition): Promise<Download> {
+    const { file } = await this.getProjectAttachmentById(id);
+    return this.storage.download(file, disposition);
+  }
+
+  async linkProjectAttachment(id: string, disposition: Disposition): Promise<FileLink> {
+    const { file } = await this.getProjectAttachmentById(id);
+    return this.storage.link(file, disposition);
   }
 
   /** The file stays attached: a deleted attachment can be restored. */

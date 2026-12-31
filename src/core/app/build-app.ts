@@ -99,8 +99,8 @@ export const buildApp = ({
   app.use('*', requestContextMiddleware());
   app.use('*', loggerMiddleware());
 
-  // 3–4. Security headers; CORS only when CORS_ORIGINS lists origins (empty = no CORS headers)
-  app.use('*', secureHeaders());
+  // 3–4. Security headers, except one the handler set itself (`DownloadResponse`); CORS only when CORS_ORIGINS lists origins (empty = no CORS headers)
+  app.use('*', secureHeaders({ overwrite: false }));
   if (httpConfig.CORS_ORIGINS.length > 0) {
     app.use('*', corsMiddleware(httpConfig.CORS_ORIGINS));
   }

@@ -72,6 +72,13 @@ export const successViolation = (status: number, message: MessageInput): string 
   return undefined;
 };
 
+/** Why a file breaks the route's documented contract, or `undefined`. */
+export const downloadViolation = (contentType: string): string | undefined => {
+  const contract = getEndpointContract();
+  if (!contract || contract.downloadTypes?.has(contentType)) return undefined;
+  return `"${contract.summary}" sent a file of the type ${contentType}, not documented in describeEndpoint({ response: { file } })`;
+};
+
 /** Why an error response breaks the definition of its code or the route's documented codes, or `undefined`. */
 export const errorViolation = (
   status: number,

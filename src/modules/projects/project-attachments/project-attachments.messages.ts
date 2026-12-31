@@ -7,6 +7,10 @@ export const PROJECT_ATTACHMENT_MESSAGES = {
     id: 'Daftar lampiran berhasil diambil',
     en: 'Attachments retrieved successfully',
   },
+  LINK_CREATED: {
+    id: 'Tautan lampiran berhasil dibuat',
+    en: 'Link to the attachment created successfully',
+  },
   DELETED: { id: 'Lampiran berhasil dihapus', en: 'Attachment deleted successfully' },
   RESTORED: { id: 'Lampiran berhasil dipulihkan', en: 'Attachment restored successfully' },
 } as const satisfies Record<string, LocalizedMessage>;

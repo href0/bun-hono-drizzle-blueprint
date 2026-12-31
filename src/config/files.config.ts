@@ -69,16 +69,23 @@ const uploadSchema = z.object({
     .default(10 * 1024 * 1024),
   /** Width × height. An image takes about 10 bytes per pixel while it is written anew, two at a time. */
   FILES_MAX_IMAGE_PIXELS: z.coerce.number().int().positive().default(25_000_000),
+  /** How long a link to a file works (D132); at most a week, the limit of S3. */
+  FILES_LINK_TTL_SECONDS: z.coerce.number().int().positive().max(604_800).default(300),
 });
 
 export interface UploadConfig {
   maxBytes: number;
   maxImagePixels: number;
+  linkSeconds: number;
 }
 
 export const buildUploadConfig = (source: EnvSource): UploadConfig => {
   const parsed = parseEnv('files', uploadSchema, source);
-  return { maxBytes: parsed.FILES_MAX_BYTES, maxImagePixels: parsed.FILES_MAX_IMAGE_PIXELS };
+  return {
+    maxBytes: parsed.FILES_MAX_BYTES,
+    maxImagePixels: parsed.FILES_MAX_IMAGE_PIXELS,
+    linkSeconds: parsed.FILES_LINK_TTL_SECONDS,
+  };
 };
 
 /** Where the contents of files are kept. `none` = not configured: the file routes answer 503. */

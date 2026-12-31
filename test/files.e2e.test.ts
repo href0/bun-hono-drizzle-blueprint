@@ -1,14 +1,15 @@
 /**
  * Uploading a file through createApp(): the pipeline, the guard, the limits and the check of the
- * content are real, the storage is the folder of the hermetic tests; only the row is a stub.
+ * content are real, the storage is a folder of the hermetic tests; only the row is a stub.
  * With a real server and PostgreSQL: test/integration/files.int.ts.
  */
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { Temporal } from 'temporal-polyfill';
 import { appConfig, httpConfig, uploadConfig } from '../src/config';
-import { fileStorage } from '../src/core/files';
+import { FILE_ERRORS, fileStorage, newStorageKey } from '../src/core/files';
 import { imageQueue } from '../src/core/files/upload/image-queue';
 import { filesRepository } from '../src/database/files/files.repository';
 import type { StoredFile } from '../src/database/schema';
@@ -22,13 +23,16 @@ const UPLOAD = `${appConfig.API_BASE_PATH}/v1/files`;
 describe('POST /files — E2E contract (D130, D133, D134)', () => {
   let app: Hono;
   let create: ReturnType<typeof spyOn>;
+  let markStored: ReturnType<typeof spyOn>;
 
   beforeAll(async () => {
+    let row: StoredFile;
     create = spyOn(filesRepository, 'create').mockImplementation(
       async (input) =>
-        ({
+        (row = {
           ...input,
           id: '0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e',
+          storedAt: null,
           attachedAt: null,
           ownerId: '0192f1d0-0000-7000-8000-00000000a11c',
           createdAt: AT,
@@ -36,12 +40,17 @@ describe('POST /files — E2E contract (D130, D133, D134)', () => {
           createdBy: 'system',
           updatedBy: 'system',
           deletedAt: null,
-        }) satisfies StoredFile,
+        }),
     );
+    markStored = spyOn(filesRepository, 'markStored').mockImplementation(async () => ({
+      ...row,
+      storedAt: AT,
+    }));
     app = await authorize(createTestApp(), ['files.create']);
   });
   afterAll(() => {
     create.mockRestore();
+    markStored.mockRestore();
     rmSync(HERMETIC_ENV.FILES_DISK_PATH, { recursive: true, force: true });
   });
 
@@ -122,19 +131,22 @@ describe('POST /files — E2E contract (D130, D133, D134)', () => {
     // One place in the line is left.
     const busy = Array.from({ length: 21 }, () => imageQueue.run(() => gate.promise));
 
-    for (const declared of [true, false]) {
-      const client = new AbortController();
-      const last = upload(photo, { declared, signal: client.signal });
-      await Bun.sleep(100);
-      const refused = await upload(photo);
-      expect([refused.status, refused.code]).toEqual([503, 'ERR_FILE_IMAGES_BUSY']);
-      expect(refused.headers.get('Retry-After')).toBe('5');
-      client.abort();
-      expect((await last).code).toBe('ERR_FILE_UPLOAD_INCOMPLETE');
+    try {
+      for (const declared of [true, false]) {
+        const client = new AbortController();
+        const last = upload(photo, { declared, signal: client.signal });
+        await Bun.sleep(100);
+        const refused = await upload(photo);
+        expect([refused.status, refused.code]).toEqual([503, 'ERR_FILE_IMAGES_BUSY']);
+        expect(refused.headers.get('Retry-After')).toBe('5');
+        client.abort();
+        expect((await last).code).toBe('ERR_FILE_UPLOAD_INCOMPLETE');
+      }
+    } finally {
+      // Or every image test after this one waits for good.
+      gate.resolve(undefined);
+      await Promise.all(busy);
     }
-
-    gate.resolve(undefined);
-    await Promise.all(busy);
     expect((await upload(photo)).status).toBe(201);
   });
 
@@ -149,6 +161,72 @@ describe('POST /files — E2E contract (D130, D133, D134)', () => {
     const send = { method: 'POST', body: new Uint8Array(samplePdf()) };
     expect((await denied.request(`${UPLOAD}?file_name=a.pdf`, send)).status).toBe(403);
     expect((await createTestApp().request(`${UPLOAD}?file_name=a.pdf`, send)).status).toBe(401);
+  });
+
+  describe('a link (D132)', () => {
+    const file = {
+      storageKey: newStorageKey(),
+      originalName: 'laporan "akhir" é.pdf',
+      contentType: 'application/pdf',
+    };
+    beforeAll(async () => {
+      const source = join(HERMETIC_ENV.FILES_DISK_PATH, 'source');
+      await Bun.write(source, samplePdf());
+      await fileStorage.save(file.storageKey, source, file.contentType);
+    });
+    /** Followed as a browser does: without a token. */
+    const follow = (url: string) => createTestApp().request(url);
+
+    it('opens the file without a token, for a page of any origin, and is never run', async () => {
+      const res = await follow((await fileStorage.link(file, 'inline')).url);
+      expect(res.status).toBe(200);
+      expect(Buffer.from(await res.arrayBuffer()).equals(samplePdf())).toBe(true);
+      expect(Object.fromEntries(res.headers)).toMatchObject({
+        'content-type': 'application/pdf',
+        'content-disposition': `inline; filename="laporan _akhir_ _.pdf"; filename*=UTF-8''laporan%20%22akhir%22%20%C3%A9.pdf`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'private, no-store',
+        'cross-origin-resource-policy': 'cross-origin',
+      });
+      // What everything else answers is unchanged.
+      const other = await follow('/');
+      expect(other.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    });
+
+    it('changed, over, or of another file: one and the same 403', async () => {
+      const { url } = await fileStorage.link(file, 'attachment');
+      const other = await fileStorage.link({ ...file, storageKey: newStorageKey() }, 'attachment');
+      const over = await fileStorage.link(file, 'attachment', {
+        now: Temporal.Now.instant().subtract({ hours: 1 }),
+      });
+      const signature = (link: string): string => link.split('.').at(-1) ?? '';
+      const answers = await Promise.all(
+        [
+          over.url,
+          `${url.slice(0, -1)}${url.endsWith('A') ? 'B' : 'A'}`,
+          url.replace(signature(url), signature(other.url)),
+          url.replace(/token=.*/, 'token=x'),
+          url.replace(/token=.*/, 'token='),
+        ].map(async (link) => {
+          const res = await follow(link);
+          const { message, error } = (await res.json()) as { message: string; error: object };
+          return JSON.stringify([res.status, message, error]);
+        }),
+      );
+      expect(new Set(answers).size).toBe(1);
+      expect(answers[0]).toContain('403');
+      expect(answers[0]).toContain('ERR_FILE_LINK_INVALID');
+    });
+
+    it('a file that is gone from the storage is a 503', async () => {
+      const gone = await fileStorage.link({ ...file, storageKey: newStorageKey() }, 'inline');
+      expect((await follow(gone.url)).status).toBe(503);
+    });
+  });
+
+  it('the guide for frontends names every error a client can meet', () => {
+    const guide = readFileSync(join(import.meta.dir, '../docs/files-guide.md'), 'utf-8');
+    for (const code of Object.values(FILE_ERRORS)) expect(guide).toContain(`\`${code}\``);
   });
 
   it('is documented with its file types and its own limit', async () => {

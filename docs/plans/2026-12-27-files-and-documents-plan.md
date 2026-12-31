@@ -2,16 +2,19 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1 di `main` (PR #50); Langkah 2 selesai dan APPROVED di `feat/file-upload`, menunggu izin membuka PR |
+| Status | IN PROGRESS — Langkah 1 dan 2 di `main` (PR #50, #51); Langkah 3 selesai di `feat/file-download`, review putaran 2: APPROVED; PR menunggu CI dan merge oleh user |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `feat/file-upload` dari `main` @ `86b860a`, berisi seluruh Langkah 2.
-**Langkah 2 selesai**: gate dan acceptance hijau, review terpisah putaran 2 APPROVED.
-**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27).
-**Berikutnya, berurutan**: (1) PR setelah diizinkan user, merge oleh user; (2) Langkah 3, dimulai dari pertanyaan terbukanya dan catatan review di bawah.
+**Posisi repo**: branch `feat/file-download` dari `main` @ `7511479`, di-push ke GitHub @ `ef2eb58` (commit sementara berisi seluruh Langkah 3). Perbaikan review putaran 1 ada di commit sesudahnya, APPROVED.
+**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140.
+**Berikutnya, berurutan**:
+
+1. PR ke `main` (izin commit, push, dan PR diberikan user 2027-01-01): tunggu CI, termasuk image Docker, lalu user yang me-merge.
+2. Checkpoint Langkah 1–3, lalu rilis v6.1.0.
+3. Langkah 4.
 
 **Temuan review Langkah 2, putaran 1, dan jawabannya**:
 
@@ -26,13 +29,22 @@
 
 Catatan peninjau juga ditulis: ukuran tersimpan, makro, `deleted_at` di `withFiles()`, `tmpfs`, `CHANGELOG.md`, serta `README.md` dan skill `init-project`.
 
-**Untuk Langkah 3, dari review Langkah 2**:
+**Catatan review Langkah 2, dan jawabannya di Langkah 3**: `Retry-After` pada 503 tertulis di dokumen OpenAPI; `files.md` §5 dan §7 menjelaskan klien yang pergi setelah berkasnya lengkap dan antrean yang berlaku per server; test yang memegang antrean melepasnya di `finally`. Proses yang mati antara `storage.save()` dan barisnya meninggalkan isi yang tidak ditemukan `files:purge`: dipecahkan dengan D140.
 
-- Proses yang mati antara `storage.save()` dan barisnya meninggalkan isi yang tidak ditemukan `files:purge`.
-- `Retry-After` pada 503 belum tertulis sebagai header di dokumen OpenAPI (`common-headers.ts:90` hanya untuk 429); arti kode errornya sudah menyebutnya.
-- `files.md` §5: klien yang pergi *setelah* seluruh berkas diterima tetap bisa meninggalkan baris; kalimat "leaves no row" berlaku untuk koneksi yang putus sebelum itu.
-- `files.md` §5: antrean gambar dihitung per server, bukan per pengguna; sarankan klien mengunggah beberapa saja sekaligus.
-- Test yang memegang `imageQueue` melepasnya di `finally`, supaya satu test yang gagal tidak menjatuhkan yang lain.
+**Temuan review Langkah 3, putaran 1** (isi `81f057c3`). Tiga yang pertama **sudah diperbaiki**, dengan test (log 2027-01-01); catatan 4–6 masih terbuka:
+
+1. **Blocker**: dengan S3, tautan untuk nama yang panjang selalu 503. `Bun.S3Client.presign()` melempar `ERR_S3_INVALID_SIGNATURE` bila alamatnya melewati sekitar 960 karakter (`s3-storage.ts`, `sign()`). Nama terpanjang yang masih bisa: 28 huruf CJK, 41 `é`, 226 huruf Latin; unggah menerima 255. Tambahkan nama 255 huruf multi-byte ke `describeFileStorage()`.
+2. **Should fix**: server yang mati **selama** `save()` meninggalkan isi yang tidak dihapus `files:purge`, padahal barisnya ikut hilang. Disk: `<key>.<uuid>.part`; `remove()` harus menghapusnya juga. S3: berkas di atas sekitar 5 MB dikirim per bagian, dan bagiannya tertinggal; wajibkan aturan lifecycle `AbortIncompleteMultipartUpload` di `deployment.md` §2. Betulkan teks di `files.md` §1, §3, §5, D140, `files.schema.ts`, `deployment.md` §5, `CHANGELOG.md`. `killed-upload.ts` hanya mematikan proses sesudah `save()`.
+3. **Should fix**: purge yang gagal setelah isinya terhapus mengembalikan baris yang masih bisa ditautkan (`unused-files.repository.ts`, `remove()`): isinya hilang tanpa kabar. Perbaikan: commit `stored_at = null` lebih dulu, baru hapus baris dan isi.
+4. Catatan: tiga berkas pertama yang tidak bisa dihapus menghentikan setiap purge di tempat yang sama, dan `inARow = 0` tidak dijaga test (`purge-files.ts`).
+5. Catatan: batas diam Bun (10 detik, `src/index.ts`) mendahului `FILES_S3_TIMEOUT_MS` (30 detik), jadi penyimpanan yang diam tidak pernah dijawab 503; putus di tengah tidak dicatat.
+6. Catatan: unduhan yang berhenti lebih dari 10 detik terputus dan tidak bisa dilanjutkan (tanpa `Range`); `download()` membuang ukuran, jadi tanpa `Content-Length`; purge tanpa volume disk menghapus baris dan melapor berhasil.
+
+**Catatan review Langkah 3, putaran 2** (isi `c3d65756`, APPROVED; semuanya boleh dibiarkan, bahan checkpoint):
+
+1. Access key S3 yang mengandung `+`: unggah berhasil, tautannya 403. `Bun.S3Client` menulis kunci itu tanpa encoding, jadi `presign()` bawaannya sama. Perbaikan: berikan `accessKeyId` ke `signS3Link()` (`s3-link.ts`).
+2. Tabel yang menunjuk `files` tanpa `attach()`: purge gagal karena foreign key, seperti sebelumnya, tetapi `stored_at`-nya kini sudah kosong, jadi berkas itu tidak terlihat lagi lewat `FilesRepository`. Isinya tidak hilang. Cukup satu kalimat di `files.md` §6.
+3. Dua keterangan hanya benar untuk disk: `files.schema.ts` (baris 17 dan 33) dan contoh `delete()` di `files.md` §1. Tambahkan bahwa bagian di S3 dihapus aturan bucket.
 
 **Konteks untuk sesi baru**:
 
@@ -111,8 +123,8 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 | # | Langkah | 🔍 | Status | Commit |
 |---|---|---|---|---|
 | 1 | Fitur `files` dan penyimpanan |  | ✅ | `86b860a` |
-| 2 | Unggah |  | 👀 |  |
-| 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ⬜ |  |
+| 2 | Unggah |  | ✅ | `7511479` |
+| 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | 👀 |  |
 | 4 | Ekspor Excel dan CSV |  | ⬜ |  |
 | 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ⬜ |  |
 | 6 | PDF |  | ⬜ |  |
@@ -161,18 +173,21 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 ### Langkah 3 — Unduh, tautan, dan pembersihan
 
-**Diputuskan di awal langkah ini**: bentuk `url` untuk `disk`. S3 memberi alamat lengkap, sedangkan aplikasi tidak tahu alamat publiknya sendiri. Pembuatan tautan dipindahkan ke sini dari Langkah 1.
+**Diputuskan user 2026-12-29**: isi berkas tidak dihapus otomatis setelah datanya di-soft-delete (D139); `url` untuk `disk` berupa path saja (D132).
+
+**Diputuskan user 2026-12-31**: baris berkas dicatat lebih dulu, lalu ditandai `stored_at` setelah isinya tersimpan (D140, migrasi 0017). `files:purge` menghapus yang tidak pernah ditandai.
 
 **Langkah**: jawaban berkas di samping `ApiResponse` untuk `asyncHandler` dan penjaga kontrak; tautan bertanda tangan (D132), yang untuk `disk` dibuka tanpa access token, jadi route-nya didaftarkan di `PUBLIC_ROUTES` (`src/app.ts`, D105) dan hanya dijaga tanda tangannya; `bun run files:purge` untuk berkas yang tidak pernah ditautkan, mengikuti `auth:purge-tokens`; urutan cadangan di `deployment.md` (database dulu, baru isi berkas) hanya benar selama tidak ada berkas yang dihapus di antaranya, jadi sesuaikan. Lalu checkpoint Langkah 1–3 dan rilis v6.1.0.
 
 **Selesai bila**:
 
-- [ ] Berkas dikirim dengan jenis hasil pemeriksaan, `nosniff`, dan `attachment`, kecuali gambar dan PDF yang diminta tampil; nama asli dengan huruf non-Latin atau tanda kutip aman di header
-- [ ] Pengguna lain mendapat 404 di metadata, isi, dan pembuatan tautan
-- [ ] Tautan yang diubah satu huruf, kedaluwarsa, atau dipakai untuk berkas lain ditolak dengan jawaban yang sama
-- [ ] `files:purge` tidak menyentuh berkas yang tertaut, dan aman bila penautan terjadi bersamaan
-- [ ] Unduhan besar dialirkan, tidak dimuat ke memori
-- [ ] Gate hijau; panduan frontend untuk unggah dan tautan ditulis
+- [x] Berkas dikirim dengan jenis hasil pemeriksaan, `nosniff`, dan `attachment`, kecuali gambar dan PDF yang diminta tampil; nama asli dengan huruf non-Latin atau tanda kutip aman di header
+- [x] Pengguna lain mendapat 404 di metadata, isi, dan pembuatan tautan
+- [x] Tautan yang diubah satu huruf, kedaluwarsa, atau dipakai untuk berkas lain ditolak dengan jawaban yang sama
+- [x] `files:purge` tidak menyentuh berkas yang tertaut, dan aman bila penautan terjadi bersamaan
+- [x] Unduhan besar dialirkan, tidak dimuat ke memori
+- [x] Unggahan yang terputus saat disimpan (server mati, S3 yang selesai setelah batas waktu) tidak terlihat siapa pun, dan `files:purge` menghapus baris beserta isinya (bagian yang tertinggal di S3 dihapus aturan lifecycle bucket)
+- [x] `openapi:update` dan review; gate hijau; panduan frontend untuk unggah dan tautan ditulis
 
 ### Langkah 4 — Ekspor Excel dan CSV
 
@@ -231,7 +246,7 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 
 | Tanggal | Pertanyaan | Dijawab sebelum |
 |---|---|---|
-| 2026-12-27 | Kapan isi berkas dihapus setelah datanya di-soft-delete? Usul: tidak otomatis, karena datanya masih bisa dipulihkan; penghapusan tetap menunggu kebutuhan retensi | Langkah 3 |
+| 2026-12-31 | Tautan S3 untuk nama panjang: tanda tangan sendiri atau nama dipendekkan. **Dijawab user 2026-12-31: (a)**, tanda tangan SigV4 ditulis sendiri | Selesai dijawab |
 
 ## Log
 
@@ -250,3 +265,12 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 | 2026-12-27 | 2 | User menjalankan `openapi:update` (586 perubahan, 0 BREAKING). Gate lengkap dan acceptance kombinasi 1–4 (A–C) hijau pada isi `c878169a`. **Review terpisah, putaran 1: CHANGES REQUESTED**, 0 blocker, 8 should fix, 7 catatan. Yang dicoba dijebol dan bertahan: batas body di koneksi nyata, klien yang putus, 7.500 gambar rusak, penautan bersamaan, lingkup pemilik. User memutuskan batas piksel bawaan 25 MP. Dihentikan di sini karena konteks sesi penuh |
 | 2026-12-28 | 2 | **Kedelapan temuan putaran 1 diperbaiki**, dengan test. 12 pengaman dicabut satu per satu, semuanya menggagalkan test. Hijau di clone dengan kontrak yang diperbarui di sana (isi `5b11bf6b`): `validate:full` (1949 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 171 dengan S3, proyek hasil `setup` dalam empat bentuk, dan acceptance kombinasi 1–4 tahap A–C (tahap D dilewati: tidak ada Docker). **Belum**: `openapi:update` oleh user, review putaran 2 |
 | 2026-12-28 | 2 | User menjalankan `openapi:update`; `docs/api` sama persis dengan isi yang sudah lulus gate. **Review terpisah, putaran 2: APPROVED** pada isi `24c6de4bf94e3b170009a798ddd0f413d8417843` (sesudahnya hanya plan ini yang berubah), 5 catatan, dipindahkan ke Langkah 3. Yang dicoba dijebol dan bertahan: antrean pada koneksi nyata dengan klien yang pergi di saat acak (5.200 permintaan); gambar kecil orang lain kini menunggu 0,2 detik, bukan 11,9 |
+| 2026-12-29 | 3 | PR #51 di-merge (`7511479`), branch-nya dihapus. **Ditulis**: `DownloadResponse` (R103) dan `describeEndpoint({ response: { file } })`; `FileStorage.download()` dan `link()`; tautan `disk` di `GET /files/content` dengan kunci turunan `JWT_SECRET`; `project-attachments/:id/content` dan `/link`; `files:purge`; `docs/files-guide.md`. **Yang mengubah rancangan**: `secureHeaders()` menimpa `Cross-Origin-Resource-Policy`, jadi `<img>` dari frontend beda origin akan diblokir (sekarang header milik handler dibiarkan); tanda tangan dibandingkan sebagai teks, karena base64url punya empat ejaan untuk byte yang sama; nama yang disimpan diberi akhiran yang benar. **Terukur** di server sungguhan: 10 unduhan 100 MB sekaligus menambah 55 MB, 30 klien yang pergi di tengah tidak meninggalkan berkas terbuka. **Bukti**: 20 pengaman dicabut satu per satu, semuanya menggagalkan test. **Belum**: `openapi:update` oleh user, review |
+| 2026-12-29 | 3 | Isi `af4d2891` (kontrak diperbarui di clone, commit `d516f673`): `validate:full` (1991 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 183 dengan S3, dan empat bentuk `setup` hijau. **Acceptance: kombinasi 2, 3, dan 4 lulus (A–C); kombinasi 1 GAGAL** di gate proyek hasil (tahap B): test sisa berkas `upload-*` melihat berkas proyek lain yang berjalan bersamaan. Penyebabnya terbaca di log, perbaikannya belum ditulis. Sesi dihentikan di sini karena konteks penuh |
+| 2026-12-31 | 3 | **Test yang goyah dibetulkan**: `ownUploadFolder()` (`test/helpers/upload-folder.ts`) memberi test folder sementara sendiri. Dengan unggahan proyek lain di `/tmp`, test lama merah 8 dari 8 dan yang baru 0 dari 8. **Cacat sejenis ditemukan dan dibetulkan**: folder penyimpanan hermetic dipakai bersama semua run dan dihapus oleh run yang selesai lebih dulu (3 dari 24 run bergeser merah; sesudahnya 0 dari 72), jadi sekarang satu folder per proses, yang dihapus test yang menyimpan di sana |
+| 2026-12-31 | 3 | **D140 disetujui user dan ditulis**: kolom `stored_at`, migrasi 0017 (baris lama dianggap tersimpan), `FilesRepository.markStored()`, urutan baris → isi → tanda di `FilesService.upload()`. Syarat `files:purge` tidak berubah: unggahan yang terputus tidak pernah tertaut. **Berbeda dari usulnya**: bukan satu melainkan dua perintah tulis lagi per unggahan, karena perubahan baris juga dicatat di `record_changes` (R35). Diuji dengan proses yang dimatikan `SIGKILL` tepat setelah isinya tersimpan. Delapan pengaman dicabut satu per satu, semuanya menggagalkan test; satu test unit `attach()` ternyata tidak membuktikan apa pun dan diperkuat |
+| 2026-12-31 | 3 | Isi `3724e3b7` (sesudahnya hanya plan ini yang berubah), dengan `docs/api` dari pohon `ba16bad7` di clone: `validate:full` (1995 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 187 dengan S3, dan empat bentuk `setup` hijau. **Acceptance kombinasi 1–4 lulus** (A–C; tahap D dilewati: Docker tidak berjalan). **Belum**: `openapi:update` oleh user, review terpisah |
+| 2026-12-31 | 3 | User menjalankan `openapi:update`; `docs/api` sama dengan pohon `ba16bad7`. **Review terpisah, putaran 1: CHANGES REQUESTED** pada isi `81f057c3718b1d699079c26d918b012cbc018cb2` (sesudahnya hanya plan ini yang berubah): 1 blocker, 2 should fix, 5 catatan. Bertahan: tautan palsu dan kedaluwarsa, penyisipan header, akses pengguna lain, purge bersamaan, memori, migrasi 0017. Berhenti di sini: perbaikan blocker butuh keputusan user, dan konteks sesi penuh |
+| 2026-12-31 | 3 | User memilih (a) untuk tautan S3: tanda tangan SigV4 ditulis sendiri, nama panjang tetap utuh. Seluruh Langkah 3 di-commit sementara dan di-push supaya bisa dilanjutkan di cloud. **Belum**: semua perbaikan review putaran 1 |
+| 2027-01-01 | 3 | **Ketiga temuan putaran 1 diperbaiki** (di cloud), dengan test. Tautan S3: `s3-link.ts` menandatangani ulang alamat dari `Bun.S3Client` setelah nama dan jenisnya ditambahkan; dicocokkan dengan contoh resmi AWS dan dengan tanda tangan Bun, dan nama 255 huruf dibuka di server S3 sungguhan. Sisa di disk: nama sementaranya sekarang tetap (`<key>.part`), jadi `remove()` menghapusnya tanpa membaca folder; diuji dengan proses yang dimatikan di tengah `save()`. Bagian yang tertinggal di S3: aturan lifecycle diwajibkan di `deployment.md` §2. Purge: `stored_at` dikosongkan di transaksi sendiri sebelum baris dan isinya dihapus, dengan harga satu perubahan baris dan satu catatan `record_changes` lagi per berkas. Tujuh pengaman dicabut satu per satu, semuanya menggagalkan test |
+| 2027-01-01 | 3 | Isi `c3d657560de9b569f6b7c7e00290b6517f53275f` (sesudahnya hanya plan ini yang berubah): `validate` dan coverage (2008 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 198 dengan S3 hijau; kontrak API tidak berubah. **Review terpisah, putaran 2: APPROVED**, 0 blocker, 0 should fix, 4 catatan (di atas; yang keempat, plan ini, sudah dikerjakan). **Acceptance kombinasi 1–4 lulus** pada commit snapshot isi itu (A–C; tahap D dilewati: tidak ada Docker) |

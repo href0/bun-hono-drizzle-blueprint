@@ -164,6 +164,7 @@ describe('buildOpenApiDocument', () => {
     ]);
     expect(responses['429'].headers).toHaveProperty('Retry-After');
     expect(responses['200'].headers).not.toHaveProperty('Retry-After');
+    expect(responses['500'].headers).not.toHaveProperty('Retry-After');
     expect(Object.keys(doc.components.parameters ?? {})).toEqual(['AcceptLanguage', 'RequestId']);
     expect(doc.components.headers).toHaveProperty('RetryAfter');
   });

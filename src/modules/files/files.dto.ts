@@ -14,6 +14,13 @@ export const uploadFileQuerySchema = z.object({
 
 export type UploadFileQueryDto = z.infer<typeof uploadFileQuerySchema>;
 
+/** `?token=` of a link this application signed (D132): what it opens is written in it. */
+export const fileContentQuerySchema = z.object({
+  token: z.string().max(4096),
+});
+
+export type FileContentQueryDto = z.infer<typeof fileContentQuerySchema>;
+
 export const fileResponseSchema = z.object({
   id: z.guid(),
   originalName: z.string(),

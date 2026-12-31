@@ -127,6 +127,9 @@ describe('OpenAPI document (createApp)', () => {
           const where = `${method.toUpperCase()} ${path} ${status}`;
           const fields = new Map(Object.entries(response as Record<string, unknown>));
           if (Number(status) < 400) {
+            // A file (`DownloadResponse`) has no envelope to put a message in.
+            const types = Object.keys(fields.get('content') ?? {});
+            if (types.length > 0 && !types.includes('application/json')) return [];
             const messages = fields.get('x-success-messages');
             const valid =
               Array.isArray(messages) &&

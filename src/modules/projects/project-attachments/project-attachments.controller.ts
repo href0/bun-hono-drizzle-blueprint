@@ -4,7 +4,7 @@ import {
   getValidatedParams,
   getValidatedQuery,
 } from '../../../core/middlewares';
-import { ApiResponse } from '../../../core/response';
+import { ApiResponse, DownloadResponse } from '../../../core/response';
 import {
   projectAttachmentsService,
   ProjectAttachmentsService,
@@ -16,6 +16,7 @@ import {
 import type { UuidParamDto } from '../../../core/dto/common.dto';
 import type {
   CreateProjectAttachmentDto,
+  ProjectAttachmentContentQueryDto,
   ProjectAttachmentListQueryDto,
   ProjectAttachmentParentParamDto,
 } from './project-attachments.dto';
@@ -64,6 +65,20 @@ export class ProjectAttachmentsController {
       PROJECT_ATTACHMENT_MESSAGES.RETRIEVED,
       200,
     );
+  });
+
+  content = asyncHandler(async (c) => {
+    const { id } = getValidatedParams<UuidParamDto>(c);
+    const { disposition } = getValidatedQuery<ProjectAttachmentContentQueryDto>(c);
+    return new DownloadResponse(await this.service.downloadProjectAttachment(id, disposition));
+  });
+
+  link = asyncHandler(async (c) => {
+    const { id } = getValidatedParams<UuidParamDto>(c);
+    const { disposition } = getValidatedQuery<ProjectAttachmentContentQueryDto>(c);
+    const link = await this.service.linkProjectAttachment(id, disposition);
+
+    return new ApiResponse(link, PROJECT_ATTACHMENT_MESSAGES.LINK_CREATED, 200);
   });
 
   remove = asyncHandler(async (c) => {

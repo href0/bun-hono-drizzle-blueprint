@@ -16,7 +16,7 @@ Read this file when: adding or changing a route, a request/response schema, or a
 | 429 and 500 | `describeEndpoint()`, on every route | No |
 | Codes of 400 / 413, 401, 403 (`x-error-codes` on each error response) | the middleware that sends them: `validate()`, `authenticate()` / the inbound guards (document builder), `requirePermission()` / `requireSelfOrPermission()`, `csrfProtection()`, the channel guards | No |
 | Who may call (`x-allowed-callers`, alternatives: `permission:<key>`, `self:<param>`, `any-user`, …) | `requirePermission()`, `requireSelfOrPermission()`, `allowAnyUser()`, the channel guards | No |
-| Headers: `Accept-Language`, `X-Request-ID` in; `X-Request-ID`, `Content-Language`, `RateLimit-*` out; `Retry-After` on 429 | `addCommonHeaders()` in the document builder | No |
+| Headers: `Accept-Language`, `X-Request-ID` in; `X-Request-ID`, `Content-Language`, `RateLimit-*` out; `Retry-After` on 429, and on 503 when it is known | `addCommonHeaders()` in the document builder | No |
 | snake_case names | `toSnakeCaseOpenApi()` (`src/utils/openapi-case.util.ts`) | No — write camelCase like the DTOs |
 
 The same Zod schema validates the request and documents it, so docs and behaviour cannot drift. Library: `hono-openapi` over the JSON Schema that Zod itself generates (D91); `src/core/openapi/json-schema.ts` holds the options of every conversion and writes it the way the contract states it, so a new version of Zod does not show up as a change of the API; UI: Scalar (bundle pinned in `SCALAR_BUNDLE_URL`).
@@ -104,9 +104,9 @@ export type ProductResponse = z.infer<typeof productResponseSchema>;
 - an array in a request body has no `maxItems` (R95, [http-contract.md](http-contract.md) §2);
 - an operation or response lacks the common headers;
 - a `$ref` does not resolve, or a raw Zod object leaked into the document (a schema added after generation must be plain OpenAPI — `errorResponseObject()`);
-- a success response has no `x-success-messages`, or an error response no `x-error-codes` whose codes belong to its status (their definition: `ERROR_CATALOG` or `defineErrorCodes()`).
+- a success response in JSON has no `x-success-messages`, or an error response no `x-error-codes` whose codes belong to its status (their definition: `ERROR_CATALOG` or `defineErrorCodes()`).
 
-**Contract guard** (`src/core/openapi/contract-guard.ts`, only under `NODE_ENV=test`): `describeEndpoint()` records the route's contract in the request context, and every test that reaches the route checks the answer against it — a success status or message other than documented, or an error code the route does not list (excepted: platform codes, and on its own route the code a guard documents itself with `documentsForbidden()`), turns the response into a 500 and logs `API contract violation` at `fatal` (visible with `LOG_LEVEL=fatal`). Every code must also be sent with the status and type it is defined with. Production runs none of this.
+**Contract guard** (`src/core/openapi/contract-guard.ts`, only under `NODE_ENV=test`): `describeEndpoint()` records the route's contract in the request context, and every test that reaches the route checks the answer against it — a success status or message other than documented, a file of another type, or an error code the route does not list (excepted: platform codes, and on its own route the code a guard documents itself with `documentsForbidden()`), turns the response into a 500 and logs `API contract violation` at `fatal` (visible with `LOG_LEVEL=fatal`). Every code must also be sent with the status and type it is defined with. Production runs none of this.
 
 `bun run verify:scaffold` additionally checks that a module generated from the `scaffold-module` template appears in the document with its summaries.
 
@@ -154,5 +154,5 @@ Text only (`summary`, `description`, `tags`, `example`, success messages, …) i
 ## 7. Not covered yet
 
 - Cookie-authenticated endpoints (`/auth/refresh`, `/auth/logout`) describe the `refresh_token` cookie in their `description`; it is not a declared security scheme.
-- A **response** that is not JSON (a download): describe it with `describeRoute()` from `hono-openapi` directly and add a test. A **body** that is a file: `describeEndpoint({ fileBody: { contentTypes, description } })`; the route takes no `body` in `validate()` and needs an entry in `BODY_LIMITS` ([bootstrap.md](bootstrap.md) §1).
+- A **response** that is a file: `describeEndpoint({ response: { status: 200, description, file: { contentTypes } } })`, sent as a `DownloadResponse` ([http-contract.md](http-contract.md) §1). It has no envelope, and so no `x-success-messages`. A **body** that is a file: `describeEndpoint({ fileBody: { contentTypes, description } })`; the route takes no `body` in `validate()` and needs an entry in `BODY_LIMITS` ([bootstrap.md](bootstrap.md) §1).
 - The contract guard proves only the paths the tests execute: an error code thrown on an untested branch is caught by review (and by the generated documents, which list what the route promises). Platform codes are allowed on every route at runtime; the document lists them only where their middleware runs.
