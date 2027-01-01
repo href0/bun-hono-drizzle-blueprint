@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'bun:test';
 import { openXlsx, saveXlsx, writeXlsx, type CellValue } from 'hucre/xlsx';
 import readXlsxFile from 'read-excel-file/node';
 import { createApp } from '../../src/app';
+import { httpConfig, uploadConfig } from '../../src/config';
 import { signAccessToken } from '../../src/core/security/jwt';
 import { UsersRepository } from '../../src/modules/users/users.repository';
 import { asActor, unique } from '../helpers/integration';
@@ -99,6 +100,19 @@ describe('importing the tasks of a project', () => {
       ({ name }) => name,
     );
     expect(names.sort()).toEqual(['42', 'Tugas 1', 'Tugas 2']);
+  });
+
+  it('a workbook larger than the body limit of other requests is read: the route has its own (D134)', async () => {
+    // Random names barely compress, so the workbook is as large as its text.
+    const rows = Array.from({ length: 8000 }, () => [
+      Buffer.from(crypto.getRandomValues(new Uint8Array(150))).toString('base64'),
+    ]);
+    const workbook = await filled(rows);
+    expect(workbook.byteLength).toBeGreaterThan(httpConfig.HTTP_BODY_LIMIT_BYTES);
+    expect(workbook.byteLength).toBeLessThan(uploadConfig.maxBytes);
+    const res = await sendWorkbook(ada, project, workbook);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ data: { count: 8000 } });
   });
 
   it('one wrong row names its cell, and nothing of the workbook is stored', async () => {

@@ -112,6 +112,17 @@ module.exports = {
       from: { path: '^src/(core|database|utils|integrations)/', pathNot: '^src/core/files/' },
       to: { path: '^src/(core/files/|config/files)' },
     },
+    {
+      name: 'job-child-alone',
+      severity: 'error',
+      comment:
+        'A job runs in a process of its own with no environment (D136, files.md §11): nothing it loads may import the configuration, the logger, the database or a module, because they are not there in its process and would crash it.',
+      from: { path: '^src/core/files/job/job-child\\.ts$' },
+      to: {
+        path: '^src/(config|database|modules|integrations)/|^src/core/(logger|context|cache|app)/',
+        reachable: true,
+      },
+    },
     // files:end
     // partner:start
     {

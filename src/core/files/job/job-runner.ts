@@ -1,11 +1,13 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Subprocess } from 'bun';
 import { jobConfig, type JobConfig } from '../../../config/files';
 import { logger } from '../../logger';
 import { WorkQueue } from '../work-queue';
 import { jobsBusy } from './job-errors';
+import { JOB_FOLDER_PREFIX } from './job-process';
 import type { JobName } from './jobs';
 import { canReadProcessMemory, residentBytesOf } from './process-memory';
 
@@ -163,13 +165,24 @@ export class JobRunner<TName extends string = JobName> {
     }
 
     const startedAt = performance.now();
-    const child = Bun.spawn([process.execPath, this.entry, job, ...args], {
-      env: {},
-      cwd: tmpdir(),
-      stdin: 'pipe',
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
+    // Bun reads `bunfig.toml` (its `preload` runs code) and `.env` from the working folder, even
+    // with `env: {}`: a folder of its own, empty and closed to other users (0700), plants neither.
+    // A server killed meanwhile cannot remove it: the job does then, when its stdin ends.
+    // `--no-env-file` is a second guard only: the empty folder already holds no `.env`.
+    const workDir = mkdtempSync(join(tmpdir(), JOB_FOLDER_PREFIX));
+    let child: Subprocess<'pipe', 'pipe', 'pipe'>;
+    try {
+      child = Bun.spawn([process.execPath, '--no-env-file', this.entry, job, ...args], {
+        env: {},
+        cwd: workDir,
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+    } catch (err: unknown) {
+      rmSync(workDir, { recursive: true, force: true });
+      throw err;
+    }
 
     let killedFor: JobFailureReason | undefined;
     let callerError: Error | undefined;
@@ -231,6 +244,10 @@ export class JobRunner<TName extends string = JobName> {
         logger.info({ ...details, reason: killedFor }, 'Job ended before its result was wanted');
         throw new JobFailure(killedFor);
       }
+      if (killedFor === 'crashed') {
+        logger.error({ ...details, stderr }, 'Job wrote something other than a line of JSON');
+        throw new JobFailure('crashed');
+      }
       if (killedFor !== undefined) {
         logger.warn({ ...details, reason: killedFor }, 'Job killed at its limit');
         throw new JobFailure(killedFor);
@@ -248,6 +265,12 @@ export class JobRunner<TName extends string = JobName> {
       signal?.removeEventListener('abort', abandon);
       this.running.delete(child);
       void child.stdin.end();
+      try {
+        rmSync(workDir, { recursive: true, force: true });
+      } catch (err: unknown) {
+        // What the job left there must not replace how it ended.
+        logger.warn({ job, workDir, err }, 'The folder of a job could not be removed');
+      }
     }
   }
 

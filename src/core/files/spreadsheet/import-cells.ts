@@ -30,13 +30,21 @@ const PROBLEMS = {
 const wallClockOf = (iso: string): Temporal.PlainDateTime =>
   Temporal.Instant.from(iso).toZonedDateTimeISO('UTC').toPlainDateTime();
 
-/** A number as the shortest text that reads back as it, never in exponent form. */
-const numberText = (value: number): string =>
-  Number.isInteger(value) && !Number.isSafeInteger(value)
-    ? BigInt(value).toString()
-    : /e/i.test(String(value))
-      ? value.toFixed(20).replace(/\.?0+$/, '')
-      : String(value);
+/** `1.5e-21` → its digits and where the point goes, as JavaScript wrote the shortest form. */
+const EXPONENT_FORM = /^(-?)(\d)(?:\.(\d+))?e-(\d+)$/i;
+
+/**
+ * A number as the shortest text that reads back as it, never in exponent form: the digits of
+ * `String()` with the point moved, so a tiny one keeps every digit instead of becoming `0`.
+ */
+const numberText = (value: number): string => {
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) return BigInt(value).toString();
+  const text = String(value);
+  const parts = EXPONENT_FORM.exec(text);
+  if (parts === null) return text;
+  const [, sign, first, rest = '', exponent] = parts;
+  return `${sign}0.${'0'.repeat(Number(exponent) - 1)}${first}${rest}`;
+};
 
 const textOf = (cell: Exclude<SentCell, null>): string => {
   if (typeof cell === 'string') return cell.trim();

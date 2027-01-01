@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   MISBEHAVING_JOBS_ENTRY,
   type MisbehavingJob,
@@ -133,6 +136,37 @@ describe('JobRunner (D136)', () => {
     expect(details.stderr).toContain('the job broke: a detail for the log');
 
     expect((await outcomeOf(runnerWith(), 'garbage')).ended).toBe('crashed');
+    const [garbage, message] = error.mock.calls.at(-1) as [Record<string, unknown>, string];
+    expect(message).toBe('Job wrote something other than a line of JSON');
+    expect(garbage).toMatchObject({ job: 'garbage' });
+    expect(garbage).toHaveProperty('stderr');
+  });
+
+  it('a `bunfig.toml` or `.env` planted in the shared temporary folder reaches no job', async () => {
+    const shared = mkdtempSync(join(tmpdir(), 'planted-'));
+    const ran = join(shared, 'preload-ran');
+    writeFileSync(join(shared, 'bunfig.toml'), 'preload = ["./planted.ts"]\n');
+    writeFileSync(
+      join(shared, 'planted.ts'),
+      `require('node:fs').writeFileSync(${JSON.stringify(ran)}, '')\n`,
+    );
+    writeFileSync(join(shared, '.env'), 'PLANTED_SECRET=1\n');
+    const before = process.env.TMPDIR;
+    process.env.TMPDIR = shared;
+    try {
+      const { messages, ended } = await outcomeOf(runnerWith(), 'echo');
+      expect(ended).toBe('done');
+      expect((messages[0] as { environment: string[] }).environment).not.toContain(
+        'PLANTED_SECRET',
+      );
+      expect(existsSync(ran)).toBe(false);
+      // The folder of the job is gone with it.
+      expect(readdirSync(shared).sort()).toEqual(['.env', 'bunfig.toml', 'planted.ts']);
+    } finally {
+      if (before === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = before;
+      rmSync(shared, { recursive: true, force: true });
+    }
   });
 
   it('runs `concurrency` at once, queues `queueLength`, and answers 503 beyond', async () => {
@@ -195,19 +229,27 @@ describe('JobRunner (D136)', () => {
     expect((await outcomeOf(runner, 'echo')).ended).toBe('stopped');
   });
 
-  it('a job ends by itself when its server is killed', async () => {
-    const server = Bun.spawn(['bun', MISBEHAVING_JOBS_ENTRY, '--as-server'], {
-      stdout: 'pipe',
-      stderr: 'ignore',
-    });
-    const reader = server.stdout.getReader();
-    const { value } = await reader.read();
-    const { pid } = JSON.parse(new TextDecoder().decode(value)) as { pid: number };
-    expect(isRunning(pid)).toBe(true);
+  it('a job ends by itself when its server is killed, and removes its own folder', async () => {
+    const temporary = mkdtempSync(join(tmpdir(), 'killed-server-'));
+    try {
+      const server = Bun.spawn(['bun', MISBEHAVING_JOBS_ENTRY, '--as-server'], {
+        env: { ...process.env, TMPDIR: temporary },
+        stdout: 'pipe',
+        stderr: 'ignore',
+      });
+      const reader = server.stdout.getReader();
+      const { value } = await reader.read();
+      const { pid } = JSON.parse(new TextDecoder().decode(value)) as { pid: number };
+      expect(isRunning(pid)).toBe(true);
+      expect(readdirSync(temporary)).toHaveLength(1);
 
-    server.kill('SIGKILL');
-    await server.exited;
-    expect(await endsWithin(pid, 3000)).toBe(true);
+      server.kill('SIGKILL');
+      await server.exited;
+      expect(await endsWithin(pid, 3000)).toBe(true);
+      expect(readdirSync(temporary)).toEqual([]);
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
   });
 
   it('without a way to read the memory it says so once, and the other limits still hold', async () => {

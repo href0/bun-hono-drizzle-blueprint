@@ -45,7 +45,7 @@ Also tell the user what happens to the **example modules** — `src/modules/orde
 
 Then ask about the **partner gateway** (`src/modules/partner-credentials`, `src/modules/partner-gateway`, `partnerAuth()`, `PARTNER_*` settings): will other systems call this API server-to-server with signed requests? Default keep it. If the user says no, add `--no-partner`: it removes the gateway's files and marked regions, `partner:sign` / `scaffold:partner`, and regenerates the migrations and contract baseline; `bun run feature:enable partner` brings it back later (`docs/standards/project-setup.md` §4.3). Never choose `--no-partner` on your own.
 
-And about the **file storage** (`src/core/files`, the table `files`, `FILES_*` settings): will the application store files, such as uploads or generated documents? Default keep it: it asks for no setting. If the user says no, add `--no-files`; `bun run feature:enable files` brings it back. Never choose `--no-files` on your own.
+And about the **file storage** (`src/core/files`, the table `files`, `FILES_*` settings; it also brings the Excel and CSV export and import and the runner of heavy jobs): will the application store files, such as uploads or generated documents, or export or import lists as Excel or CSV? Default keep it: it asks for no setting. If the user says no, add `--no-files`; `bun run feature:enable files` brings it back. Never choose `--no-files` on your own.
 
 Ask for confirmation before continuing.
 
