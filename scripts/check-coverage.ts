@@ -29,6 +29,14 @@ const COVERAGE_EXCLUSIONS: readonly { path: string; reason: string; until: strin
     reason: 'process bootstrap (Bun.serve, signal handlers, process.exit)',
     until: 'permanent — proven by running it: CI job docker (R79), bun run acceptance (R81)',
   },
+  // files:start
+  {
+    path: 'src/core/files/job/job-child.ts',
+    reason: "the entry of a job's own process (D136): it only runs there, never in a test's",
+    until:
+      'permanent — proven by running it: job-runner.test.ts, import.test.ts, CI job docker (jobs-in-image.test.ts)',
+  },
+  // files:end
 ];
 
 interface FileCoverage {

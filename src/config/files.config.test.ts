@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { buildFilesConfig, buildUploadConfig } from './files.config';
+import { buildFilesConfig, buildJobConfig, buildUploadConfig } from './files.config';
 
 const production = { NODE_ENV: 'production' } as const;
 const development = { NODE_ENV: 'development' } as const;
@@ -141,5 +141,39 @@ describe('upload configuration (D133, D134)', () => {
     expect(() => buildUploadConfig({ FILES_LINK_TTL_SECONDS: '604801' })).toThrow(
       'FILES_LINK_TTL_SECONDS',
     );
+  });
+});
+
+describe('job configuration (D136)', () => {
+  it('has limits without being asked: 2 at once, 20 waiting, 30 s, 256 MB, 10,000 rows', () => {
+    expect(buildJobConfig({})).toEqual({
+      concurrency: 2,
+      queueLength: 20,
+      timeoutMs: 30_000,
+      maxMemoryBytes: 256 * 1024 * 1024,
+      importMaxRows: 10_000,
+    });
+    // The lines of .env.example as they are.
+    expect(
+      buildJobConfig({
+        FILES_JOB_CONCURRENCY: '2',
+        FILES_JOB_QUEUE_LENGTH: '20',
+        FILES_JOB_TIMEOUT_SECONDS: '30',
+        FILES_JOB_MAX_MEMORY_MB: '256',
+        FILES_IMPORT_MAX_ROWS: '10000',
+      }),
+    ).toEqual(buildJobConfig({}));
+  });
+
+  it('takes no line at all, but no job at once or a memory Bun itself does not fit in', () => {
+    expect(buildJobConfig({ FILES_JOB_QUEUE_LENGTH: '0' }).queueLength).toBe(0);
+    for (const [name, value] of [
+      ['FILES_JOB_CONCURRENCY', '0'],
+      ['FILES_JOB_TIMEOUT_SECONDS', '0'],
+      ['FILES_JOB_MAX_MEMORY_MB', '32'],
+      ['FILES_IMPORT_MAX_ROWS', '100001'],
+    ] as const) {
+      expect(() => buildJobConfig({ [name]: value })).toThrow(name);
+    }
   });
 });

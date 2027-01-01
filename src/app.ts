@@ -95,6 +95,7 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = [
 export const BODY_LIMITS: readonly RouteBodyLimit[] = [
   // files:start
   { method: 'POST', path: '/files', maxBytes: uploadConfig.maxBytes },
+  { method: 'POST', path: '/projects/:projectId/tasks/import', maxBytes: uploadConfig.maxBytes },
   // files:end
 ];
 

@@ -62,6 +62,11 @@ export const projectTaskExportQuerySchema = strictListQuery(
 );
 
 export type ProjectTaskExportQueryDto = z.infer<typeof projectTaskExportQuerySchema>;
+
+/** What an import stored: every row of the workbook, or nothing. */
+export const projectTaskImportResponseSchema = z.object({
+  count: z.number().int().positive().meta({ description: 'Tasks stored, one per data row' }),
+});
 // files:end
 
 export const projectTaskResponseSchema = z.object({

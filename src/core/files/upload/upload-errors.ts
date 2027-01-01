@@ -19,3 +19,8 @@ export const imagesBusy = (retryAfterSeconds: number): ServiceUnavailableError =
     code: FILE_ERRORS.FILE_IMAGES_BUSY,
     retryAfterSeconds,
   });
+
+export const importNotWorkbook = (): BadRequestError =>
+  new BadRequestError(FILE_MESSAGES.IMPORT_NOT_WORKBOOK, {
+    code: FILE_ERRORS.FILE_IMPORT_NOT_WORKBOOK,
+  });

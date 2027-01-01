@@ -227,6 +227,7 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       'test/integration/projects.int.ts',
       'test/integration/project-attachments.int.ts',
       'test/integration/project-tasks-export.int.ts',
+      'test/integration/project-tasks-import.int.ts',
     ],
     lines: [
       { file: 'src/database/schema/domain/index.ts', line: "export * from './projects.schema';" },
@@ -293,6 +294,10 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       {
         file: 'src/app.ts',
         line: "  v1.route('/project-attachments', projectAttachmentsRouter);",
+      },
+      {
+        file: 'src/app.ts',
+        line: "  { method: 'POST', path: '/projects/:projectId/tasks/import', maxBytes: uploadConfig.maxBytes },",
       },
       {
         file: 'src/permissions.ts',

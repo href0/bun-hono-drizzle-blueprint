@@ -8,9 +8,17 @@ import type {
 import { projectTaskNotFoundMessage } from './project-tasks.messages';
 import type { ProjectTask } from '../../../database/schema';
 // files:start
-import { assertExportable, spreadsheetDownload, type SpreadsheetColumn } from '../../../core/files';
+import {
+  assertExportable,
+  importTemplateDownload,
+  readSpreadsheetImport,
+  spreadsheetDownload,
+  withReceivedWorkbook,
+  type ImportColumn,
+  type SpreadsheetColumn,
+} from '../../../core/files';
 import type { Download } from '../../../core/response';
-import type { ProjectTaskExportQueryDto } from './project-tasks.dto';
+import { createProjectTaskSchema, type ProjectTaskExportQueryDto } from './project-tasks.dto';
 
 const EXPORT_COLUMNS: readonly SpreadsheetColumn<ProjectTask>[] = [
   { header: 'ID', kind: 'text', value: (task) => task.id, width: 38 },
@@ -18,6 +26,13 @@ const EXPORT_COLUMNS: readonly SpreadsheetColumn<ProjectTask>[] = [
   { header: 'Created at', kind: 'instant', value: (task) => task.createdAt, width: 20 },
   { header: 'Updated at', kind: 'instant', value: (task) => task.updatedAt, width: 20 },
 ];
+
+/** The columns of an import and of its template: one task per row, checked like a POST. */
+const IMPORT_COLUMNS: readonly ImportColumn<keyof CreateProjectTaskDto>[] = [
+  { header: 'Name', field: 'name', kind: 'text', width: 40 },
+];
+
+const IMPORT_NAME = 'project-tasks-import';
 // files:end
 
 export class ProjectTasksService {
@@ -49,6 +64,31 @@ export class ProjectTasksService {
       timeZone: query.timezone,
       page: (cursor) => this.repository.findProjectTaskExportPage(projectId, query, cursor),
     });
+  }
+
+  /**
+   * Tasks from a workbook filled in from the template: every row is checked like a POST, then all
+   * are stored in one transaction, or none (D122). A project that is not the caller's is a 404
+   * before the file is read.
+   */
+  async importProjectTasks(projectId: string, request: Request): Promise<number> {
+    await this.repository.countForParent(projectId);
+    const inputs = await withReceivedWorkbook(request.body, (path) =>
+      readSpreadsheetImport(path, {
+        columns: IMPORT_COLUMNS,
+        schema: createProjectTaskSchema,
+        request,
+      }),
+    );
+    const created = await this.repository.createManyForParent(projectId, inputs);
+    return created.length;
+  }
+
+  /** The template of the import: the headers of its columns, nothing else. */
+  async importTemplate(projectId: string): Promise<Download> {
+    // The same 404 as every route under a project that is not the caller's.
+    await this.repository.countForParent(projectId);
+    return importTemplateDownload(IMPORT_NAME, IMPORT_COLUMNS);
   }
   // files:end
 

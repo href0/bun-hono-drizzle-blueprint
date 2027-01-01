@@ -4,6 +4,10 @@ import { NotFoundError } from '../../../core/errors';
 import type { ProjectTask } from '../../../database/schema';
 import type { ProjectTasksRepository } from './project-tasks.repository';
 import { ProjectTasksService } from './project-tasks.service';
+// files:start
+import { openXlsx, saveXlsx } from 'hucre/xlsx';
+import { inPieces } from '../../../../test/helpers/sample-files';
+// files:end
 
 const ID = '0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e';
 const MISSING = '0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9f';
@@ -126,6 +130,66 @@ describe('ProjectTasksService export', () => {
       errorCode: 'ERR_FILE_EXPORT_TOO_MANY_ROWS',
     });
     expect(calls).toHaveLength(1);
+  });
+});
+
+/** The request of an import, with the workbook as its body. */
+const uploadOf = (body: ReadableStream<Uint8Array>): Request =>
+  new Request('http://localhost/import', { method: 'POST', body, duplex: 'half' } as RequestInit);
+
+describe('ProjectTasksService import', () => {
+  const importingRepository = (calls: unknown[][], visible = true): ProjectTasksRepository =>
+    ({
+      countForParent: (parentId: string) => {
+        calls.push(['count', parentId]);
+        return visible ? Promise.resolve(0) : Promise.reject(new NotFoundError());
+      },
+      createManyForParent: (parentId: string, inputs: unknown[]) => {
+        calls.push(['createMany', parentId, inputs]);
+        return Promise.resolve(inputs.map(() => record));
+      },
+    }) as unknown as ProjectTasksRepository;
+
+  it('the template, filled in, is checked like a POST and stored in one go', async () => {
+    const calls: unknown[][] = [];
+    const service = new ProjectTasksService(importingRepository(calls));
+    const template = await service.importTemplate(PARENT_ID);
+    expect(template.fileName).toBe('project-tasks-import.xlsx');
+    const workbook = await openXlsx(
+      new Uint8Array(await new Response(template.stream()).arrayBuffer()),
+    );
+    workbook.sheets[0].rows.push(['Tugas A'], ['Tugas B']);
+
+    const count = await service.importProjectTasks(
+      PARENT_ID,
+      uploadOf(inPieces(await saveXlsx(workbook))),
+    );
+    expect(count).toBe(2);
+    expect(calls).toEqual([
+      ['count', PARENT_ID],
+      ['count', PARENT_ID],
+      ['createMany', PARENT_ID, [{ name: 'Tugas A' }, { name: 'Tugas B' }]],
+    ]);
+  });
+
+  it("a project that is not the caller's is a 404 before the file is read", async () => {
+    const calls: unknown[][] = [];
+    let read = false;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: () => {
+          read = true;
+        },
+      },
+      // Nothing is pulled before somebody reads.
+      { highWaterMark: 0 },
+    );
+    const service = new ProjectTasksService(importingRepository(calls, false));
+    expect(await rejectionOf(service.importProjectTasks(PARENT_ID, uploadOf(body)))).toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(await rejectionOf(service.importTemplate(PARENT_ID))).toBeInstanceOf(NotFoundError);
+    expect(read).toBe(false);
   });
 });
 // files:end

@@ -2,18 +2,20 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1–4 dan perbaikan checkpoint di `main` (PR #50–#54), rilis v6.1.0 sedang disiapkan; berikutnya Langkah 5 |
+| Status | IN PROGRESS — Langkah 1–4 di `main` dan dirilis sebagai v6.1.0 (PR #50–#55); Langkah 5 di `feat/import-jobs`; berikutnya checkpoint Langkah 4–5 dan rilis v6.2.0 |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: `main` @ `505da86` berisi Langkah 1–4 dan perbaikan checkpoint (PR #53 dan #54, di-merge 2027-01-01 atas izin user). Rilis v6.1.0 disiapkan di `chore/release-v6.1.0`: Langkah 4 ikut, karena sudah di `main` dan keduanya belum dirilis (D127: satu MINOR).
-**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140; D135 (a) `hucre` 1.4.0 dikunci, dipilih user 2027-01-01; temuan checkpoint diperbaiki sebelum Langkah 4 (user, 2027-01-01).
+**Posisi repo**: `main` @ `7c2d322` berisi Langkah 1–4 dan versi 6.1.0 (PR #55); tag `v6.1.0` belum ada: push tag dari cloud ditolak, jadi user membuatnya dari laptopnya. Langkah 5 (pelaksana pekerjaan berat dan impor Excel) di `feat/import-jobs`.
+**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140; D135 (a) `hucre` 1.4.0 dikunci, dipilih user 2027-01-01; temuan checkpoint diperbaiki sebelum Langkah 4 (user, 2027-01-01); D136 (a) menurut usulnya, karena teks Langkah 5 yang disetujui sudah memintanya (2027-01-01, dijalankan otomatis atas izin user).
 **Berikutnya, berurutan**:
 
-1. Rilis v6.1.0 (Langkah 1–4), menurut `git-workflow.md` §1.1: acceptance `--combo a` pada commit rilis, review terpisah seluruh rentang sejak v6.0.0, PR, CI hijau, merge; baru sesudah CI di `main` hijau, tag pada commit merge dan GitHub Release, setelah user menyetujui catatan rilisnya.
-2. Langkah 5.
+1. Merge Langkah 5 setelah CI hijau.
+2. Checkpoint Langkah 4–5 (review terpisah, `README.md` → *Review checkpoints*).
+3. Rilis v6.2.0 menurut `git-workflow.md` §1.1; tag dan GitHub Release oleh user.
+4. Langkah 6 (PDF) di pelaksana Langkah 5.
 
 **Checkpoint Langkah 1–3** (review terpisah pada `37bb159`, isi `a9157dee`: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan). Diperbaiki di `fix/files-checkpoint`:
 
@@ -122,7 +124,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 | D133 (disetujui 2026-12-27) | Mengenali jenis berkas | (a) pemeriksa sendiri untuk lima jenis (JPEG, PNG, WebP, PDF, XLSX), gambar ditulis ulang `Bun.Image` · (b) pustaka `file-type` | **(a)** | Yang diterima daftar pendek, jadi yang diperiksa juga pendek; kedua kerentanan `file-type` ada di format di luar kebutuhan atau di pembacaan ZIP. Menulis ulang gambar membuang EXIF dan data tempelan | 2 |
 | D134 (disetujui 2026-12-27) | Batas ukuran per route | (a) bagian `bodyLimits` di `AppParts`, terlihat di `src/app.ts` seperti `PUBLIC_ROUTES` (D105) · (b) menaikkan `HTTP_BODY_LIMIT_BYTES` | **(a)** | Batas 1 MB berlaku global sebelum route dikenali (`build-app.ts`, langkah 5). (b) membuka 10 MB juga untuk login. Bagian ini **harus opsional**: `AppParts` yang wajib membuat setiap proyek gagal type-check, jadi MAJOR (D127) | 2 |
 | D135 (disetujui 2027-01-01) | Pustaka Excel | (a) `hucre` di balik antarmuka sendiri · (b) `write-excel-file` + `read-excel-file` · (c) `exceljs` | **(a)** | Satu-satunya yang streaming di hasil ukur, tanpa dependency, MIT. **Risikonya**: baru sejak Maret 2026 dan satu pemelihara. Karena itu versinya dikunci, dan test membuka hasilnya dengan pustaka lain. (c) kerentanan high | 4 |
-| D136 | Tempat pekerjaan berat | (a) yang membaca kiriman orang atau menahan server (impor, PDF) di proses anak; ekspor streaming dan gambar tetap di server · (b) semuanya di proses anak · (c) worker | **(a)** | Ekspor hanya menahan 15–18 ms, jadi proses anak menambah rumit tanpa hasil. Batas memori worker tidak berlaku di Bun 1.5.0 | 5 |
+| D136 (diputuskan 2027-01-01) | Tempat pekerjaan berat | (a) yang membaca kiriman orang atau menahan server (impor, PDF) di proses anak; ekspor streaming dan gambar tetap di server · (b) semuanya di proses anak · (c) worker | **(a)** | Ekspor hanya menahan 15–18 ms, jadi proses anak menambah rumit tanpa hasil. Batas memori worker tidak berlaku di Bun 1.5.0 | 5 |
 | D137 | Pustaka PDF | (a) `pdfmake` · (b) `pdfkit` langsung · (c) HTML lewat Chromium | **(a)** | Tabel dengan kepala berulang dan nomor halaman sudah ada, dan akses berkas serta jaringannya bisa ditutup (`setLocalAccessPolicy`, `setUrlAccessPolicy`). (b) menulis tata letak sendiri. (c) menambah browser ke image dan permukaan serangan | 6 |
 | D138 (disetujui 2026-12-27) | Modul contoh | (a) `project-attachments` di bawah `projects`; ekspor dan impor di `project-tasks`; PDF dari `orders` · (b) modul baru yang berdiri sendiri | **(a)** | Lampiran di bawah proyek menguji pemilik data dua tingkat (D107). Semuanya dihapus `setup` | 2 |
 
@@ -134,7 +136,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 | 2 | Unggah |  | ✅ | `7511479` |
 | 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ✅ | `37bb159` |
 | 4 | Ekspor Excel dan CSV → ikut **rilis v6.1.0** |  | ✅ | `505da86` |
-| 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ⬜ |  |
+| 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | 👀 |  |
 | 6 | PDF |  | ⬜ |  |
 | 7 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
 | 8 | Dokumen akhir, keputusan ke `decisions.md`, **rilis v6.3.0** |  | ⬜ |  |
@@ -216,12 +218,12 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 **Selesai bila**:
 
-- [ ] Excel jahat dari *Hasil pengukuran* dihentikan pada batas memorinya, dijawab 400, dan server tetap melayani
-- [ ] Anak yang macet, mati mendadak, atau menulis terlalu banyak ditangani, dan tidak ada proses yang tertinggal, juga saat server dimatikan (D85)
-- [ ] Di luar Linux batas memori tidak tersedia: dikatakan di log dan di dokumen, batas lainnya tetap berlaku
-- [ ] Baris yang salah disebut nomor baris dan kolomnya, paling banyak 100 (D96), dan tidak ada yang tersimpan
-- [ ] Templat yang diunduh, diisi, dan diunggah kembali diterima tanpa perubahan
-- [ ] Diuji juga di image Alpine lewat job CI `docker`
+- [x] Excel jahat dari *Hasil pengukuran* dihentikan pada batas memorinya, dijawab 400, dan server tetap melayani
+- [x] Anak yang macet, mati mendadak, atau menulis terlalu banyak ditangani, dan tidak ada proses yang tertinggal, juga saat server dimatikan (D85)
+- [x] Di luar Linux batas memori tidak tersedia: dikatakan di log dan di dokumen, batas lainnya tetap berlaku
+- [x] Baris yang salah disebut nomor baris dan kolomnya, paling banyak 100 (D96), dan tidak ada yang tersimpan
+- [x] Templat yang diunduh, diisi, dan diunggah kembali diterima tanpa perubahan
+- [ ] Diuji juga di image Alpine lewat job CI `docker` (`test/docker/jobs-in-image.test.ts`; terbukti saat PR: tidak ada Docker di cloud)
 
 ### Langkah 6 — PDF
 
@@ -288,3 +290,10 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 | 2027-01-01 | 4 | **Review terpisah, putaran 2: CHANGES REQUESTED** (0 blocker, 2 should fix): teks desimal yang bukan angka biasa (`=1+1`, `1,5`, `NaN`) ikut menjadi sel `digits` dan ditulis mentah di CSV (kini sel teks, dengan kutip dan pengaman rumus); contoh di `files.md` §9 memakai `query.timeZone`. Keduanya diperbaiki. **Putaran 3: APPROVED** pada isi `e671aa3aa185ca6cc1a09519b8bf9bfec7d9262b` (sesudahnya hanya plan ini yang berubah), 1 catatan kosmetik. Gate pada isi putaran 2 dan 3: `validate`, `test:cov` (2039 test), `test:int` 181 (20 kasus S3 dilewati: tidak ada server S3 di cloud), `build`, `docs:build`, `verify:scaffold`; acceptance kombinasi 1–4 tahap A–C pada commit snapshot isi putaran 2 (tahap D dilewati: tidak ada Docker) |
 | 2027-01-01 | 4 | PR #54 di-merge (rebase, CI 5/5 hijau) → `main` `505da86` |
 | 2027-01-01 | rilis | **v6.1.0 disiapkan** di `chore/release-v6.1.0` atas izin user: Langkah 1–4 sebagai satu MINOR (D127). Gate pada commit rilis `83d2ecf`: `validate:full` (2039 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 201 (20 kasus S3 dilewati: tidak ada server S3 di cloud), acceptance kombinasi 1–4 tahap A–C (tahap D dilewati: tidak ada Docker). **Review terpisah seluruh rentang sejak v6.0.0, putaran 1: CHANGES REQUESTED**, 0 blocker, 2 should fix (CHANGELOG tanpa pengaturan penyimpanan, penolakan token sesi S3, dan perubahan CI; komentar `exportRowLimit` di `export.ts`), 4 catatan (plan menyebut terbit sebelum tag; daftar tabrakan `--no-files` tanpa `storage/` dan `FILES_*`; `EndpointDoc.response` melebar tanpa merusak; `withFiles()` tanpa lingkup, terdokumentasi). Diperbaiki. **Putaran 2: APPROVED**, 2 catatan (daftar tabrakan di butir Files; CI `main` hijau sebelum tag), keduanya dikerjakan; sesudahnya hanya dua kalimat dokumen dan log ini yang berubah |
+| 2027-01-01 | rilis | PR #55 di-merge (rebase) → `main` `7c2d322`, CI hijau. Push tag `v6.1.0` dari cloud ditolak (HTTP 403); tag dan GitHub Release menunggu user, dari laptopnya |
+| 2027-01-01 | 5 | D136 (a) menurut usulnya. **Ditulis**: `JobRunner` (`src/core/files/job/`): satu proses `bun job-child.ts <job>` per pekerjaan dengan `env: {}`, pesan satu baris JSON di stdout, `FILES_JOB_CONCURRENCY`/`FILES_JOB_QUEUE_LENGTH` (antrean `WorkQueue`, yang kini juga dipakai gambar), `FILES_JOB_TIMEOUT_SECONDS`, `FILES_JOB_MAX_MEMORY_MB` (`/proc/<pid>/status` tiap 25 ms, di luar Linux dicatat sekali di log), batas keluaran, `stopAll()` saat shutdown; anak mati sendiri saat stdin-nya tertutup (server mati). Impor: `withReceivedWorkbook()`, job `read-xlsx` (`hucre` `streamXlsxRows`, lembar pertama, sel di atas 32.767 karakter ditolak), `readSpreadsheetImport()` (kepala kolom, jenis kolom seperti ekspor, skema DTO, `details` per sel `B3`, paling banyak 100), `importTemplateDownload()`; `FILES_IMPORT_MAX_ROWS` (bawaan 10.000); tujuh kode error baru. Contoh: `POST /projects/:projectId/tasks/import` dan `GET …/import/template`. **Yang mengubah rancangan**: pesan error yang dibaca server dari `onMessage` yang melempar mematikan anak; anak tidak boleh mengimpor konfigurasi (di prosesnya tidak ada env), jadi jenis `Job` di berkas sendiri. **Terukur** di cloud (Linux): Excel jahat dihentikan di 256 MB setelah ~0,4 s (puncak terbaca 269–274 MB), event loop server tertahan < 50 ms selama itu; proses anak mulai dan selesai ~25 ms |
+| 2027-01-01 | 5 | **Review terpisah, putaran 1: CHANGES REQUESTED** pada isi `cc43997e` (1 blocker, 2 should fix, 8 catatan). Acceptance pada snapshot isi itu: kombinasi 2 dan 3 lulus (A–B), 1 dan 4 gagal di knip proyek hasil (ekspor `readSpreadsheetImport`/`importTemplateDownload` tak terpakai tanpa contoh; test kini memakai barrel-nya). Diperbaiki: baris berisi spasi tidak lagi menghabiskan batas baris `hucre` sehingga impor di atas batas terpotong diam-diam (blocker; job kini melewati baris kosong dan menghitung sendiri); batas diam Bun 10 detik mendahului batas job (`waitForJobs()` di route, `abandoned` dicatat); batas keluaran tumbuh dengan baris dan kolom; satu pesan dibatasi `maxLineBytes` sebelum di-parse; nilai di kolom tanpa kepala disebut selnya; job yang selesai tanpa `{ end: true }` dihitung crash; alasan penolakan buku kerja dicatat; contoh `files.md` §10 dibetulkan; entry job yang hilang dicatat |
+| 2027-01-01 | 5 | **Review terpisah, putaran 2: CHANGES REQUESTED** pada isi `fa59b37e` (0 blocker, 2 should fix, 3 catatan); acceptance pada isi itu: kombinasi 2 dan 3 lulus (A–B), 1 dan 4 gagal di knip proyek hasil (`waitForJobs` diekspor tanpa pemakai). Diperbaiki: batas diam Bun kini diangkat `readSpreadsheetImport()` setelah buku kerja tiba, bukan sebelum unggahan (klien yang diam di tengah unggahan tetap diputus Bun), dan tidak diekspor lagi; job mengirim sel templat saja ditambah letak sel pertama yang berisi di luarnya, jadi kepala atau nilai di kolom jauh di luar templat tetap ditolak dan disebut selnya; kepala harus baris pertama lembar; test `maxLineBytes` kini gagal tanpa batas itu |
+| 2027-01-01 | 5 | **Review terpisah, putaran 3: APPROVED** pada isi `dc14f82b` (0 blocker, 0 should fix, 2 catatan). Catatan 1: peninjau mengukur bahwa Bun 1.5.0 memutus permintaan yang diam 10 detik hanya selama body-nya masih datang; handler yang sudah membaca body-nya dan menunggu 25 s tetap menjawab (dicek ulang sendiri: 13 s, dengan dan tanpa membaca body). Jadi `waitForJobs()` tidak berguna dan dihapus; should fix putaran 1 nomor 2 ternyata tidak terjadi, kalimatnya di `files.md` §11 dibetulkan. Catatan 2 (komentar terlalu panjang) dirapikan. Acceptance pada isi `dc14f82b`: kombinasi 1–4 lulus tahap A–B; tahap C dilewati karena database `.env.dev` belum dibuat |
+| 2027-01-01 | 5 | **Review terpisah, putaran 4** (penghapusan `waitForJobs()`, isi `cf7e9224`): CHANGES REQUESTED, 1 should fix: kalimat di `files.md` §11 terlalu luas, karena permintaan **tanpa** body (`GET`, `POST` kosong) tetap diputus Bun setelah 10 detik (diukur peninjau). Kalimatnya dibatasi pada permintaan dengan body, dan catatan untuk `GET` yang menjalankan job (PDF Langkah 6) ditambahkan ke `decisions.md` §3. Hanya dokumen; diperiksa sendiri |
+| 2027-01-01 | 5 | Gate pada isi akhir: `validate`, `test:cov` (2096 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 186 (20 kasus S3 dilewati: tidak ada server S3 di cloud). Acceptance kombinasi 1–4 **lulus tahap A–C** pada commit snapshot isi `cf7e9224` (sesudahnya hanya dokumen); tahap D dilewati: tidak ada Docker. Image Alpine dibuktikan job CI `docker` di PR |

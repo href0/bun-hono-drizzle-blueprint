@@ -3,7 +3,7 @@ import migrationJournal from '../drizzle/meta/_journal.json';
 import { createApp } from './app';
 import { appConfig, redisConfig } from './config';
 // files:start
-import { reportFileStorage } from './core/files';
+import { jobRunner, reportFileStorage } from './core/files';
 // files:end
 import { createGracefulShutdown } from './core/lifecycle/graceful-shutdown';
 import { logger, safeErrorMessage } from './core/logger';
@@ -100,6 +100,10 @@ export async function bootstrap(): Promise<Server<unknown>> {
       Promise.all([
         sqlClient.end({ timeout: DATABASE_CLOSE_TIMEOUT_SECONDS }),
         closeRedisClient(redisClient),
+        // files:start
+        // Heavy jobs of requests that were cut: none outlives the server (D85, D136).
+        jobRunner.stopAll(),
+        // files:end
       ]),
     exit: (code) => process.exit(code),
   });

@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'bun:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeXlsx } from 'hucre/xlsx';
+import { JobFailure, JobRunner } from '../../src/core/files/job/job-runner';
+import { canReadProcessMemory } from '../../src/core/files/job/process-memory';
+import { workbookBomb } from '../helpers/sample-files';
+
+/**
+ * The job runner where production runs it (D136): the CI job `docker` mounts `test/` into the
+ * production image (Alpine) and runs this file there, with the packages of production only. Runs
+ * in `bun test` on a developer machine too.
+ */
+
+const MB = 1024 * 1024;
+
+const runner = new JobRunner({
+  concurrency: 1,
+  queueLength: 0,
+  timeoutMs: 20_000,
+  maxMemoryBytes: 256 * MB,
+});
+
+const onDisk = async (content: Uint8Array): Promise<string> => {
+  const path = join(tmpdir(), `jobs-in-image-${crypto.randomUUID()}.xlsx`);
+  await Bun.write(path, content);
+  return path;
+};
+
+describe('jobs in the production image (D136)', () => {
+  it.skipIf(process.platform !== 'linux')('Linux tells the memory of a job', () => {
+    expect(canReadProcessMemory()).toBe(true);
+  });
+
+  it('a workbook is read in a process of its own', async () => {
+    const path = await onDisk(
+      await writeXlsx({ sheets: [{ name: 'S', rows: [['Name'], ['a']] }] }),
+    );
+    const messages: unknown[] = [];
+    await runner.run({
+      job: 'read-xlsx',
+      args: [path, '10', '10'],
+      maxOutputBytes: MB,
+      onMessage: (message) => messages.push(message),
+    });
+    expect(messages).toEqual([
+      { row: 0, cells: ['Name'] },
+      { row: 1, cells: ['a'] },
+      { end: true },
+    ]);
+  });
+
+  it.skipIf(process.platform !== 'linux')(
+    'the malicious workbook is killed at its memory limit, not at its time',
+    async () => {
+      const path = await onDisk(await workbookBomb(['Name']));
+      const ended = await runner
+        .run({
+          job: 'read-xlsx',
+          args: [path, '10', '10'],
+          maxOutputBytes: MB,
+          onMessage: () => undefined,
+        })
+        .then(
+          () => 'done',
+          (err: unknown) => (err instanceof JobFailure ? err.reason : String(err)),
+        );
+      expect(ended).toBe('memory');
+    },
+  );
+});

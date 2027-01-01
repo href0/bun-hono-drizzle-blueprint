@@ -1,3 +1,4 @@
+import { WorkQueue } from '../work-queue';
 import { imagesBusy, uploadIncomplete } from './upload-errors';
 
 /** An image takes about 10 bytes per pixel while it is written anew: the memory allows few at once. */
@@ -10,45 +11,16 @@ const MAX_WAITING = 20;
 const RETRY_AFTER_SECONDS = 5;
 
 /**
- * Lets a few images be processed at once and the next ones wait in line. A line that is full
- * answers 503 at once, and who has gone away gives up the place: an image nobody waits for would
- * hold up the others.
+ * Lets two images be processed at once and twenty wait in line; the next one is a 503 at once,
+ * and an image whose client has gone away gives up its place.
  */
-export class ImageQueue {
-  private running = 0;
-  private readonly line: (() => void)[] = [];
-
-  async run<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    await this.turn(signal);
-    try {
-      return await work();
-    } finally {
-      // The place goes to the next in line, or is free again.
-      const next = this.line.shift();
-      if (next === undefined) this.running -= 1;
-      else next();
-    }
-  }
-
-  private async turn(signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted) throw uploadIncomplete();
-    if (this.running < MAX_AT_ONCE) {
-      this.running += 1;
-      return;
-    }
-    if (this.line.length >= MAX_WAITING) throw imagesBusy(RETRY_AFTER_SECONDS);
-
-    await new Promise<void>((resolve, reject) => {
-      const start = (): void => {
-        signal?.removeEventListener('abort', leave);
-        resolve();
-      };
-      const leave = (): void => {
-        this.line.splice(this.line.indexOf(start), 1);
-        reject(uploadIncomplete());
-      };
-      this.line.push(start);
-      signal?.addEventListener('abort', leave, { once: true });
+export class ImageQueue extends WorkQueue {
+  constructor() {
+    super({
+      atOnce: MAX_AT_ONCE,
+      waiting: MAX_WAITING,
+      busy: () => imagesBusy(RETRY_AFTER_SECONDS),
+      left: uploadIncomplete,
     });
   }
 }

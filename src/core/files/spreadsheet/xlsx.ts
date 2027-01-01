@@ -56,6 +56,10 @@ export const writeXlsxSheetStream = (
     autoFilter: { range: `A1:${columnLetter(headers.length - 1)}1` },
   });
 
+/** Excel refuses a longer sheet name, and these characters. */
+export const sheetNameOf = (name: string): string =>
+  name.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || 'Sheet1';
+
 /** `0` → `A`, `26` → `AA`. */
 export const columnLetter = (index: number): string => {
   let letters = '';

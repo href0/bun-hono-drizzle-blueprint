@@ -6,7 +6,7 @@ import { FILE_ERRORS } from '../files.errors';
 import { exportTooManyRowsMessage } from '../files.messages';
 import { cellsOf, type Cell, type SheetDefinition } from './cells';
 import { writeCsvStream } from './csv';
-import { writeXlsxSheetStream } from './xlsx';
+import { sheetNameOf, writeXlsxSheetStream } from './xlsx';
 
 export const SPREADSHEET_FORMATS = ['xlsx', 'csv'] as const;
 
@@ -34,10 +34,6 @@ export interface SpreadsheetExport<TRow> extends SheetDefinition<TRow> {
    */
   page: (cursor: string | undefined) => Promise<RowPage<TRow>>;
 }
-
-/** Excel refuses a longer sheet name, and these characters. */
-const sheetNameOf = (name: string): string =>
-  name.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || 'Sheet1';
 
 /**
  * Pages of cells, one query at a time, each after the client took the one before. The request

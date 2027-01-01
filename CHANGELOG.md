@@ -4,6 +4,16 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ## [Unreleased]
 
+### Added
+
+- **Excel imports** (D136, [files.md](docs/standards/files.md) §10): `readSpreadsheetImport()` reads the first sheet of a workbook sent as the request body (`withReceivedWorkbook()`, like an upload) and checks every row with the schema of the DTO; `importTemplateDownload()` makes its template from the same columns. Every row or none: a wrong row is a 400 `ERR_FILE_IMPORT_INVALID_ROWS` naming its cell (`B3`), at most 100. The example `project-tasks` has `POST /projects/:projectId/tasks/import` and `GET /projects/:projectId/tasks/import/template` (permission `create`). New setting with a default: `FILES_IMPORT_MAX_ROWS` (10,000). New error codes: `ERR_FILE_IMPORT_NOT_WORKBOOK`, `ERR_FILE_IMPORT_UNREADABLE`, `ERR_FILE_IMPORT_HEADERS_MISMATCH`, `ERR_FILE_IMPORT_NO_ROWS`, `ERR_FILE_IMPORT_TOO_MANY_ROWS`, `ERR_FILE_IMPORT_INVALID_ROWS`.
+- **Heavy work in a process of its own** (D136, [files.md](docs/standards/files.md) §11): `jobRunner` (`src/core/files/job/`) runs a job in a process without environment or database, killed after `FILES_JOB_TIMEOUT_SECONDS` (30), above `FILES_JOB_MAX_MEMORY_MB` (256, read from Linux; elsewhere only the other limits hold, and the log says so) or when it writes too much; `FILES_JOB_CONCURRENCY` (2) at once and `FILES_JOB_QUEUE_LENGTH` (20) waiting, then a 503 `ERR_FILE_JOBS_BUSY` with `Retry-After`. No job outlives its request, the shutdown or its server. The workbook of an import is read there: the malicious one that unpacks into 300 MB is a 400 at the memory limit, and the server keeps serving. All new settings have defaults: a project sets nothing.
+
+### Changed
+
+- The line of images of uploads is a `WorkQueue` (`src/core/files/work-queue.ts`), shared with the jobs; it behaves as before.
+- CI: the job `docker` also runs the job runner in the production image (Alpine), the memory limit included.
+
 ## [6.1.0] - 2027-01-01
 
 **MINOR.** New optional feature, files: uploads whose type is read from their content, downloads and signed links on disk or S3, a daily cleanup of unused uploads, and Excel and CSV exports of a list. A project takes it without changing its own code or setting a variable: without `FILES_STORAGE` production runs as before. A project with its own table `files`, folder `src/core/files`, `src/modules/files` or `storage/` (now ignored by Git and Docker), route `/files`, permission `files.create` or variables named `FILES_*` takes it with `--no-files` (*Added* below). The API contract of the platform only gains routes; nothing in it breaks.

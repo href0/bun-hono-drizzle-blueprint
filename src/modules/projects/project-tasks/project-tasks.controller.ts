@@ -56,6 +56,18 @@ export class ProjectTasksController {
     const query = getValidatedQuery<ProjectTaskExportQueryDto>(c);
     return new DownloadResponse(await this.service.exportProjectTasks(projectId, query));
   });
+
+  import = asyncHandler(async (c) => {
+    const { projectId } = getValidatedParams<ProjectTaskParentParamDto>(c);
+    const count = await this.service.importProjectTasks(projectId, c.req.raw);
+
+    return new ApiResponse({ count }, PROJECT_TASK_MESSAGES.IMPORTED, 201);
+  });
+
+  importTemplate = asyncHandler(async (c) => {
+    const { projectId } = getValidatedParams<ProjectTaskParentParamDto>(c);
+    return new DownloadResponse(await this.service.importTemplate(projectId));
+  });
   // files:end
 
   getById = asyncHandler(async (c) => {

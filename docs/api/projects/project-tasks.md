@@ -13,6 +13,8 @@
 | `GET /api/v1/projects/{projectId}/tasks` | List a project's projectTasks (paginated, sortable, searchable) |
 | `POST /api/v1/projects/{projectId}/tasks` | Add a projectTask to a project |
 | `GET /api/v1/projects/{projectId}/tasks/export` | Export a project's projectTasks as Excel or CSV |
+| `POST /api/v1/projects/{projectId}/tasks/import` | Import projectTasks into a project from an Excel workbook |
+| `GET /api/v1/projects/{projectId}/tasks/import/template` | Download the Excel template of the import |
 
 ## `GET /api/v1/project-tasks/{id}`
 
@@ -1244,6 +1246,404 @@ Content-Disposition: attachment; filename="…"; filename*=UTF-8''…
     "type": "BAD_REQUEST",
     "code": "ERR_FILE_EXPORT_TOO_MANY_ROWS",
     "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 401</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 401,
+  "message": "Access token kedaluwarsa: refresh lalu ulangi",
+  "error": {
+    "type": "UNAUTHORIZED",
+    "code": "ERR_AUTH_TOKEN_EXPIRED",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 403</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 403,
+  "message": "Pengguna tidak memiliki permission yang dibutuhkan endpoint ini",
+  "error": {
+    "type": "FORBIDDEN",
+    "code": "ERR_PERMISSION_FORBIDDEN",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 404</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 404,
+  "message": "Data tidak ditemukan",
+  "error": {
+    "type": "NOT_FOUND",
+    "code": "ERR_NOT_FOUND",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 429</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 429,
+  "message": "Batas request terlampaui: tunggu `Retry-After` detik",
+  "error": {
+    "type": "TOO_MANY_REQUESTS",
+    "code": "ERR_RATE_LIMITED",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 500</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 500,
+  "message": "Error tak terduga di server (detail tidak pernah dikirim)",
+  "error": {
+    "type": "INTERNAL_SERVER_ERROR",
+    "code": "ERR_INTERNAL",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+## `POST /api/v1/projects/{projectId}/tasks/import`
+
+**Import projectTasks into a project from an Excel workbook**
+
+The body is the workbook itself, not a form: the template of `GET …/import/template`, filled in. Every row is checked like a POST; one wrong row names its cell in `details` and nothing is stored. At most `FILES_IMPORT_MAX_ROWS` rows.
+
+- Access token: `Authorization: Bearer <access_token>`
+- Hanya: permission `project-tasks.create`
+
+**Path parameter**
+
+| Nama | Tipe | Wajib | Aturan / keterangan |
+|---|---|---|---|
+| `projectId` | string (uuid) | ya |  |
+
+**Header**
+
+| Nama | Tipe | Wajib | Aturan / keterangan |
+|---|---|---|---|
+| `Accept-Language` | string | tidak | Language of response messages: id \| en (q-values honoured; unsupported or missing = DEFAULT_LOCALE). |
+| `X-Request-ID` | string | tidak | pola `^[A-Za-z0-9._:-]{1,128}$`; Correlation id, echoed back and written to every log line. Missing or not matching the pattern = a UUID v7 is generated. |
+
+**Body** (isi berkas: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
+
+An XLSX of at most `FILES_MAX_BYTES` (default 10 MB), read by its content: the first sheet, the header of the template in its first row.
+
+**Contoh request**
+
+```http
+POST /api/v1/projects/0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e/tasks/import
+Authorization: Bearer <access_token>
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+<isi berkas>
+```
+
+**201 — Every row stored**
+
+Pesan: `Tugas berhasil diimpor` (en: `Tasks imported successfully`)
+
+```json
+{
+  "success": true,
+  "status_code": 201,
+  "message": "Tugas berhasil diimpor",
+  "data": {
+    "count": 1
+  }
+}
+```
+
+**Error**
+
+| Status | Code | Arti |
+|---|---|---|
+| 400 | `ERR_FILE_IMPORT_HEADERS_MISMATCH` | Baris pertama lembar pertama bukan kepala kolom templat: unduh templatnya dan isi di situ |
+| 400 | `ERR_FILE_IMPORT_INVALID_ROWS` | Ada baris yang salah, disebut per sel di `details` (paling banyak 100); tidak ada yang disimpan |
+| 400 | `ERR_FILE_IMPORT_NOT_WORKBOOK` | Yang diimpor harus buku kerja Excel (XLSX), apa pun nama dan Content-Type-nya |
+| 400 | `ERR_FILE_IMPORT_NO_ROWS` | Buku kerja tidak berisi baris data di bawah kepala kolom |
+| 400 | `ERR_FILE_IMPORT_TOO_MANY_ROWS` | Impor berisi lebih banyak baris daripada batas server (`FILES_IMPORT_MAX_ROWS`): bagi menjadi beberapa berkas |
+| 400 | `ERR_FILE_IMPORT_UNREADABLE` | Buku kerja tidak bisa dibaca: rusak, terkunci kata sandi, atau butuh memori atau waktu melebihi batas server |
+| 400 | `ERR_FILE_UPLOAD_INCOMPLETE` | Koneksi terputus sebelum seluruh berkas diterima |
+| 400 | `ERR_INVALID_INPUT` | Input tidak memenuhi skema (lihat `details`) |
+| 401 | `ERR_AUTH_TOKEN_EXPIRED` | Access token kedaluwarsa: refresh lalu ulangi |
+| 401 | `ERR_AUTH_TOKEN_INVALID` | Access token tidak valid |
+| 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
+| 403 | `ERR_PERMISSION_FORBIDDEN` | Pengguna tidak memiliki permission yang dibutuhkan endpoint ini |
+| 404 | `ERR_NOT_FOUND` | Data tidak ditemukan |
+| 413 | `ERR_PAYLOAD_TOO_LARGE` | Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada |
+| 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
+| 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
+| 503 | `ERR_FILE_JOBS_BUSY` | Terlalu banyak pekerjaan berat (misalnya impor) sedang berjalan: tunggu `Retry-After` detik, lalu kirim lagi |
+
+<details><summary>Contoh 400</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 400,
+  "message": "Baris pertama lembar pertama bukan kepala kolom templat: unduh templatnya dan isi di situ",
+  "error": {
+    "type": "BAD_REQUEST",
+    "code": "ERR_FILE_IMPORT_HEADERS_MISMATCH",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 401</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 401,
+  "message": "Access token kedaluwarsa: refresh lalu ulangi",
+  "error": {
+    "type": "UNAUTHORIZED",
+    "code": "ERR_AUTH_TOKEN_EXPIRED",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 403</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 403,
+  "message": "Pengguna tidak memiliki permission yang dibutuhkan endpoint ini",
+  "error": {
+    "type": "FORBIDDEN",
+    "code": "ERR_PERMISSION_FORBIDDEN",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 404</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 404,
+  "message": "Data tidak ditemukan",
+  "error": {
+    "type": "NOT_FOUND",
+    "code": "ERR_NOT_FOUND",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 413</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 413,
+  "message": "Body melebihi `HTTP_BODY_LIMIT_BYTES`, atau batas route itu sendiri bila ada",
+  "error": {
+    "type": "PAYLOAD_TOO_LARGE",
+    "code": "ERR_PAYLOAD_TOO_LARGE",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 429</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 429,
+  "message": "Batas request terlampaui: tunggu `Retry-After` detik",
+  "error": {
+    "type": "TOO_MANY_REQUESTS",
+    "code": "ERR_RATE_LIMITED",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 500</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 500,
+  "message": "Error tak terduga di server (detail tidak pernah dikirim)",
+  "error": {
+    "type": "INTERNAL_SERVER_ERROR",
+    "code": "ERR_INTERNAL",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 503</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 503,
+  "message": "Terlalu banyak pekerjaan berat (misalnya impor) sedang berjalan: tunggu `Retry-After` detik, lalu kirim lagi",
+  "error": {
+    "type": "SERVICE_UNAVAILABLE",
+    "code": "ERR_FILE_JOBS_BUSY",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+## `GET /api/v1/projects/{projectId}/tasks/import/template`
+
+**Download the Excel template of the import**
+
+An XLSX with the header the import expects, in its first row. Fill in one projectTask per row under it, then send it to `POST …/import`.
+
+- Access token: `Authorization: Bearer <access_token>`
+- Hanya: permission `project-tasks.create`
+
+**Path parameter**
+
+| Nama | Tipe | Wajib | Aturan / keterangan |
+|---|---|---|---|
+| `projectId` | string (uuid) | ya |  |
+
+**Header**
+
+| Nama | Tipe | Wajib | Aturan / keterangan |
+|---|---|---|---|
+| `Accept-Language` | string | tidak | Language of response messages: id \| en (q-values honoured; unsupported or missing = DEFAULT_LOCALE). |
+| `X-Request-ID` | string | tidak | pola `^[A-Za-z0-9._:-]{1,128}$`; Correlation id, echoed back and written to every log line. Missing or not matching the pattern = a UUID v7 is generated. |
+
+**Contoh request**
+
+```http
+GET /api/v1/projects/0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e/tasks/import/template
+Authorization: Bearer <access_token>
+```
+
+**200 — The template**
+
+Isi berkas, bukan JSON: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+
+```http
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+Content-Disposition: attachment; filename="…"; filename*=UTF-8''…
+
+<isi berkas>
+```
+
+**Error**
+
+| Status | Code | Arti |
+|---|---|---|
+| 400 | `ERR_INVALID_INPUT` | Input tidak memenuhi skema (lihat `details`) |
+| 401 | `ERR_AUTH_TOKEN_EXPIRED` | Access token kedaluwarsa: refresh lalu ulangi |
+| 401 | `ERR_AUTH_TOKEN_INVALID` | Access token tidak valid |
+| 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
+| 403 | `ERR_PERMISSION_FORBIDDEN` | Pengguna tidak memiliki permission yang dibutuhkan endpoint ini |
+| 404 | `ERR_NOT_FOUND` | Data tidak ditemukan |
+| 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
+| 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
+
+<details><summary>Contoh 400</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 400,
+  "message": "Input tidak memenuhi skema (lihat `details`)",
+  "error": {
+    "type": "VALIDATION_ERROR",
+    "code": "ERR_INVALID_INPUT",
+    "origin": "APP",
+    "details": [
+      {
+        "field": "projectId",
+        "message": "Required"
+      }
+    ]
   },
   "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
   "timestamp": "2026-01-01T00:00:00.000Z"
