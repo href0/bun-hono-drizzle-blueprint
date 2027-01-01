@@ -44,6 +44,13 @@ export const FILE_ERRORS = defineErrorCodes({
       en: 'The link to the file is over, was changed, or was not made by this server: ask for a new one',
     },
   },
+  FILE_EXPORT_TOO_MANY_ROWS: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'Ekspor berisi lebih banyak baris daripada batas server (`FILES_EXPORT_MAX_ROWS`): persempit filternya',
+      en: 'The export holds more rows than the server sends at once (`FILES_EXPORT_MAX_ROWS`): narrow the filter',
+    },
+  },
   FILE_ALREADY_ATTACHED: {
     type: 'CONFLICT',
     meaning: {

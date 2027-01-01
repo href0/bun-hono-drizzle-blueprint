@@ -85,7 +85,7 @@ Error:
   - [project-attachments](projects/project-attachments.md) — 7 endpoint
   - [project-budgets](projects/project-budgets.md) — 5 endpoint
   - [project-comments](projects/project-comments.md) — 6 endpoint
-  - [project-tasks](projects/project-tasks.md) — 6 endpoint
+  - [project-tasks](projects/project-tasks.md) — 7 endpoint
 - [rbac](rbac.md) — 27 endpoint
   - [me](rbac/me.md) — 1 endpoint
   - [permissions](rbac/permissions.md) — 7 endpoint
@@ -196,6 +196,7 @@ Pesan: `Layanan aktif` (en: `Service online`)
 | `ERR_EXT_TIMEOUT` | 504 | `EXTERNAL_SERVICE_ERROR` | Layanan vendor tidak menjawab tepat waktu |
 | `ERR_EXT_UNREACHABLE` | 502 | `EXTERNAL_SERVICE_ERROR` | Layanan vendor tidak bisa dihubungi |
 | `ERR_FILE_ALREADY_ATTACHED` | 409 | `CONFLICT` | Berkas sudah dipakai data lain; unggah lagi untuk memakainya di tempat lain |
+| `ERR_FILE_EXPORT_TOO_MANY_ROWS` | 400 | `BAD_REQUEST` | Ekspor berisi lebih banyak baris daripada batas server (`FILES_EXPORT_MAX_ROWS`): persempit filternya |
 | `ERR_FILE_IMAGE_TOO_LARGE` | 400 | `BAD_REQUEST` | Ukuran gambar (lebar × tinggi) melebihi batas server |
 | `ERR_FILE_IMAGES_BUSY` | 503 | `SERVICE_UNAVAILABLE` | Terlalu banyak gambar sedang diproses: tunggu `Retry-After` detik, lalu unggah lagi |
 | `ERR_FILE_LINK_INVALID` | 403 | `FORBIDDEN` | Tautan berkas sudah kedaluwarsa, diubah, atau bukan buatan server ini: minta tautan baru |

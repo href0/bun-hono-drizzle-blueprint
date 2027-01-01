@@ -5,6 +5,10 @@ import {
   getValidatedQuery,
 } from '../../../core/middlewares';
 import { ApiResponse } from '../../../core/response';
+// files:start
+import { DownloadResponse } from '../../../core/response';
+import type { ProjectTaskExportQueryDto } from './project-tasks.dto';
+// files:end
 import { projectTasksService, ProjectTasksService } from './project-tasks.service';
 import { toProjectTaskResponse, toProjectTaskListResponse } from './project-tasks.transformer';
 import type { UuidParamDto } from '../../../core/dto/common.dto';
@@ -45,6 +49,14 @@ export class ProjectTasksController {
       },
     );
   });
+
+  // files:start
+  export = asyncHandler(async (c) => {
+    const { projectId } = getValidatedParams<ProjectTaskParentParamDto>(c);
+    const query = getValidatedQuery<ProjectTaskExportQueryDto>(c);
+    return new DownloadResponse(await this.service.exportProjectTasks(projectId, query));
+  });
+  // files:end
 
   getById = asyncHandler(async (c) => {
     const param = getValidatedParams<UuidParamDto>(c);

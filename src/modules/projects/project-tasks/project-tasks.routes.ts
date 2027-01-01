@@ -13,6 +13,10 @@ import {
   updateProjectTaskSchema,
 } from './project-tasks.dto';
 import { PROJECT_TASK_PERMISSIONS } from './project-tasks.permissions';
+// files:start
+import { FILE_ERRORS, SPREADSHEET_CONTENT_TYPES } from '../../../core/files';
+import { projectTaskExportQuerySchema } from './project-tasks.dto';
+// files:end
 
 const tags = ['ProjectTasks'];
 
@@ -53,6 +57,26 @@ parentRouter.get(
   validate({ params: projectTaskParentParamSchema, query: projectTaskListQuerySchema }),
   projectTasksController.list,
 );
+// files:start
+parentRouter.get(
+  '/export',
+  describeEndpoint({
+    tags,
+    summary: "Export a project's projectTasks as Excel or CSV",
+    description:
+      'The filters of the list, all rows newest first, as a file (not JSON). More rows than `FILES_EXPORT_MAX_ROWS` is a 400 before anything is sent. A download that breaks off was cut by the server: it is not a whole file.',
+    response: {
+      status: 200,
+      description: 'The file',
+      file: { contentTypes: [SPREADSHEET_CONTENT_TYPES.xlsx, SPREADSHEET_CONTENT_TYPES.csv] },
+    },
+    errors: [404, { status: 400, codes: [FILE_ERRORS.FILE_EXPORT_TOO_MANY_ROWS] }],
+  }),
+  requirePermission(PROJECT_TASK_PERMISSIONS.read),
+  validate({ params: projectTaskParentParamSchema, query: projectTaskExportQuerySchema }),
+  projectTasksController.export,
+);
+// files:end
 
 /** Mounted on `/project-tasks`: one projectTask by its own id. */
 const router = new Hono();

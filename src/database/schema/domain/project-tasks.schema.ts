@@ -14,7 +14,10 @@ export const projectTasks = appTable(
     ...auditColumns(),
     ...softDelete(),
   },
-  (table) => [index('project_tasks_project_idx').on(table.projectId)],
+  // Ends with `created_at, id`: the project's tasks newest first, also as a cursor list (D120, R85).
+  (table) => [
+    index('project_tasks_project_created_idx').on(table.projectId, table.createdAt, table.id),
+  ],
 );
 
 export type ProjectTask = typeof projectTasks.$inferSelect;

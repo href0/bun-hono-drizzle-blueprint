@@ -14,6 +14,7 @@ Files are an optional feature (D128): `bun run setup --no-files` removes it, `bu
 | Attaching it to a record | `FilesRepository.attach()`, example `src/modules/projects/project-attachments/` (§6) |
 | Sending it: a download, a link | `FileStorage.download()`, `FileStorage.link()` (§7) |
 | Deleting what nobody uses | `bun run files:purge` (§8) |
+| Exporting a list as Excel or CSV | `spreadsheetDownload()`, `src/core/files/spreadsheet/`, example `project-tasks` (§9) |
 | Where contents are kept | `FILES_*`, `src/config/files.config.ts` (§3) |
 
 ## 1. Storage
@@ -140,3 +141,32 @@ return new ApiResponse(link, PROJECT_ATTACHMENT_MESSAGES.LINK_CREATED, 200); // 
 - First `stored_at` is emptied, in a transaction of its own: from then on the file exists for nobody, whatever breaks off. Then the row and last the content go, in a second one: what cannot be deleted keeps its row, is tried again by the next run, and makes this one end with an error. Both changes are in `record_changes`.
 - A file that fails for its own reason (a table that points to it without `attach()`, §6) is logged and skipped, so it never holds back the others. Only a storage that refuses three files in a row ends the run early.
 - On `disk` it refuses a folder without `.files-root`, which the server writes at start: run in a container without the volume, it would delete the rows and leave their contents where nothing finds them again.
+
+## 9. Exporting a list as Excel or CSV
+
+A list of a module can be sent as a file, with the filters of the list and its scope (D107): Excel (`xlsx`, `hucre` 1.4.0 streaming, D135) or CSV. In the service of the module (example `project-tasks`):
+
+```typescript
+async exportProjectTasks(projectId: string, query: ProjectTaskExportQueryDto): Promise<Download> {
+  assertExportable(await this.repository.countProjectTaskExport(projectId, query)); // 400 over FILES_EXPORT_MAX_ROWS
+  return spreadsheetDownload({
+    format: query.format, // 'xlsx' | 'csv'
+    name: 'project-tasks', // the file and the sheet
+    columns: EXPORT_COLUMNS, // { header, kind, value(row), width? }
+    timeZone: query.timezone,
+    page: (cursor) => this.repository.findProjectTaskExportPage(projectId, query, cursor), // a cursor list (D120)
+  });
+}
+```
+
+The controller returns it as a `new DownloadResponse(...)` ([http-contract.md](http-contract.md) §1); the route documents `file: { contentTypes: [SPREADSHEET_CONTENT_TYPES.xlsx, SPREADSHEET_CONTENT_TYPES.csv] }` and the 400 `FILE_EXPORT_TOO_MANY_ROWS`.
+
+- **Count first, with the same scope and filters as the pages.** Once the file is being sent, a failure can only cut the connection: too many rows, a project of somebody else and a wrong query are answered before, as JSON.
+- **Written while it is sent**, a page of rows (1,000 in the example) after the client took the one before: 50,000 rows hold the server for less than 50 ms, and memory does not grow with the rows (500,000 rows: 6.6 MB of XLSX in 1.7 s, measured 2027-01-01). Each page is a query of its own, in the request context of the handler (the actor of the scope), not in one transaction: a row that changes while the file is sent may be in its old or new form.
+- **A failure on the way** (the database, a column's `value()` that throws) breaks the connection off and is logged by `DownloadResponse`: the client gets a broken download, never a file that looks whole.
+- **Kinds of column**: `text` is never a formula (in XLSX an inline string; in a CSV a `'` goes before `=`, `+`, `-`, `@`, a tab or a return at the start). `decimal` (R99) and `integer` are numbers while 15 significant digits hold them exactly; longer ones, which Excel would round, are text in XLSX and their exact digits in a CSV. `instant` is the wall-clock time in `timeZone` (an IANA name, `?timezone=`, default `UTC`), to the second: a spreadsheet has no zones, so the two instants of an hour that repeats when the clocks go back are written alike. A text that is exactly an error of Excel (`#N/A`) stays text. `date` and `boolean` as they are.
+- **CSV** is RFC 4180 with CRLF, UTF-8 with a byte order mark (Excel needs it for anything but ASCII), a comma as separator, numbers as their exact text, times as `YYYY-MM-DD HH:mm:ss`.
+- **XLSX** has the header bold, frozen and filtered. A logo, pictures, print settings and tables of Excel need the buffered writer of `hucre`, which holds the whole file in memory: only for small exports, and not offered here yet.
+- `FILES_EXPORT_MAX_ROWS` (default 100,000, at most 1,048,575: one sheet of Excel under its header) is the largest export; ask for a narrower filter beyond it.
+- `hucre` is pinned to one version and hidden behind `spreadsheetDownload()`: changing the library touches only `src/core/files/spreadsheet/`. Tests open its files with `read-excel-file`, another library.
+

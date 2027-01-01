@@ -2,19 +2,19 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1–3 di `main` (PR #50, #51, #52); checkpoint Langkah 1–3: temuannya diperbaiki di `fix/files-checkpoint`, menunggu review dan PR; lalu rilis v6.1.0 dan Langkah 4 |
+| Status | IN PROGRESS — Langkah 1–3 dan perbaikan checkpoint di `main` (PR #50–#53); Langkah 4 di `feat/spreadsheet-export`; rilis v6.1.0 menunggu user |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: `main` @ `37bb159` berisi Langkah 1–3 (PR #52 di-merge user 2026-12-31). Branch `fix/files-checkpoint` dari `main` berisi perbaikan temuan checkpoint Langkah 1–3, belum di-commit.
+**Posisi repo**: `main` @ `f110243` berisi Langkah 1–3 dan perbaikan checkpoint (PR #53, di-merge 2027-01-01 atas izin user). Langkah 4 di branch `feat/spreadsheet-export` dari `main`.
 **Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140; D135 (a) `hucre` 1.4.0 dikunci, dipilih user 2027-01-01; temuan checkpoint diperbaiki sebelum Langkah 4 (user, 2027-01-01).
 **Berikutnya, berurutan**:
 
-1. Perbaikan checkpoint: gate, review terpisah sampai APPROVED, lalu commit, push, dan PR atas izin user.
-2. Rilis v6.1.0 atas izin user.
-3. Langkah 4 di branch baru dari `main`.
+1. Langkah 4: gate, review terpisah sampai APPROVED, commit, push, PR, dan merge setelah CI hijau (izin user 2027-01-01).
+2. Rilis v6.1.0 atas izin user (Langkah 1–3; Langkah 4 ikut bila sudah di `main`, sebagai MINOR yang sama atau berikutnya, D127).
+3. Langkah 5.
 
 **Checkpoint Langkah 1–3** (review terpisah pada `37bb159`, isi `a9157dee`: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan). Diperbaiki di `fix/files-checkpoint`:
 
@@ -122,7 +122,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 |---|---|---|---|---|---|
 | D133 (disetujui 2026-12-27) | Mengenali jenis berkas | (a) pemeriksa sendiri untuk lima jenis (JPEG, PNG, WebP, PDF, XLSX), gambar ditulis ulang `Bun.Image` · (b) pustaka `file-type` | **(a)** | Yang diterima daftar pendek, jadi yang diperiksa juga pendek; kedua kerentanan `file-type` ada di format di luar kebutuhan atau di pembacaan ZIP. Menulis ulang gambar membuang EXIF dan data tempelan | 2 |
 | D134 (disetujui 2026-12-27) | Batas ukuran per route | (a) bagian `bodyLimits` di `AppParts`, terlihat di `src/app.ts` seperti `PUBLIC_ROUTES` (D105) · (b) menaikkan `HTTP_BODY_LIMIT_BYTES` | **(a)** | Batas 1 MB berlaku global sebelum route dikenali (`build-app.ts`, langkah 5). (b) membuka 10 MB juga untuk login. Bagian ini **harus opsional**: `AppParts` yang wajib membuat setiap proyek gagal type-check, jadi MAJOR (D127) | 2 |
-| D135 | Pustaka Excel | (a) `hucre` di balik antarmuka sendiri · (b) `write-excel-file` + `read-excel-file` · (c) `exceljs` | **(a)** | Satu-satunya yang streaming di hasil ukur, tanpa dependency, MIT. **Risikonya**: baru sejak Maret 2026 dan satu pemelihara. Karena itu versinya dikunci, dan test membuka hasilnya dengan pustaka lain. (c) kerentanan high | 4 |
+| D135 (disetujui 2027-01-01) | Pustaka Excel | (a) `hucre` di balik antarmuka sendiri · (b) `write-excel-file` + `read-excel-file` · (c) `exceljs` | **(a)** | Satu-satunya yang streaming di hasil ukur, tanpa dependency, MIT. **Risikonya**: baru sejak Maret 2026 dan satu pemelihara. Karena itu versinya dikunci, dan test membuka hasilnya dengan pustaka lain. (c) kerentanan high | 4 |
 | D136 | Tempat pekerjaan berat | (a) yang membaca kiriman orang atau menahan server (impor, PDF) di proses anak; ekspor streaming dan gambar tetap di server · (b) semuanya di proses anak · (c) worker | **(a)** | Ekspor hanya menahan 15–18 ms, jadi proses anak menambah rumit tanpa hasil. Batas memori worker tidak berlaku di Bun 1.5.0 | 5 |
 | D137 | Pustaka PDF | (a) `pdfmake` · (b) `pdfkit` langsung · (c) HTML lewat Chromium | **(a)** | Tabel dengan kepala berulang dan nomor halaman sudah ada, dan akses berkas serta jaringannya bisa ditutup (`setLocalAccessPolicy`, `setUrlAccessPolicy`). (b) menulis tata letak sendiri. (c) menambah browser ke image dan permukaan serangan | 6 |
 | D138 (disetujui 2026-12-27) | Modul contoh | (a) `project-attachments` di bawah `projects`; ekspor dan impor di `project-tasks`; PDF dari `orders` · (b) modul baru yang berdiri sendiri | **(a)** | Lampiran di bawah proyek menguji pemilik data dua tingkat (D107). Semuanya dihapus `setup` | 2 |
@@ -134,7 +134,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 | 1 | Fitur `files` dan penyimpanan |  | ✅ | `86b860a` |
 | 2 | Unggah |  | ✅ | `7511479` |
 | 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ✅ | `37bb159` |
-| 4 | Ekspor Excel dan CSV |  | ⬜ |  |
+| 4 | Ekspor Excel dan CSV |  | 👀 |  |
 | 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ⬜ |  |
 | 6 | PDF |  | ⬜ |  |
 | 7 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
@@ -204,12 +204,12 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 
 **Selesai bila**:
 
-- [ ] Ekspor 50.000 baris tidak menahan server lebih dari 50 ms, dan memorinya tidak naik mengikuti jumlah baris
-- [ ] Kegagalan di tengah pengiriman memutus koneksi, sehingga pemakai tidak menerima berkas yang tampak utuh, dan tercatat di log
-- [ ] Teks yang diawali `=`, `+`, `-`, `@` tidak menjadi rumus, juga di CSV
-- [ ] Desimal (R99) dan waktu (zona yang diminta) benar; angka di atas 15 digit ditulis sebagai teks, karena Excel membulatkannya
-- [ ] Jumlah baris berbatas, dan batasnya dijawab 400 sebelum pengiriman dimulai
-- [ ] Hasilnya dibuka `read-excel-file` di test, bukan hanya oleh pustaka yang menulisnya
+- [x] Ekspor 50.000 baris tidak menahan server lebih dari 50 ms, dan memorinya tidak naik mengikuti jumlah baris
+- [x] Kegagalan di tengah pengiriman memutus koneksi, sehingga pemakai tidak menerima berkas yang tampak utuh, dan tercatat di log
+- [x] Teks yang diawali `=`, `+`, `-`, `@` tidak menjadi rumus, juga di CSV
+- [x] Desimal (R99) dan waktu (zona yang diminta) benar; angka di atas 15 digit ditulis sebagai teks, karena Excel membulatkannya
+- [x] Jumlah baris berbatas, dan batasnya dijawab 400 sebelum pengiriman dimulai
+- [x] Hasilnya dibuka `read-excel-file` di test, bukan hanya oleh pustaka yang menulisnya
 
 ### Langkah 5 — Pelaksana pekerjaan berat dan impor Excel
 
@@ -284,3 +284,6 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 | 2027-01-01 | 3 | **Ketiga temuan putaran 1 diperbaiki** (di cloud), dengan test. Tautan S3: `s3-link.ts` menandatangani ulang alamat dari `Bun.S3Client` setelah nama dan jenisnya ditambahkan; dicocokkan dengan contoh resmi AWS dan dengan tanda tangan Bun, dan nama 255 huruf dibuka di server S3 sungguhan. Sisa di disk: nama sementaranya sekarang tetap (`<key>.part`), jadi `remove()` menghapusnya tanpa membaca folder; diuji dengan proses yang dimatikan di tengah `save()`. Bagian yang tertinggal di S3: aturan lifecycle diwajibkan di `deployment.md` §2. Purge: `stored_at` dikosongkan di transaksi sendiri sebelum baris dan isinya dihapus, dengan harga satu perubahan baris dan satu catatan `record_changes` lagi per berkas. Tujuh pengaman dicabut satu per satu, semuanya menggagalkan test |
 | 2027-01-01 | 3 | Isi `c3d657560de9b569f6b7c7e00290b6517f53275f` (sesudahnya hanya plan ini yang berubah): `validate` dan coverage (2008 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 198 dengan S3 hijau; kontrak API tidak berubah. **Review terpisah, putaran 2: APPROVED**, 0 blocker, 0 should fix, 4 catatan (di atas; yang keempat, plan ini, sudah dikerjakan). **Acceptance kombinasi 1–4 lulus** pada commit snapshot isi itu (A–C; tahap D dilewati: tidak ada Docker) |
 | 2027-01-01 | 3 | PR #52 di-merge user (`37bb159`). **Checkpoint Langkah 1–3**, review terpisah: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan (di atas). User memilih memperbaikinya sebelum Langkah 4; perbaikan di `fix/files-checkpoint` |
+| 2027-01-01 | 4 | D135 (a) disetujui user: `hucre` 1.4.0 dikunci, `read-excel-file` 9.3.35 untuk test. **Ditulis**: `src/core/files/spreadsheet/` (`spreadsheetDownload()`, `assertExportable()`, jenis kolom), `FILES_EXPORT_MAX_ROWS` (bawaan 100.000), `GET /projects/:projectId/tasks/export` di contoh `project-tasks`, `setup --no-files` kini juga membuang `devDependencies` fitur dan merapikan `bun.lock` (`withoutLockedPackages()`, diterima `bun install --frozen-lockfile` tanpa jaringan), `files.md` §9, panduan frontend §3. **Yang mengubah rancangan**: body dibaca setelah handler selesai, di luar konteks request, jadi setiap halaman dijalankan di konteks handler (lingkup pemilik membaca aktornya); `res.text()` membuang BOM CSV, test membacanya sebagai byte. **Terukur**: 50.000 baris < 50 ms tertahan (test), 500.000 baris XLSX 1,7 s / 6,6 MB tanpa kenaikan RSS, CSV 0,6 s / 30,8 MB. Usul lanjutan sesudah Langkah 8 dicatat di `decisions.md` §3 (starter `create-…`) |
+| 2027-01-01 | 4 | Acceptance kombinasi 1–4 (A–C, tanpa Docker untuk D) menemukan tiga celah di proyek hasil `setup`, diperbaiki: knip melihat ekspor `src/core/files/spreadsheet` tak terpakai tanpa contoh (test kini memakai barrel-nya), D135 dikutip kode tetapi belum di `decisions.md` (sekarang di §1), dan `decisions.md` §3 menyebut `files.md §6` yang tidak ada di proyek `--no-files` (bawaan PR #53). **Review terpisah, putaran 1: CHANGES REQUESTED**, 2 blocker, 3 should fix, 7 catatan. Diperbaiki: teks seperti `#N/A` ditulis `hucre` sebagai sel error (kini inline string lewat `richText`); ekspor tanpa indeks `(project_id, created_at, id)` (migrasi 0018); `?time_zone=` menjadi `?timezone=` seperti `datetime.md`; angka negatif di atas 15 digit mendapat `'` di CSV (kini sel `digits`); dari `@x/a`, dependensi `b` tidak lagi dikira `@x/b` saat `bun.lock` dirapikan. Satu temuan ternyata tidak terjadi: log aliran yang putus tetap membawa `requestId`, karena Bun menarik body di konteks tempat ia dibuat (dibuktikan test). Catatan yang dibiarkan: rentang filter XLSX hanya baris kepala, baris yang datang antara hitungan dan halaman pertama, DST (ditulis di `files.md` §9), proyek yang dihapus di tengah ekspor |
+| 2027-01-01 | 4 | **Review terpisah, putaran 2: CHANGES REQUESTED** (0 blocker, 2 should fix): teks desimal yang bukan angka biasa (`=1+1`, `1,5`, `NaN`) ikut menjadi sel `digits` dan ditulis mentah di CSV (kini sel teks, dengan kutip dan pengaman rumus); contoh di `files.md` §9 memakai `query.timeZone`. Keduanya diperbaiki. **Putaran 3: APPROVED** pada isi `e671aa3aa185ca6cc1a09519b8bf9bfec7d9262b` (sesudahnya hanya plan ini yang berubah), 1 catatan kosmetik. Gate pada isi putaran 2 dan 3: `validate`, `test:cov` (2039 test), `test:int` 181 (20 kasus S3 dilewati: tidak ada server S3 di cloud), `build`, `docs:build`, `verify:scaffold`; acceptance kombinasi 1–4 tahap A–C pada commit snapshot isi putaran 2 (tahap D dilewati: tidak ada Docker) |

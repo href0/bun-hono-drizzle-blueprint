@@ -10,6 +10,7 @@ import {
   pruneRegions,
   recordedFeatures,
   withoutFeatureEntries,
+  withoutLockedPackages,
 } from './feature-prune';
 
 const { partner, files } = FEATURES;
@@ -168,6 +169,79 @@ describe('withoutFeatureEntries', () => {
     expect(
       JSON.parse(withoutFeatureEntries(packages, { ...demo, dependencies: ['demo-lib'] })),
     ).toEqual({ dependencies: { hono: '4' } });
+    const dev = JSON.stringify({ devDependencies: { knip: '6', 'demo-reader': '9' } });
+    expect(
+      JSON.parse(withoutFeatureEntries(dev, { ...demo, devDependencies: ['demo-reader'] })),
+    ).toEqual({ devDependencies: { knip: '6' } });
+  });
+});
+
+describe('withoutLockedPackages', () => {
+  // Shaped like Bun writes it, trailing commas included.
+  const lock = [
+    '{',
+    '  "lockfileVersion": 1,',
+    '  "workspaces": {',
+    '    "": {',
+    '      "name": "x",',
+    '      "dependencies": {',
+    '        "hono": "4",',
+    '        "sheet": "1",',
+    '      },',
+    '      "devDependencies": {',
+    '        "reader": "9",',
+    '      },',
+    '    },',
+    '  },',
+    '  "packages": {',
+    '    "hono": ["hono@4", "", { "dependencies": { "shared": "1" } }, "sha"],',
+    '    "reader": ["reader@9", "", { "dependencies": { "shared": "1", "zip": "1" } }, "sha"],',
+    '    "shared": ["shared@1", "", {}, "sha"],',
+    '    "sheet": ["sheet@1", "", {}, "sha"],',
+    '    "zip": ["zip@1", "", { "dependencies": { "inner": "2" } }, "sha"],',
+    '    "zip/inner": ["inner@2", "", {}, "sha"],',
+    '    "inner": ["inner@1", "", {}, "sha"],',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+
+  it('drops the packages and what only they needed, and keeps what another package needs', () => {
+    const pruned = withoutLockedPackages(lock, ['sheet', 'reader']);
+    const lines = lock.split('\n').filter((line) => !pruned.split('\n').includes(line));
+    expect(lines.map((line) => line.trim())).toEqual([
+      '"sheet": "1",',
+      '"reader": "9",',
+      '"reader": ["reader@9", "", { "dependencies": { "shared": "1", "zip": "1" } }, "sha"],',
+      '"sheet": ["sheet@1", "", {}, "sha"],',
+      '"zip": ["zip@1", "", { "dependencies": { "inner": "2" } }, "sha"],',
+      '"zip/inner": ["inner@2", "", {}, "sha"],',
+      '"inner": ["inner@1", "", {}, "sha"],',
+    ]);
+    expect(withoutLockedPackages(lock, [])).toBe(lock);
+  });
+
+  it('a scope is no parent: from `@x/a`, `b` is the package `b`, not `@x/b`', () => {
+    const scoped = [
+      '{',
+      '  "workspaces": {',
+      '    "": {',
+      '      "dependencies": {',
+      '        "@x/a": "1",',
+      '        "@x/b": "1",',
+      '      },',
+      '    },',
+      '  },',
+      '  "packages": {',
+      '    "@x/a": ["@x/a@1", "", { "dependencies": { "b": "1" } }, "sha"],',
+      '    "@x/b": ["@x/b@1", "", {}, "sha"],',
+      '    "b": ["b@1", "", {}, "sha"],',
+      '  }',
+      '}',
+    ].join('\n');
+    const pruned = withoutLockedPackages(scoped, ['@x/b']);
+    expect(pruned).toContain('"b": ["b@1"');
+    expect(pruned).not.toContain('"@x/b"');
   });
 });
 
@@ -229,6 +303,33 @@ describe('planFeature (on a temporary tree)', () => {
     expect(pruned.remove).toEqual([...partner.only]);
     expect(pruned.edits.get('src/app.ts')).toBe('const a = 1;\nconst b = 3;');
     expect(pruned.edits.get('package.json')).not.toContain('partner:sign');
+  });
+
+  it('without a feature that brings packages, bun.lock loses them too', () => {
+    const withPackages = { ...partner, dependencies: ['sheet'], devDependencies: ['reader'] };
+    const lock = [
+      '{',
+      '  "workspaces": {',
+      '    "": {',
+      '      "dependencies": {',
+      '        "sheet": "1",',
+      '      },',
+      '      "devDependencies": {',
+      '        "reader": "9",',
+      '      },',
+      '    },',
+      '  },',
+      '  "packages": {',
+      '    "reader": ["reader@9", "", {}, "sha"],',
+      '    "sheet": ["sheet@1", "", {}, "sha"],',
+      '  }',
+      '}',
+    ].join('\n');
+    const root = tree({ 'src/app.ts': TS, 'bun.lock': lock });
+    expect(planFeature(root, withPackages, true).edits.has('bun.lock')).toBe(false);
+    const pruned = planFeature(root, withPackages, false).edits.get('bun.lock') ?? '';
+    expect(pruned).not.toContain('sheet');
+    expect(pruned).not.toContain('reader');
   });
 
   it('fails on a feature line outside a region, a bad marker, a missing `only` path', () => {

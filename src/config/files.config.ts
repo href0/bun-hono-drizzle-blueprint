@@ -71,12 +71,15 @@ const uploadSchema = z.object({
   FILES_MAX_IMAGE_PIXELS: z.coerce.number().int().positive().default(25_000_000),
   /** How long a link to a file works (D132); at most a week, the limit of S3. */
   FILES_LINK_TTL_SECONDS: z.coerce.number().int().positive().max(604_800).default(300),
+  /** Rows of one export; more is a 400 before anything is sent. Excel holds 1,048,575 under a header. */
+  FILES_EXPORT_MAX_ROWS: z.coerce.number().int().positive().max(1_048_575).default(100_000),
 });
 
 export interface UploadConfig {
   maxBytes: number;
   maxImagePixels: number;
   linkSeconds: number;
+  exportMaxRows: number;
 }
 
 export const buildUploadConfig = (source: EnvSource): UploadConfig => {
@@ -85,6 +88,7 @@ export const buildUploadConfig = (source: EnvSource): UploadConfig => {
     maxBytes: parsed.FILES_MAX_BYTES,
     maxImagePixels: parsed.FILES_MAX_IMAGE_PIXELS,
     linkSeconds: parsed.FILES_LINK_TTL_SECONDS,
+    exportMaxRows: parsed.FILES_EXPORT_MAX_ROWS,
   };
 };
 

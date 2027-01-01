@@ -6,6 +6,10 @@ import {
   strictListQuery,
 } from '../../../core/dto/list-query.dto';
 import { isoInstant } from '../../../core/openapi';
+// files:start
+import { timeZoneField } from '../../../core/dto/datetime.dto';
+import { SPREADSHEET_FORMATS } from '../../../core/files';
+// files:end
 
 /** The parent in the path: `/projects/:projectId/tasks`. */
 export const projectTaskParentParamSchema = z.object({
@@ -42,6 +46,23 @@ export const projectTaskListQuerySchema = strictListQuery(
 );
 
 export type ProjectTaskListQueryDto = z.infer<typeof projectTaskListQuerySchema>;
+
+// files:start
+/** The filters of the list, without its page and sort: `?format=&timezone=&q=&created_from=&created_to=`. */
+export const projectTaskExportQuerySchema = strictListQuery(
+  z.object({
+    format: z.enum(SPREADSHEET_FORMATS).default('xlsx'),
+    timezone: timeZoneField.default('UTC').meta({
+      description: 'The zone the times are written in; a spreadsheet has none of its own',
+    }),
+    q: searchQueryField,
+    ...instantRangeQuery('created'),
+  }),
+  { ranges: ['created'] },
+);
+
+export type ProjectTaskExportQueryDto = z.infer<typeof projectTaskExportQuerySchema>;
+// files:end
 
 export const projectTaskResponseSchema = z.object({
   id: z.guid(),

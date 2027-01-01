@@ -30,3 +30,9 @@ export const FILE_MESSAGES = {
     en: 'Another record already uses the file. Upload it again to use it here',
   },
 } as const satisfies Record<string, LocalizedMessage>;
+
+/** The count and the limit: the client can narrow its filter by that much. */
+export const exportTooManyRowsMessage = (count: number, limit: number): LocalizedMessage => ({
+  id: `Ekspor berisi ${String(count)} baris, batasnya ${String(limit)}. Persempit filternya`,
+  en: `The export holds ${String(count)} rows, at most ${String(limit)} can be sent. Narrow the filter`,
+});

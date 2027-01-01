@@ -1,6 +1,7 @@
 export * from './attach-error';
 export * from './files.errors';
 export * from './files.messages';
+export * from './spreadsheet';
 export * from './storage/create-storage';
 export * from './storage/file-link';
 export * from './storage/file-storage';
