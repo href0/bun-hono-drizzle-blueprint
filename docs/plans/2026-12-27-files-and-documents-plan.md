@@ -2,19 +2,18 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1–3 dan perbaikan checkpoint di `main` (PR #50–#53); Langkah 4 di `feat/spreadsheet-export`; rilis v6.1.0 menunggu user |
+| Status | IN PROGRESS — Langkah 1–4 dan perbaikan checkpoint di `main` (PR #50–#54), rilis v6.1.0 sedang disiapkan; berikutnya Langkah 5 |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: `main` @ `f110243` berisi Langkah 1–3 dan perbaikan checkpoint (PR #53, di-merge 2027-01-01 atas izin user). Langkah 4 di branch `feat/spreadsheet-export` dari `main`.
+**Posisi repo**: `main` @ `505da86` berisi Langkah 1–4 dan perbaikan checkpoint (PR #53 dan #54, di-merge 2027-01-01 atas izin user). Rilis v6.1.0 disiapkan di `chore/release-v6.1.0`: Langkah 4 ikut, karena sudah di `main` dan keduanya belum dirilis (D127: satu MINOR).
 **Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140; D135 (a) `hucre` 1.4.0 dikunci, dipilih user 2027-01-01; temuan checkpoint diperbaiki sebelum Langkah 4 (user, 2027-01-01).
 **Berikutnya, berurutan**:
 
-1. Langkah 4: gate, review terpisah sampai APPROVED, commit, push, PR, dan merge setelah CI hijau (izin user 2027-01-01).
-2. Rilis v6.1.0 atas izin user (Langkah 1–3; Langkah 4 ikut bila sudah di `main`, sebagai MINOR yang sama atau berikutnya, D127).
-3. Langkah 5.
+1. Rilis v6.1.0 (Langkah 1–4), menurut `git-workflow.md` §1.1: acceptance `--combo a` pada commit rilis, review terpisah seluruh rentang sejak v6.0.0, PR, CI hijau, merge; baru sesudah CI di `main` hijau, tag pada commit merge dan GitHub Release, setelah user menyetujui catatan rilisnya.
+2. Langkah 5.
 
 **Checkpoint Langkah 1–3** (review terpisah pada `37bb159`, isi `a9157dee`: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan). Diperbaiki di `fix/files-checkpoint`:
 
@@ -134,7 +133,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 | 1 | Fitur `files` dan penyimpanan |  | ✅ | `86b860a` |
 | 2 | Unggah |  | ✅ | `7511479` |
 | 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ✅ | `37bb159` |
-| 4 | Ekspor Excel dan CSV |  | 👀 |  |
+| 4 | Ekspor Excel dan CSV → ikut **rilis v6.1.0** |  | ✅ | `505da86` |
 | 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ⬜ |  |
 | 6 | PDF |  | ⬜ |  |
 | 7 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
@@ -287,3 +286,5 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 | 2027-01-01 | 4 | D135 (a) disetujui user: `hucre` 1.4.0 dikunci, `read-excel-file` 9.3.35 untuk test. **Ditulis**: `src/core/files/spreadsheet/` (`spreadsheetDownload()`, `assertExportable()`, jenis kolom), `FILES_EXPORT_MAX_ROWS` (bawaan 100.000), `GET /projects/:projectId/tasks/export` di contoh `project-tasks`, `setup --no-files` kini juga membuang `devDependencies` fitur dan merapikan `bun.lock` (`withoutLockedPackages()`, diterima `bun install --frozen-lockfile` tanpa jaringan), `files.md` §9, panduan frontend §3. **Yang mengubah rancangan**: body dibaca setelah handler selesai, di luar konteks request, jadi setiap halaman dijalankan di konteks handler (lingkup pemilik membaca aktornya); `res.text()` membuang BOM CSV, test membacanya sebagai byte. **Terukur**: 50.000 baris < 50 ms tertahan (test), 500.000 baris XLSX 1,7 s / 6,6 MB tanpa kenaikan RSS, CSV 0,6 s / 30,8 MB. Usul lanjutan sesudah Langkah 8 dicatat di `decisions.md` §3 (starter `create-…`) |
 | 2027-01-01 | 4 | Acceptance kombinasi 1–4 (A–C, tanpa Docker untuk D) menemukan tiga celah di proyek hasil `setup`, diperbaiki: knip melihat ekspor `src/core/files/spreadsheet` tak terpakai tanpa contoh (test kini memakai barrel-nya), D135 dikutip kode tetapi belum di `decisions.md` (sekarang di §1), dan `decisions.md` §3 menyebut `files.md §6` yang tidak ada di proyek `--no-files` (bawaan PR #53). **Review terpisah, putaran 1: CHANGES REQUESTED**, 2 blocker, 3 should fix, 7 catatan. Diperbaiki: teks seperti `#N/A` ditulis `hucre` sebagai sel error (kini inline string lewat `richText`); ekspor tanpa indeks `(project_id, created_at, id)` (migrasi 0018); `?time_zone=` menjadi `?timezone=` seperti `datetime.md`; angka negatif di atas 15 digit mendapat `'` di CSV (kini sel `digits`); dari `@x/a`, dependensi `b` tidak lagi dikira `@x/b` saat `bun.lock` dirapikan. Satu temuan ternyata tidak terjadi: log aliran yang putus tetap membawa `requestId`, karena Bun menarik body di konteks tempat ia dibuat (dibuktikan test). Catatan yang dibiarkan: rentang filter XLSX hanya baris kepala, baris yang datang antara hitungan dan halaman pertama, DST (ditulis di `files.md` §9), proyek yang dihapus di tengah ekspor |
 | 2027-01-01 | 4 | **Review terpisah, putaran 2: CHANGES REQUESTED** (0 blocker, 2 should fix): teks desimal yang bukan angka biasa (`=1+1`, `1,5`, `NaN`) ikut menjadi sel `digits` dan ditulis mentah di CSV (kini sel teks, dengan kutip dan pengaman rumus); contoh di `files.md` §9 memakai `query.timeZone`. Keduanya diperbaiki. **Putaran 3: APPROVED** pada isi `e671aa3aa185ca6cc1a09519b8bf9bfec7d9262b` (sesudahnya hanya plan ini yang berubah), 1 catatan kosmetik. Gate pada isi putaran 2 dan 3: `validate`, `test:cov` (2039 test), `test:int` 181 (20 kasus S3 dilewati: tidak ada server S3 di cloud), `build`, `docs:build`, `verify:scaffold`; acceptance kombinasi 1–4 tahap A–C pada commit snapshot isi putaran 2 (tahap D dilewati: tidak ada Docker) |
+| 2027-01-01 | 4 | PR #54 di-merge (rebase, CI 5/5 hijau) → `main` `505da86` |
+| 2027-01-01 | rilis | **v6.1.0 disiapkan** di `chore/release-v6.1.0` atas izin user: Langkah 1–4 sebagai satu MINOR (D127). Gate pada commit rilis `83d2ecf`: `validate:full` (2039 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 201 (20 kasus S3 dilewati: tidak ada server S3 di cloud), acceptance kombinasi 1–4 tahap A–C (tahap D dilewati: tidak ada Docker). **Review terpisah seluruh rentang sejak v6.0.0, putaran 1: CHANGES REQUESTED**, 0 blocker, 2 should fix (CHANGELOG tanpa pengaturan penyimpanan, penolakan token sesi S3, dan perubahan CI; komentar `exportRowLimit` di `export.ts`), 4 catatan (plan menyebut terbit sebelum tag; daftar tabrakan `--no-files` tanpa `storage/` dan `FILES_*`; `EndpointDoc.response` melebar tanpa merusak; `withFiles()` tanpa lingkup, terdokumentasi). Diperbaiki. **Putaran 2: APPROVED**, 2 catatan (daftar tabrakan di butir Files; CI `main` hijau sebelum tag), keduanya dikerjakan; sesudahnya hanya dua kalimat dokumen dan log ini yang berubah |
