@@ -2,19 +2,28 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1 dan 2 di `main` (PR #50, #51); Langkah 3 selesai di `feat/file-download`, review putaran 2: APPROVED; PR menunggu CI dan merge oleh user |
+| Status | IN PROGRESS — Langkah 1–3 di `main` (PR #50, #51, #52); checkpoint Langkah 1–3: temuannya diperbaiki di `fix/files-checkpoint`, menunggu review dan PR; lalu rilis v6.1.0 dan Langkah 4 |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: branch `feat/file-download` dari `main` @ `7511479`, di-push ke GitHub @ `ef2eb58` (commit sementara berisi seluruh Langkah 3). Perbaikan review putaran 1 ada di commit sesudahnya, APPROVED.
-**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140.
+**Posisi repo**: `main` @ `37bb159` berisi Langkah 1–3 (PR #52 di-merge user 2026-12-31). Branch `fix/files-checkpoint` dari `main` berisi perbaikan temuan checkpoint Langkah 1–3, belum di-commit.
+**Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140; D135 (a) `hucre` 1.4.0 dikunci, dipilih user 2027-01-01; temuan checkpoint diperbaiki sebelum Langkah 4 (user, 2027-01-01).
 **Berikutnya, berurutan**:
 
-1. PR ke `main` (izin commit, push, dan PR diberikan user 2027-01-01): tunggu CI, termasuk image Docker, lalu user yang me-merge.
-2. Checkpoint Langkah 1–3, lalu rilis v6.1.0.
-3. Langkah 4.
+1. Perbaikan checkpoint: gate, review terpisah sampai APPROVED, lalu commit, push, dan PR atas izin user.
+2. Rilis v6.1.0 atas izin user.
+3. Langkah 4 di branch baru dari `main`.
+
+**Checkpoint Langkah 1–3** (review terpisah pada `37bb159`, isi `a9157dee`: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan). Diperbaiki di `fix/files-checkpoint`:
+
+1. `files:purge` berhenti selamanya bila tiga berkas tertua selalu gagal (misalnya tabel yang menunjuk `files` tanpa `attach()`): sekarang hanya 503 penyimpanan yang dihitung berturut-turut; kegagalan milik satu berkas dicatat di log dan dilewati.
+2. `files:purge` di container tanpa volume `disk` menghapus baris dan meninggalkan isinya selamanya: `verify()` saat start menulis `.files-root`, dan `files:purge` menolak folder tanpanya (`FileStorage.checkInUse()`).
+3. Plan ini usang dan catatan terbuka hanya ada di sini: posisi diperbarui, catatan yang tetap terbuka dipindah ke `decisions.md` §3.
+4. Catatan untuk Langkah 4: aturan `inline` hanya untuk gambar dan PDF, dan log aliran yang putus, pindah ke `DownloadResponse` (`INLINE_TYPES`, `body()`), jadi berlaku juga untuk ekspor.
+
+Catatan lain yang ikut diperbaiki: keterangan yang hanya benar untuk disk (`files.md` §1, `files.schema.ts`), kalimat tabel tanpa `attach()` di `files.md` §6, dan komentar bahwa `storage_key` tidak pernah sampai ke klien (tautan membawanya). Sisanya ke `decisions.md` §3: `+` di access key S3, batas diam Bun sebelum `FILES_S3_TIMEOUT_MS` (bawaan Bun, bukan `src/index.ts`), unduhan tanpa `Range`/`Content-Length`, `FileLink` tanpa transformer di contoh, panduan yang menyebut route contoh, indeks `attached_at`.
 
 **Temuan review Langkah 2, putaran 1, dan jawabannya**:
 
@@ -31,7 +40,7 @@ Catatan peninjau juga ditulis: ukuran tersimpan, makro, `deleted_at` di `withFil
 
 **Catatan review Langkah 2, dan jawabannya di Langkah 3**: `Retry-After` pada 503 tertulis di dokumen OpenAPI; `files.md` §5 dan §7 menjelaskan klien yang pergi setelah berkasnya lengkap dan antrean yang berlaku per server; test yang memegang antrean melepasnya di `finally`. Proses yang mati antara `storage.save()` dan barisnya meninggalkan isi yang tidak ditemukan `files:purge`: dipecahkan dengan D140.
 
-**Temuan review Langkah 3, putaran 1** (isi `81f057c3`). Tiga yang pertama **sudah diperbaiki**, dengan test (log 2027-01-01); catatan 4–6 masih terbuka:
+**Temuan review Langkah 3, putaran 1** (isi `81f057c3`). Tiga yang pertama **sudah diperbaiki**, dengan test (log 2027-01-01); catatan 4–6 dijawab di *Checkpoint Langkah 1–3* di atas:
 
 1. **Blocker**: dengan S3, tautan untuk nama yang panjang selalu 503. `Bun.S3Client.presign()` melempar `ERR_S3_INVALID_SIGNATURE` bila alamatnya melewati sekitar 960 karakter (`s3-storage.ts`, `sign()`). Nama terpanjang yang masih bisa: 28 huruf CJK, 41 `é`, 226 huruf Latin; unggah menerima 255. Tambahkan nama 255 huruf multi-byte ke `describeFileStorage()`.
 2. **Should fix**: server yang mati **selama** `save()` meninggalkan isi yang tidak dihapus `files:purge`, padahal barisnya ikut hilang. Disk: `<key>.<uuid>.part`; `remove()` harus menghapusnya juga. S3: berkas di atas sekitar 5 MB dikirim per bagian, dan bagiannya tertinggal; wajibkan aturan lifecycle `AbortIncompleteMultipartUpload` di `deployment.md` §2. Betulkan teks di `files.md` §1, §3, §5, D140, `files.schema.ts`, `deployment.md` §5, `CHANGELOG.md`. `killed-upload.ts` hanya mematikan proses sesudah `save()`.
@@ -124,7 +133,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 |---|---|---|---|---|
 | 1 | Fitur `files` dan penyimpanan |  | ✅ | `86b860a` |
 | 2 | Unggah |  | ✅ | `7511479` |
-| 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | 👀 |  |
+| 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ✅ | `37bb159` |
 | 4 | Ekspor Excel dan CSV |  | ⬜ |  |
 | 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ⬜ |  |
 | 6 | PDF |  | ⬜ |  |
@@ -274,3 +283,4 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 | 2026-12-31 | 3 | User memilih (a) untuk tautan S3: tanda tangan SigV4 ditulis sendiri, nama panjang tetap utuh. Seluruh Langkah 3 di-commit sementara dan di-push supaya bisa dilanjutkan di cloud. **Belum**: semua perbaikan review putaran 1 |
 | 2027-01-01 | 3 | **Ketiga temuan putaran 1 diperbaiki** (di cloud), dengan test. Tautan S3: `s3-link.ts` menandatangani ulang alamat dari `Bun.S3Client` setelah nama dan jenisnya ditambahkan; dicocokkan dengan contoh resmi AWS dan dengan tanda tangan Bun, dan nama 255 huruf dibuka di server S3 sungguhan. Sisa di disk: nama sementaranya sekarang tetap (`<key>.part`), jadi `remove()` menghapusnya tanpa membaca folder; diuji dengan proses yang dimatikan di tengah `save()`. Bagian yang tertinggal di S3: aturan lifecycle diwajibkan di `deployment.md` §2. Purge: `stored_at` dikosongkan di transaksi sendiri sebelum baris dan isinya dihapus, dengan harga satu perubahan baris dan satu catatan `record_changes` lagi per berkas. Tujuh pengaman dicabut satu per satu, semuanya menggagalkan test |
 | 2027-01-01 | 3 | Isi `c3d657560de9b569f6b7c7e00290b6517f53275f` (sesudahnya hanya plan ini yang berubah): `validate` dan coverage (2008 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 198 dengan S3 hijau; kontrak API tidak berubah. **Review terpisah, putaran 2: APPROVED**, 0 blocker, 0 should fix, 4 catatan (di atas; yang keempat, plan ini, sudah dikerjakan). **Acceptance kombinasi 1–4 lulus** pada commit snapshot isi itu (A–C; tahap D dilewati: tidak ada Docker) |
+| 2027-01-01 | 3 | PR #52 di-merge user (`37bb159`). **Checkpoint Langkah 1–3**, review terpisah: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan (di atas). User memilih memperbaikinya sebelum Langkah 4; perbaikan di `fix/files-checkpoint` |

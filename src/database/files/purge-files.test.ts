@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { ServiceUnavailableError } from '../../core/errors';
 import { parseInstant } from '../../utils/datetime.util';
 import { countUnusedFiles, purgeUnusedFiles } from './purge-files';
 import type { UnusedFilesRepository } from './unused-files.repository';
@@ -68,12 +69,38 @@ describe('purgeUnusedFiles (D139)', () => {
     const storage = {
       delete: () => {
         asked += 1;
-        return Promise.reject(new Error('down'));
+        return Promise.reject(new ServiceUnavailableError());
       },
     };
     await expect(purgeUnusedFiles(storage, 24, { repository, now })).rejects.toThrow('Deleted 0');
     expect(asked).toBe(3);
     expect(left).toHaveLength(250);
+  });
+
+  it('files that always fail for their own reason stop no later run at the oldest ones', async () => {
+    const stuck = new Set(['00000', '00001', '00002', '00003']);
+    const { repository, left } = repositoryOf(250, (id) => {
+      if (stuck.has(id)) throw new Error('violates foreign key constraint');
+      return true;
+    });
+    const storage = { delete: () => Promise.resolve() };
+    await expect(purgeUnusedFiles(storage, 24, { repository, now })).rejects.toThrow(
+      'Deleted 246 unused file(s), but 4 could not',
+    );
+    expect(left).toEqual([...stuck]);
+  });
+
+  it('a storage that recovers between files starts the count again', async () => {
+    const { repository, left } = repositoryOf(10);
+    const refused = new Set(['key-00000', 'key-00001', 'key-00003', 'key-00004']);
+    const storage = {
+      delete: (key: string) =>
+        refused.has(key) ? Promise.reject(new ServiceUnavailableError()) : Promise.resolve(),
+    };
+    await expect(purgeUnusedFiles(storage, 24, { repository, now })).rejects.toThrow(
+      'Deleted 6 unused file(s), but 4 could not',
+    );
+    expect(left).toEqual(['00000', '00001', '00003', '00004']);
   });
 
   it('refuses an age that would take the uploads of this moment', async () => {

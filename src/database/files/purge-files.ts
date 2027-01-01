@@ -1,4 +1,6 @@
 import type { Temporal } from 'temporal-polyfill';
+import { ServiceUnavailableError } from '../../core/errors';
+import { logger } from '../../core/logger';
 import { nowInstant } from '../../utils/datetime.util';
 import { UnusedFilesRepository } from './unused-files.repository';
 
@@ -7,7 +9,11 @@ export const DEFAULT_UNUSED_HOURS = 24;
 
 const BATCH = 100;
 
-/** A storage that is down refuses every file: no use in asking it thousands of times. */
+/**
+ * A storage that is down refuses every file: no use in asking it thousands of times. Only its 503
+ * counts: a file that fails for its own reason (a table that points to it without `attach()`) fails
+ * again in every run, and would otherwise stop each run at the same oldest files.
+ */
 const MAX_FAILURES_IN_A_ROW = 3;
 
 /** The part of the application's `fileStorage` this needs. */
@@ -57,6 +63,14 @@ export const purgeUnusedFiles = async (
         inARow = 0;
       } catch (err: unknown) {
         failures.push(err);
+        // Neither counted nor a reset: the storage was not asked.
+        if (!(err instanceof ServiceUnavailableError)) {
+          logger.warn(
+            { err, fileId: id },
+            'Unused file could not be deleted; left for the next run',
+          );
+          continue;
+        }
         inARow += 1;
         if (inARow === MAX_FAILURES_IN_A_ROW) break;
       }

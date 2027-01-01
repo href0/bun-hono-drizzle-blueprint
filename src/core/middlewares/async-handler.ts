@@ -29,7 +29,7 @@ export const asyncHandler = <T>(handler: PureHandler<T>): Handler => {
     if (result instanceof DownloadResponse) {
       if (CONTRACT_CHECKS) assertDocumented(downloadViolation(result.download.contentType));
       for (const [name, value] of result.headers()) c.header(name, value);
-      return c.body(result.download.stream(), 200);
+      return c.body(result.body(), 200);
     }
     return result;
   };

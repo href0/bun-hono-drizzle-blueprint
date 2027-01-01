@@ -260,14 +260,23 @@ describe('purging uploads no record uses (bun run files:purge, D139)', () => {
       .set({ createdAt: nowInstant().subtract({ hours: 48 }) })
       .where(eq(files.id, id));
 
-    const [wrong, off] = await Promise.all([
+    const [wrong, off, noVolume] = await Promise.all([
       run(['--hours', '0']),
       run([], { FILES_STORAGE: '', NODE_ENV: 'production' }),
+      // A container started without the volume of the server sees an empty folder.
+      run([], { FILES_DISK_PATH: join(folder, 'not-the-volume') }),
     ]);
-    expect([wrong.exitCode === 0, off.exitCode === 0]).toEqual([false, false]);
+    expect([wrong.exitCode, off.exitCode, noVolume.exitCode].map((code) => code === 0)).toEqual([
+      false,
+      false,
+      false,
+    ]);
     expect(wrong.stderr).toContain('--hours must be a whole number');
+    expect(noVolume.stderr).toContain('has no .files-root');
     expect(await rowsOf([id])).toHaveLength(1);
 
+    // The server marks its folder at start.
+    await storage.verify();
     const done = await run([]);
     expect([done.exitCode, done.stderr]).toEqual([0, '']);
     expect(done.stdout).toMatch(/Deleted \d+ file\(s\) uploaded more than 24 hour\(s\) ago/);

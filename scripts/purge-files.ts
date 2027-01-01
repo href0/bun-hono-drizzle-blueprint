@@ -29,6 +29,7 @@ const what = (count: number | 'no'): string =>
   `${String(count)} file(s) uploaded more than ${String(hours)} hour(s) ago that no record uses`;
 try {
   if (fileStorage.kind === 'none') throw new Error('FILES_STORAGE is not set: there are no files');
+  await fileStorage.checkInUse();
   if (process.stdin.isTTY && process.stdout.isTTY) {
     terminalPrompter.intro('bun run files:purge');
     await purgeAfterConfirmation(
