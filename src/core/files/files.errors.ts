@@ -51,6 +51,55 @@ export const FILE_ERRORS = defineErrorCodes({
       en: 'The export holds more rows than the server sends at once (`FILES_EXPORT_MAX_ROWS`): narrow the filter',
     },
   },
+  FILE_JOBS_BUSY: {
+    type: 'SERVICE_UNAVAILABLE',
+    meaning: {
+      id: 'Terlalu banyak pekerjaan berat (misalnya impor) sedang berjalan: tunggu `Retry-After` detik, lalu kirim lagi',
+      en: 'Too many heavy jobs (an import, for one) are running: wait `Retry-After` seconds, then send again',
+    },
+  },
+  FILE_IMPORT_NOT_WORKBOOK: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'Yang diimpor harus buku kerja Excel (XLSX), apa pun nama dan Content-Type-nya',
+      en: 'An import takes an Excel workbook (XLSX) only, whatever the name and Content-Type say',
+    },
+  },
+  FILE_IMPORT_UNREADABLE: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'Buku kerja tidak bisa dibaca: rusak, terkunci kata sandi, atau butuh memori atau waktu melebihi batas server',
+      en: 'The workbook cannot be read: it is damaged, protected by a password, or needs more memory or time than the server allows',
+    },
+  },
+  FILE_IMPORT_HEADERS_MISMATCH: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'Baris pertama lembar pertama bukan kepala kolom templat: unduh templatnya dan isi di situ',
+      en: 'The first row of the first sheet is not the header of the template: download the template and fill it in',
+    },
+  },
+  FILE_IMPORT_NO_ROWS: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'Buku kerja tidak berisi baris data di bawah kepala kolom',
+      en: 'The workbook holds no row of data under its header',
+    },
+  },
+  FILE_IMPORT_TOO_MANY_ROWS: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'Impor berisi lebih banyak baris daripada batas server (`FILES_IMPORT_MAX_ROWS`): bagi menjadi beberapa berkas',
+      en: 'The import holds more rows than the server takes at once (`FILES_IMPORT_MAX_ROWS`): split it into several files',
+    },
+  },
+  FILE_IMPORT_INVALID_ROWS: {
+    type: 'VALIDATION_ERROR',
+    meaning: {
+      id: 'Ada baris yang salah, disebut per sel di `details` (paling banyak 100); tidak ada yang disimpan',
+      en: 'Some rows are wrong, named by their cell in `details` (at most 100); nothing was stored',
+    },
+  },
   FILE_ALREADY_ATTACHED: {
     type: 'CONFLICT',
     meaning: {

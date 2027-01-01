@@ -10,6 +10,9 @@ export const PROJECT_TASK_MESSAGES = {
   UPDATED: { id: 'Tugas berhasil diperbarui', en: 'Task updated successfully' },
   DELETED: { id: 'Tugas berhasil dihapus', en: 'Task deleted successfully' },
   RESTORED: { id: 'Tugas berhasil dipulihkan', en: 'Task restored successfully' },
+  // files:start
+  IMPORTED: { id: 'Tugas berhasil diimpor', en: 'Tasks imported successfully' },
+  // files:end
 } as const satisfies Record<string, LocalizedMessage>;
 
 export const projectTaskNotFoundMessage = (id: string): LocalizedMessage => ({

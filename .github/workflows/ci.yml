@@ -259,6 +259,13 @@ jobs:
       - name: The production image can store files on a volume
         run: docker logs app 2>&1 | grep --quiet "File storage is ready"
 
+      # A job's process in Alpine, with the packages of production only: the memory limit reads /proc.
+      - name: The production image runs heavy jobs within their limits
+        run: |
+          read -r -a env_args <<< "$(tr '\n' ' ' < "$RUNNER_TEMP/app-env-args")"
+          docker run --rm --network host "${env_args[@]}" -v "$PWD/test:/app/test:ro" \
+            --entrypoint bun app:ci test ./test/docker/jobs-in-image.test.ts
+
       # files:end
 
   # The documentation portal: every synced page is in the sidebar and no internal link is broken.

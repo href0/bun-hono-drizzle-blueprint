@@ -82,6 +82,42 @@ export interface UploadConfig {
   exportMaxRows: number;
 }
 
+/** Rows of one import are held in memory and stored in one transaction (D122). */
+const MAX_IMPORT_ROWS = 100_000;
+
+const jobSchema = z.object({
+  /** Heavy jobs in processes of their own at the same time (D136); each may take the memory below. */
+  FILES_JOB_CONCURRENCY: z.coerce.number().int().positive().max(64).default(2),
+  /** Waiting behind them; the next one is a 503 with `Retry-After`. */
+  FILES_JOB_QUEUE_LENGTH: z.coerce.number().int().nonnegative().max(1000).default(20),
+  /** A job still running after this is killed. */
+  FILES_JOB_TIMEOUT_SECONDS: z.coerce.number().int().positive().max(3600).default(30),
+  /** Resident memory of one job; above it the job is killed (Linux only, read every 25 ms). */
+  FILES_JOB_MAX_MEMORY_MB: z.coerce.number().int().min(64).max(16_384).default(256),
+  /** Data rows of one import; more is a 400, and nothing is stored. */
+  FILES_IMPORT_MAX_ROWS: z.coerce.number().int().positive().max(MAX_IMPORT_ROWS).default(10_000),
+});
+
+/** The runner of heavy jobs (D136) and the import that uses it. */
+export interface JobConfig {
+  concurrency: number;
+  queueLength: number;
+  timeoutMs: number;
+  maxMemoryBytes: number;
+  importMaxRows: number;
+}
+
+export const buildJobConfig = (source: EnvSource): JobConfig => {
+  const parsed = parseEnv('files', jobSchema, source);
+  return {
+    concurrency: parsed.FILES_JOB_CONCURRENCY,
+    queueLength: parsed.FILES_JOB_QUEUE_LENGTH,
+    timeoutMs: parsed.FILES_JOB_TIMEOUT_SECONDS * 1000,
+    maxMemoryBytes: parsed.FILES_JOB_MAX_MEMORY_MB * 1024 * 1024,
+    importMaxRows: parsed.FILES_IMPORT_MAX_ROWS,
+  };
+};
+
 export const buildUploadConfig = (source: EnvSource): UploadConfig => {
   const parsed = parseEnv('files', uploadSchema, source);
   return {
@@ -145,5 +181,7 @@ export const buildFilesConfig = (
 };
 
 export const uploadConfig = configLoader.load(buildUploadConfig);
+
+export const jobConfig = configLoader.load(buildJobConfig);
 
 export const filesConfig = configLoader.load((source) => buildFilesConfig(source, appConfig));

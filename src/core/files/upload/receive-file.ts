@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ApiError } from '../../errors';
 import { detectFileType, FILE_TYPES } from './file-type';
 import { rewriteImage } from './rewrite-image';
-import { typeUnsupported, uploadIncomplete } from './upload-errors';
+import { importNotWorkbook, typeUnsupported, uploadIncomplete } from './upload-errors';
 
 /** An upload that was read completely and is what `contentType` says. */
 export interface ReceivedFile {
@@ -96,5 +96,25 @@ export const withReceivedFile = async <T>(
     return await work({ path: rewritten, contentType, ...(await digestOf(rewritten)) });
   } finally {
     await Promise.all([rm(sent, { force: true }), rm(rewritten, { force: true })]);
+  }
+};
+
+/**
+ * Receives a workbook to import and runs `work` with the path of its temporary file: the body is
+ * read like an upload (D130), and anything but an XLSX by its content is a 400. Nothing of it stays
+ * on this machine afterwards; it is never stored.
+ */
+export const withReceivedWorkbook = async <T>(
+  body: ReadableStream<Uint8Array> | null,
+  work: (path: string) => Promise<T>,
+): Promise<T> => {
+  if (body === null) throw importNotWorkbook();
+  const sent = join(tmpdir(), `upload-${crypto.randomUUID()}`);
+  try {
+    await writeBody(body, sent);
+    if ((await detectFileType(sent)) !== 'xlsx') throw importNotWorkbook();
+    return await work(sent);
+  } finally {
+    await rm(sent, { force: true });
   }
 };

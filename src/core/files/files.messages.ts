@@ -29,10 +29,50 @@ export const FILE_MESSAGES = {
     id: 'Berkas sudah dipakai data lain. Unggah lagi untuk memakainya di sini',
     en: 'Another record already uses the file. Upload it again to use it here',
   },
+  JOBS_BUSY: {
+    id: 'Server sedang mengerjakan banyak pekerjaan berat. Coba lagi beberapa saat lagi',
+    en: 'The server is busy with many heavy jobs. Try again in a moment',
+  },
+  IMPORT_NOT_WORKBOOK: {
+    id: 'Yang bisa diimpor hanya buku kerja Excel (.xlsx)',
+    en: 'Only an Excel workbook (.xlsx) can be imported',
+  },
+  IMPORT_UNREADABLE: {
+    id: 'Buku kerja tidak bisa dibaca. Simpan ulang sebagai .xlsx tanpa kata sandi, lalu impor lagi',
+    en: 'The workbook cannot be read. Save it again as .xlsx without a password, then import it again',
+  },
+  IMPORT_TOO_HEAVY: {
+    id: 'Buku kerja terlalu berat untuk dibaca server. Kurangi isinya atau bagi menjadi beberapa berkas',
+    en: 'The workbook is too heavy for the server to read. Reduce its content or split it into several files',
+  },
+  IMPORT_NO_ROWS: {
+    id: 'Buku kerja tidak berisi baris data di bawah kepala kolom',
+    en: 'The workbook holds no row of data under its header',
+  },
+  IMPORT_CELL_WITHOUT_COLUMN: {
+    id: 'Kolom ini tidak ada di templat: kosongkan selnya',
+    en: 'This column is not in the template: leave the cell empty',
+  },
+  IMPORT_INVALID_ROWS: {
+    id: 'Ada baris yang salah. Perbaiki sel yang disebut, lalu impor lagi; belum ada yang disimpan',
+    en: 'Some rows are wrong. Correct the cells named, then import again; nothing was stored',
+  },
 } as const satisfies Record<string, LocalizedMessage>;
 
 /** The count and the limit: the client can narrow its filter by that much. */
 export const exportTooManyRowsMessage = (count: number, limit: number): LocalizedMessage => ({
   id: `Ekspor berisi ${String(count)} baris, batasnya ${String(limit)}. Persempit filternya`,
   en: `The export holds ${String(count)} rows, at most ${String(limit)} can be sent. Narrow the filter`,
+});
+
+/** What the first row should say: the headers of the template, in order. */
+export const importHeadersMismatchMessage = (headers: readonly string[]): LocalizedMessage => ({
+  id: `Baris pertama harus berisi kepala kolom templat: ${headers.join(', ')}. Unduh templatnya dan isi di situ`,
+  en: `The first row must hold the headers of the template: ${headers.join(', ')}. Download the template and fill it in`,
+});
+
+/** The rows sent and the limit: the client can split the file by that much. */
+export const importTooManyRowsMessage = (limit: number): LocalizedMessage => ({
+  id: `Impor berisi lebih dari ${String(limit)} baris. Bagi menjadi beberapa berkas`,
+  en: `The import holds more than ${String(limit)} rows. Split it into several files`,
 });

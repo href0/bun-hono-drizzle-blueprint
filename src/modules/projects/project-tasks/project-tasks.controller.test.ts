@@ -127,3 +127,64 @@ describe('ProjectTasksController (through its routes)', () => {
     );
   });
 });
+
+// files:start
+describe('ProjectTasksController files (through its routes)', () => {
+  const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const spies: { mockRestore: () => void }[] = [];
+  const imported: [string, string][] = [];
+
+  beforeAll(() => {
+    const download = (name: string) => ({
+      contentType: xlsx,
+      fileName: name,
+      disposition: 'attachment' as const,
+      stream: () => new Blob(['PK']).stream(),
+    });
+    spies.push(
+      spyOn(projectTasksService, 'exportProjectTasks').mockImplementation(async () =>
+        download('project-tasks.xlsx'),
+      ),
+      spyOn(projectTasksService, 'importTemplate').mockImplementation(async () =>
+        download('project-tasks-import.xlsx'),
+      ),
+      spyOn(projectTasksService, 'importProjectTasks').mockImplementation(
+        async (parentId, request) => {
+          imported.push([parentId, await request.text()]);
+          return 2;
+        },
+      ),
+    );
+  });
+
+  afterAll(() => {
+    for (const spy of spies) spy.mockRestore();
+  });
+
+  it('exports, and hands out the template, as files', async () => {
+    for (const [path, name] of [
+      ['export', 'project-tasks.xlsx'],
+      ['import/template', 'project-tasks-import.xlsx'],
+    ]) {
+      const res = await app.request(`${collection}/${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Content-Type')).toBe(xlsx);
+      expect(res.headers.get('Content-Disposition')).toStartWith(`attachment; filename="${name}"`);
+    }
+  });
+
+  it('imports the body as it is, and answers how many were stored (201)', async () => {
+    const res = await app.request(`${collection}/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': xlsx },
+      body: 'the workbook',
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ data: { count: 2 } });
+    expect(imported).toEqual([[PARENT_ID, 'the workbook']]);
+    expect(
+      (await app.request('/projects/not-a-uuid/tasks/import', { method: 'POST' })).status,
+    ).toBe(400);
+  });
+});
+// files:end

@@ -15,7 +15,7 @@ import {
 import { PROJECT_TASK_PERMISSIONS } from './project-tasks.permissions';
 // files:start
 import { FILE_ERRORS, SPREADSHEET_CONTENT_TYPES } from '../../../core/files';
-import { projectTaskExportQuerySchema } from './project-tasks.dto';
+import { projectTaskExportQuerySchema, projectTaskImportResponseSchema } from './project-tasks.dto';
 // files:end
 
 const tags = ['ProjectTasks'];
@@ -75,6 +75,63 @@ parentRouter.get(
   requirePermission(PROJECT_TASK_PERMISSIONS.read),
   validate({ params: projectTaskParentParamSchema, query: projectTaskExportQuerySchema }),
   projectTasksController.export,
+);
+parentRouter.post(
+  '/import',
+  describeEndpoint({
+    tags,
+    summary: 'Import projectTasks into a project from an Excel workbook',
+    description:
+      'The body is the workbook itself, not a form: the template of `GET …/import/template`, filled in. Every row is checked like a POST; one wrong row names its cell in `details` and nothing is stored. At most `FILES_IMPORT_MAX_ROWS` rows.',
+    fileBody: {
+      contentTypes: [SPREADSHEET_CONTENT_TYPES.xlsx],
+      description:
+        'An XLSX of at most `FILES_MAX_BYTES` (default 10 MB), read by its content: the first sheet, the header of the template in its first row.',
+    },
+    response: {
+      status: 201,
+      description: 'Every row stored',
+      message: PROJECT_TASK_MESSAGES.IMPORTED,
+      data: projectTaskImportResponseSchema,
+    },
+    errors: [
+      404,
+      {
+        status: 400,
+        codes: [
+          FILE_ERRORS.FILE_IMPORT_NOT_WORKBOOK,
+          FILE_ERRORS.FILE_IMPORT_UNREADABLE,
+          FILE_ERRORS.FILE_IMPORT_HEADERS_MISMATCH,
+          FILE_ERRORS.FILE_IMPORT_NO_ROWS,
+          FILE_ERRORS.FILE_IMPORT_TOO_MANY_ROWS,
+          FILE_ERRORS.FILE_IMPORT_INVALID_ROWS,
+          FILE_ERRORS.FILE_UPLOAD_INCOMPLETE,
+        ],
+      },
+      { status: 503, codes: [FILE_ERRORS.FILE_JOBS_BUSY] },
+    ],
+  }),
+  requirePermission(PROJECT_TASK_PERMISSIONS.create),
+  validate({ params: projectTaskParentParamSchema }),
+  projectTasksController.import,
+);
+parentRouter.get(
+  '/import/template',
+  describeEndpoint({
+    tags,
+    summary: 'Download the Excel template of the import',
+    description:
+      'An XLSX with the header the import expects, in its first row. Fill in one projectTask per row under it, then send it to `POST …/import`.',
+    response: {
+      status: 200,
+      description: 'The template',
+      file: { contentTypes: [SPREADSHEET_CONTENT_TYPES.xlsx] },
+    },
+    errors: [404],
+  }),
+  requirePermission(PROJECT_TASK_PERMISSIONS.create),
+  validate({ params: projectTaskParentParamSchema }),
+  projectTasksController.importTemplate,
 );
 // files:end
 

@@ -88,7 +88,40 @@ async function exportTasks(projectId: string, accessToken: string, format: 'xlsx
 - Baris di atas batas server (`FILES_EXPORT_MAX_ROWS`, bawaan 100.000) dijawab 400 sebelum apa pun dikirim. Minta pengguna mempersempit filternya.
 - Bila `res.blob()` gagal, server memutus koneksinya di tengah. Jangan simpan apa pun dan tawarkan ekspor lagi.
 
-## 4. Kode error
+## 4. Impor Excel
+
+Impor mengisi banyak data sekaligus dari buku kerja Excel. Alurnya: unduh templat, isi satu data per baris di bawah kepala kolomnya, lalu kirim berkasnya sebagai body, seperti unggahan:
+
+```typescript
+async function downloadTemplate(projectId: string, accessToken: string) {
+  const res = await fetch(`${API}/api/v1/projects/${projectId}/tasks/import/template`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const blob = await res.blob(); // project-tasks-import.xlsx, simpan seperti ekspor
+}
+
+async function importTasks(projectId: string, file: File, accessToken: string) {
+  const res = await fetch(`${API}/api/v1/projects/${projectId}/tasks/import`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: file,
+  });
+  const body = await res.json();
+  if (res.status === 400 && body.error.code === 'ERR_FILE_IMPORT_INVALID_ROWS') {
+    return body.error.details; // [{ field: 'A3', message: 'Name: …' }, …]: tampilkan per sel
+  }
+  if (!res.ok) throw new Error(body.message);
+  return body.data.count; // jumlah data yang disimpan
+}
+```
+
+- **Semua atau tidak sama sekali.** Satu baris yang salah membuat tidak ada yang disimpan. Jawabannya menyebut selnya (`A3` = kolom A, baris 3 di Excel), paling banyak 100. Pengguna memperbaiki sel itu dan mengirim berkas yang sama lagi.
+- Yang dibaca hanya lembar pertama, dan baris pertamanya harus kepala kolom templat. Kolom tambahan atau kepala yang diganti dijawab `ERR_FILE_IMPORT_HEADERS_MISMATCH`. Baris yang kosong seluruhnya dilewati.
+- Batas bawaan: 10 MB per berkas dan 10.000 baris (`FILES_IMPORT_MAX_ROWS`). Buku kerja yang butuh memori atau waktu melebihi batas server dijawab `ERR_FILE_IMPORT_UNREADABLE`, juga yang rusak atau dilindungi kata sandi.
+- Angka di kolom teks disimpan sebagai teksnya (`0012` yang diubah Excel menjadi `12` tetap `12`). Format sel sebagai *Text* di Excel bila angka nol di depan penting.
+- Impor dikerjakan bergantian untuk semua pengguna. Server yang antreannya penuh menjawab 503 dengan `Retry-After`: tunggu, lalu kirim lagi.
+
+## 5. Kode error
 
 | Kode | Status | Yang dilakukan |
 |---|---|---|
@@ -99,8 +132,15 @@ async function exportTasks(projectId: string, accessToken: string, format: 'xlsx
 | `ERR_FILE_ALREADY_ATTACHED` | 409 | Berkas sudah dipakai data lain: unggah lagi untuk memakainya di sini |
 | `ERR_NOT_FOUND` | 404 | Data atau berkas tidak ada, atau bukan milik pengguna ini |
 | `ERR_FILE_EXPORT_TOO_MANY_ROWS` | 400 | Ekspor terlalu banyak baris: persempit filternya |
+| `ERR_FILE_IMPORT_NOT_WORKBOOK` | 400 | Yang dikirim bukan buku kerja `.xlsx`: minta berkas dari templat |
+| `ERR_FILE_IMPORT_HEADERS_MISMATCH` | 400 | Baris pertama bukan kepala kolom templat: unduh templat lagi |
+| `ERR_FILE_IMPORT_NO_ROWS` | 400 | Templat belum diisi |
+| `ERR_FILE_IMPORT_TOO_MANY_ROWS` | 400 | Terlalu banyak baris: bagi menjadi beberapa berkas |
+| `ERR_FILE_IMPORT_INVALID_ROWS` | 400 | Tampilkan `details` per sel; tidak ada yang disimpan |
+| `ERR_FILE_IMPORT_UNREADABLE` | 400 | Buku kerja rusak, dilindungi kata sandi, atau terlalu berat: simpan ulang sebagai `.xlsx` atau bagi isinya |
 | `ERR_FILE_LINK_INVALID` | 403 | Tautan kedaluwarsa atau berubah: minta tautan baru |
 | `ERR_FILE_IMAGES_BUSY` | 503 | Tunggu selama header `Retry-After` (detik), lalu unggah lagi |
+| `ERR_FILE_JOBS_BUSY` | 503 | Tunggu selama header `Retry-After` (detik), lalu kirim impor lagi |
 | `ERR_FILE_STORAGE_UNAVAILABLE` | 503 | Gangguan di server: coba lagi nanti |
 
 Tautan S3 yang kedaluwarsa dijawab oleh S3 sendiri (403, XML), bukan dengan kode di atas. Di keduanya tindakannya sama: minta tautan baru.

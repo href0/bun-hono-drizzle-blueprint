@@ -15,6 +15,8 @@ Files are an optional feature (D128): `bun run setup --no-files` removes it, `bu
 | Sending it: a download, a link | `FileStorage.download()`, `FileStorage.link()` (§7) |
 | Deleting what nobody uses | `bun run files:purge` (§8) |
 | Exporting a list as Excel or CSV | `spreadsheetDownload()`, `src/core/files/spreadsheet/`, example `project-tasks` (§9) |
+| Importing rows from Excel, its template | `readSpreadsheetImport()`, `importTemplateDownload()`, example `project-tasks` (§10) |
+| Heavy work in a process of its own | `JobRunner`, `src/core/files/job/` (§11) |
 | Where contents are kept | `FILES_*`, `src/config/files.config.ts` (§3) |
 
 ## 1. Storage
@@ -170,3 +172,67 @@ The controller returns it as a `new DownloadResponse(...)` ([http-contract.md](h
 - `FILES_EXPORT_MAX_ROWS` (default 100,000, at most 1,048,575: one sheet of Excel under its header) is the largest export; ask for a narrower filter beyond it.
 - `hucre` is pinned to one version and hidden behind `spreadsheetDownload()`: changing the library touches only `src/core/files/spreadsheet/`. Tests open its files with `read-excel-file`, another library.
 
+
+## 10. Importing rows from Excel
+
+A module can take many records at once from a workbook filled in from its template: every row is checked like a `POST` of one record, then all are stored in one transaction, or none (D122). In the service of the module (example `project-tasks`):
+
+```typescript
+const IMPORT_COLUMNS: readonly ImportColumn<keyof CreateProjectTaskDto>[] = [
+  { header: 'Name', field: 'name', kind: 'text', width: 40 },
+];
+
+async importProjectTasks(projectId: string, request: Request) {
+  await this.repository.countForParent(projectId); // the 404 before the file is read
+  const inputs = await withReceivedWorkbook(request.body, (path) =>
+    readSpreadsheetImport(path, { columns: IMPORT_COLUMNS, schema: createProjectTaskSchema, request }),
+  );
+  return (await this.repository.createManyForParent(projectId, inputs)).length;
+}
+
+async importTemplate(projectId: string): Promise<Download> {
+  await this.repository.countForParent(projectId); // the same 404 as every route of the project
+  return importTemplateDownload('project-tasks-import', IMPORT_COLUMNS); // the same columns
+}
+
+// controller: the request, for its body and its signal
+import = asyncHandler(async (c) => {
+  const { projectId } = getValidatedParams<ProjectTaskParentParamDto>(c);
+  const count = await this.service.importProjectTasks(projectId, c.req.raw);
+  return new ApiResponse({ count }, PROJECT_TASK_MESSAGES.IMPORTED, 201);
+});
+```
+
+The body is the workbook itself, like an upload (D130): the route goes in `BODY_LIMITS` (`FILES_MAX_BYTES`), documents `fileBody: { contentTypes: [SPREADSHEET_CONTENT_TYPES.xlsx] }` and its 400 codes, and answers 201 with what was stored. Nothing of the workbook is kept: it is read from a temporary file that is gone afterwards, so an import needs no storage.
+
+- **The template is made from the columns of the import**: an XLSX with their headers in the first row, bold, frozen and filtered. Filled in and sent back, it is taken as it is.
+- **What is read**: the first sheet; its first row must be exactly the headers of the template, in order, and nothing after them, however many columns away (`ERR_FILE_IMPORT_HEADERS_MISMATCH`, which names them). A row of empty cells or spaces is skipped and never counts. A value in a column the template does not have is named like a wrong cell, wherever it is. At most `FILES_IMPORT_MAX_ROWS` rows (default 10,000); more is `ERR_FILE_IMPORT_TOO_MANY_ROWS`, and the header alone `ERR_FILE_IMPORT_NO_ROWS`.
+- **A job reads, the server checks** (D136): the workbook is opened only in a process of its own (§11), which sends its rows and nothing else. A workbook that is damaged, protected by a password, not a workbook after all, holds a cell longer than Excel allows (32,767 characters), or takes more memory or time than the job may, is `ERR_FILE_IMPORT_UNREADABLE`. The malicious one of the plan, 294 KB that unpack into one cell of 300 MB, ends at the memory limit in about 0.4 s, and the server serves the others meanwhile.
+- **Kinds of column**, the same as an export (§9), turned into what a JSON body would hold, so the schema of the DTO checks them as it checks a `POST`: `text` is trimmed, and a number or date Excel made of it becomes its text (`12345`, `2026-02-03`); `integer` a whole number; `decimal` its exact text (R99); `boolean` `TRUE`/`FALSE` in any case, or 1/0; `date` `YYYY-MM-DD`; `instant` the wall-clock time of the cell in `timeZone` (default `UTC`), refused when the clocks skip or repeat it, or ISO text with its offset. An empty cell is no value: the schema says whether the field is required.
+- **A wrong row names its cell**: `ERR_FILE_IMPORT_INVALID_ROWS`, a 400 whose `details` hold the cell as Excel shows it (`field: 'B3'`) and the header in the message, the cells of a row in their order, at most 100 (D96). Nothing is stored. A cell that is wrong for its kind is named once, not again by the schema.
+- **What the job may send** grows with the rows: 256 bytes a cell on average, at least 32 MB in all, and one row at most what its cells can hold. A larger `FILES_IMPORT_MAX_ROWS` therefore lets one import take more memory of the server, where every row is checked and held until it is stored.
+- **Who may import** is the permission of creating one record (`create`), under the scope of the parent (D107): a project that is not the caller's is a 404 before the body is read.
+
+## 11. Heavy work in a process of its own
+
+What reads a file somebody sent, or holds the server for long, runs in a process of its own (D136): `jobRunner` in `src/core/files/job/`. An export (§9) and the images of an upload (§5) stay in the server, because they hold it for milliseconds only.
+
+```typescript
+await jobRunner.run({
+  job: 'read-xlsx', // an entry of JOBS in job/jobs.ts
+  args: [path, String(maxRows)], // text only; the job reads what the server wrote for it
+  maxOutputBytes: 32 * 1024 * 1024,
+  maxLineBytes: 256 * 1024, // one message; longer is killed before the server parses it
+  signal, // of the request: a client that goes away ends its job
+  onMessage: (message) => take(message), // each line of JSON of the job, in order; a throw ends it
+});
+```
+
+- **One process per job**, `bun src/core/files/job/job-child.ts <job> <args…>`, started in some 15 to 30 ms. It gets **no environment variable**, so no secret and no database, and sends messages, one line of JSON each, on its stdout. It needs the sources next to the server, as the image has them; `bun run build` alone is no server for it (every job is then a crash, logged as `The entry of a job is missing`).
+- **Limits** (`FILES_JOB_*`): `FILES_JOB_CONCURRENCY` at once (default 2) and `FILES_JOB_QUEUE_LENGTH` waiting (20); the next one is a 503 `ERR_FILE_JOBS_BUSY` with `Retry-After`. A job is killed (`SIGKILL`) after `FILES_JOB_TIMEOUT_SECONDS` (30), above `FILES_JOB_MAX_MEMORY_MB` of resident memory (256), and when it writes more than `maxOutputBytes`. Each may take that memory, so the server needs `FILES_JOB_CONCURRENCY` × `FILES_JOB_MAX_MEMORY_MB` beside its own.
+- **The memory is read from Linux every 25 ms** (`/proc/<pid>/status`), Alpine included. A peak between two reads can pass it (measured up to 290 MB of 256 MB), so the container needs a memory limit of its own too. On macOS and Windows there is no such file: the server says so once in the log, and the other limits still hold.
+- **The request waits for it** when it has a body: once that has arrived, Bun's 10 silent seconds no longer end it (measured on Bun 1.5.0: answered after 25 s), so an import waits as long as the runner allows, while a client silent in the middle of its upload is still cut. A request without a body (a `GET`, an empty `POST`) is cut after 10 s: a route that runs a job from one lifts that with `server.timeout(c.req.raw, 0)` (Bun's server is Hono's `c.env`) or keeps the job under 10 s.
+- **No job outlives its request or its server**: a client that goes away ends its job (and leaves the line), the shutdown kills every running one (D85, `stopAll()` in `src/index.ts`), and a job whose server is killed ends by itself, because the server holds its stdin open and never writes to it. It notices once its own event loop turns, so a job that computes for long without waiting ends only then (measured: 1.6 s for the malicious workbook); its memory is then no longer watched, which is one more reason for a limit on the container.
+- **A message is parsed on the event loop of the server**, so `maxLineBytes` keeps one short: a line of 30 MB holds the server for some 170 ms.
+- **How it ended** is a `JobFailure` with its `reason`: `memory`, `time` and `output` are logged as a warning with the job, its time and its peak memory; `crashed` (the job threw, exited with another code, or wrote anything but JSON) as an error with the end of its stderr. The caller turns them into its answer: the import into the 400 of §10, a crash into a 500. `abandoned` and `stopped` are logged as info. A job that ends well without its last message (the import wants `{ end: true }`) counts as a crash too: rows may be missing.
+- **A new job** is a function `(args, emit) => Promise<void>` in a file that imports nothing of the server (no configuration, no database: they are not there in its process), with its entry in `JOBS`. What it refuses to do is a message, not a throw, so that the server can tell a bad file from a broken job.

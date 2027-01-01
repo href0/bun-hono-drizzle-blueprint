@@ -18,7 +18,7 @@ import {
 import { ownUploadFolder } from '../../../../test/helpers/upload-folder';
 import { PayloadTooLargeError } from '../../errors';
 import { imageQueue } from './image-queue';
-import { withReceivedFile, type ReceivedFile } from './receive-file';
+import { withReceivedFile, withReceivedWorkbook, type ReceivedFile } from './receive-file';
 
 const LIMITS = { maxImagePixels: 10_000 };
 const sha256 = (content: Uint8Array): string =>
@@ -209,5 +209,32 @@ describe('withReceivedFile (D130, D133)', () => {
     );
     expect(results.filter((result) => result === 'stored')).toHaveLength(8);
     expect((await receive(png)).contentType).toBe('image/png');
+  });
+});
+
+describe('withReceivedWorkbook (D130, D136)', () => {
+  it('hands over the temporary path of a workbook, and removes it afterwards', async () => {
+    const content = sampleZip(WORKBOOK_PARTS);
+    let seen = '';
+    const size = await withReceivedWorkbook(inPieces(content, 100), async (path) => {
+      seen = path;
+      return (await Bun.file(path).bytes()).length;
+    });
+    expect(size).toBe(content.length);
+    expect(existsSync(seen)).toBe(false);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('anything but a workbook by its content is a 400, and leaves nothing', async () => {
+    for (const content of [samplePng(8, 8), samplePdf(), sampleZip(['a.txt'])]) {
+      const refused = await errorOf(
+        withReceivedWorkbook(inPieces(content), () => Promise.resolve('read')),
+      );
+      expect(refused).toMatchObject({ statusCode: 400, errorCode: 'ERR_FILE_IMPORT_NOT_WORKBOOK' });
+    }
+    expect(await errorOf(withReceivedWorkbook(null, () => Promise.resolve('read')))).toMatchObject({
+      errorCode: 'ERR_FILE_IMPORT_NOT_WORKBOOK',
+    });
+    expect(leftovers()).toEqual([]);
   });
 });

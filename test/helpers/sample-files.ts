@@ -1,5 +1,5 @@
 /** Small real files for the tests of uploads: made here, so that no binary lives in the repository. */
-import { deflateSync } from 'node:zlib';
+import { crc32, createDeflateRaw, deflateSync } from 'node:zlib';
 
 const pngChunk = (type: string, data: Uint8Array): Buffer => {
   const chunk = Buffer.alloc(12 + data.length);
@@ -178,3 +178,128 @@ export const inPieces = (content: Uint8Array, size = 64 * 1024): ReadableStream<
     },
   });
 };
+
+/** The parts of an entry's content, deflated as they come: 300 MB never needs 300 MB here. */
+const deflated = async (
+  pieces: Iterable<Uint8Array>,
+): Promise<{ data: Buffer; crc: number; size: number }> => {
+  const deflater = createDeflateRaw({ level: 9 });
+  const out: Buffer[] = [];
+  deflater.on('data', (chunk: Buffer) => out.push(chunk));
+  const ended = new Promise((resolve) => deflater.on('end', resolve));
+  let crc = 0;
+  let size = 0;
+  for (const piece of pieces) {
+    crc = crc32(piece, crc);
+    size += piece.length;
+    if (!deflater.write(piece)) await new Promise((resolve) => deflater.once('drain', resolve));
+  }
+  deflater.end();
+  await ended;
+  return { data: Buffer.concat(out), crc, size };
+};
+
+/** A real ZIP of deflated entries: `name` → its content, in pieces. */
+const deflatedZip = async (
+  entries: readonly { name: string; pieces: Iterable<Uint8Array> }[],
+): Promise<Buffer> => {
+  const parts: Buffer[] = [];
+  const list: Buffer[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const { data, crc, size } = await deflated(entry.pieces);
+    const name = Buffer.from(entry.name);
+    const local = Buffer.alloc(30 + name.length);
+    local.write('PK\x03\x04', 0, 'latin1');
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc >>> 0, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(size, 22);
+    local.writeUInt16LE(name.length, 26);
+    name.copy(local, 30);
+    const listed = Buffer.alloc(46 + name.length);
+    listed.write('PK\x01\x02', 0, 'latin1');
+    listed.writeUInt16LE(20, 4);
+    listed.writeUInt16LE(20, 6);
+    listed.writeUInt16LE(8, 10);
+    listed.writeUInt32LE(crc >>> 0, 16);
+    listed.writeUInt32LE(data.length, 20);
+    listed.writeUInt32LE(size, 24);
+    listed.writeUInt16LE(name.length, 28);
+    listed.writeUInt32LE(offset, 42);
+    name.copy(listed, 46);
+    parts.push(local, data);
+    list.push(listed);
+    offset += local.length + data.length;
+  }
+  const directory = Buffer.concat(list);
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06', 0, 'latin1');
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, directory, end]);
+};
+
+const RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+/** The parts of a workbook of one sheet around `sheet`, the XML of that sheet in pieces. */
+const workbookAround = (sheet: Iterable<Uint8Array>): Promise<Buffer> =>
+  deflatedZip([
+    {
+      name: '[Content_Types].xml',
+      pieces: [
+        Buffer.from(
+          '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        ),
+      ],
+    },
+    {
+      name: '_rels/.rels',
+      pieces: [
+        Buffer.from(
+          `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RELATIONSHIPS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+        ),
+      ],
+    },
+    {
+      name: 'xl/workbook.xml',
+      pieces: [
+        Buffer.from(
+          `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${RELATIONSHIPS}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        ),
+      ],
+    },
+    {
+      name: 'xl/_rels/workbook.xml.rels',
+      pieces: [
+        Buffer.from(
+          `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RELATIONSHIPS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+        ),
+      ],
+    },
+    { name: 'xl/worksheets/sheet1.xml', pieces: sheet },
+  ]);
+
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+function* oneLongCell(headers: readonly string[], megabytes: number): Generator<Uint8Array> {
+  const header = headers
+    .map((text, index) => `<c r="${LETTERS[index]}1" t="inlineStr"><is><t>${text}</t></is></c>`)
+    .join('');
+  yield Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${header}</row><row r="2"><c r="A2" t="inlineStr"><is><t>`,
+  );
+  const piece = Buffer.alloc(1024 * 1024, 'A');
+  for (let megabyte = 0; megabyte < megabytes; megabyte += 1) yield piece;
+  yield Buffer.from('</t></is></c></row></sheetData></worksheet>');
+}
+
+/**
+ * The malicious workbook of the files plan: a valid XLSX of some 300 KB whose second row is one
+ * cell of `megabytes` MB of the same letter, under the row `headers`.
+ */
+export const workbookBomb = (headers: readonly string[], megabytes = 300): Promise<Buffer> =>
+  workbookAround(oneLongCell(headers, megabytes));
