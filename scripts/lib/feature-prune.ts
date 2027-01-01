@@ -45,6 +45,8 @@ export interface Feature {
   examples?: readonly string[];
   /** Packages of `package.json` only the feature needs. */
   dependencies?: readonly string[];
+  /** Packages only the tests of the feature need (`devDependencies`). */
+  devDependencies?: readonly string[];
   /** Settings of `.env.example` the feature needs: the keys `feature:enable` has to fill. */
   envKeys: readonly string[];
   /** Runs after files and regions are back, for a feature that is more than files (tenancy). */
@@ -107,9 +109,12 @@ export const FEATURES = {
       'src/modules/projects/project-attachments',
       'src/database/schema/domain/project-attachments.schema.ts',
       'test/integration/project-attachments.int.ts',
+      'test/integration/project-tasks-export.int.ts',
       'docs/api/projects/project-attachments.md',
     ],
     scripts: ['files:purge'],
+    dependencies: ['hucre'],
+    devDependencies: ['read-excel-file'],
     envKeys: [],
   },
 } as const satisfies Record<string, Feature>;
@@ -224,11 +229,76 @@ export const pruneRegions = (
 /** `package.json` without the scripts and packages only `feature` needs, formatted like the original. */
 export const withoutFeatureEntries = (packageJson: string, feature: Feature): string => {
   const parsed = JSON.parse(packageJson) as Partial<
-    Record<'scripts' | 'dependencies', Record<string, string>>
+    Record<'scripts' | 'dependencies' | 'devDependencies', Record<string, string>>
   >;
   for (const name of feature.scripts) delete parsed.scripts?.[name];
   for (const name of feature.dependencies ?? []) delete parsed.dependencies?.[name];
+  for (const name of feature.devDependencies ?? []) delete parsed.devDependencies?.[name];
   return `${JSON.stringify(parsed, null, 2)}\n`;
+};
+
+/** What a package of `bun.lock` names as its own dependencies. */
+const DEPENDENCY_SECTIONS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+] as const;
+
+type LockedDependencies = Partial<
+  Record<(typeof DEPENDENCY_SECTIONS)[number], Record<string, string>>
+>;
+
+interface TextLockfile {
+  workspaces: Record<string, LockedDependencies>;
+  packages: Partial<Record<string, [string, string?, LockedDependencies?, ...unknown[]]>>;
+}
+
+const dependencyNames = (entry: LockedDependencies | undefined): string[] =>
+  DEPENDENCY_SECTIONS.flatMap((section) => Object.keys(entry?.[section] ?? {}));
+
+/**
+ * `bun.lock` without the packages `removed` from the root workspace and every package that only they
+ * needed, line by line like Bun writes it: `bun install --frozen-lockfile` of the pruned project then
+ * accepts it without the network. Bun's text lockfile is JSON with trailing commas; a package whose
+ * dependency is nested under it (`parent/child`) is resolved the way Bun does, nearest first.
+ */
+export const withoutLockedPackages = (lockfile: string, removed: readonly string[]): string => {
+  if (removed.length === 0) return lockfile;
+  const lock = JSON.parse(lockfile.replace(/,(\s*[}\]])/g, '$1')) as TextLockfile;
+  const gone = new Set(removed);
+  // `parent/child`, where a name may be `@scope/name`: the chain of packages a key is nested under.
+  const chainOf = (key: string): string[] => key.match(/(?:@[^/]+\/)?[^/]+/g) ?? [];
+  const resolveFrom = (from: string, name: string): string | undefined => {
+    for (let chain = chainOf(from); chain.length > 0; chain = chain.slice(0, -1)) {
+      const nested = `${chain.join('/')}/${name}`;
+      if (nested in lock.packages) return nested;
+    }
+    return name in lock.packages ? name : undefined;
+  };
+  const reachable = new Set<string>();
+  const visit = (key: string | undefined): void => {
+    if (key === undefined || reachable.has(key)) return;
+    reachable.add(key);
+    for (const name of dependencyNames(lock.packages[key]?.[2])) visit(resolveFrom(key, name));
+  };
+  for (const [path, workspace] of Object.entries(lock.workspaces)) {
+    for (const name of dependencyNames(workspace)) {
+      if (path !== '' || !gone.has(name)) visit(resolveFrom('', name));
+    }
+  }
+  let section: string | undefined;
+  return lockfile
+    .split('\n')
+    .filter((line) => {
+      const workspaceKey = /^ {6}"(\w+)": \{/.exec(line);
+      if (workspaceKey) section = workspaceKey[1];
+      const rootDependency = /^ {8}"([^"]+)": "/.exec(line);
+      if (rootDependency && section !== undefined && gone.has(rootDependency[1])) return false;
+      const lockedPackage = /^ {4}"([^"]+)": \[/.exec(line);
+      return !lockedPackage || reachable.has(lockedPackage[1]);
+    })
+    .join('\n');
 };
 
 /**
@@ -339,6 +409,10 @@ export const planFeature = (
   if (!keepFeature) {
     plan.remove.push(...present);
     plan.edits.set('package.json', withoutFeatureEntries(packageJson, feature));
+    const packages = [...(feature.dependencies ?? []), ...(feature.devDependencies ?? [])];
+    if (packages.length > 0 && existsSync(resolve(rootDir, 'bun.lock'))) {
+      plan.edits.set('bun.lock', withoutLockedPackages(read('bun.lock'), packages));
+    }
   }
   return plan;
 };

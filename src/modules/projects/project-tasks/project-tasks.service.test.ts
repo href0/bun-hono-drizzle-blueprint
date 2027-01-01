@@ -89,3 +89,43 @@ describe('ProjectTasksService (Unit)', () => {
     }
   });
 });
+
+// files:start
+describe('ProjectTasksService export', () => {
+  const query = { format: 'csv', timezone: 'UTC', q: 'sam' } as const;
+  const repositoryCounting = (total: number, calls: unknown[][]): ProjectTasksRepository =>
+    ({
+      countProjectTaskExport: (parentId: string, asked: unknown) => {
+        calls.push(['count', parentId, asked]);
+        return Promise.resolve(total);
+      },
+      findProjectTaskExportPage: (parentId: string, asked: unknown, cursor: unknown) => {
+        calls.push(['page', parentId, asked, cursor]);
+        return Promise.resolve({ rows: [record], nextCursor: null });
+      },
+    }) as unknown as ProjectTasksRepository;
+
+  it('counts under the filters first, and reads pages only while the file is sent', async () => {
+    const calls: unknown[][] = [];
+    const download = await new ProjectTasksService(repositoryCounting(1, calls)).exportProjectTasks(
+      PARENT_ID,
+      query,
+    );
+    expect(calls).toEqual([['count', PARENT_ID, query]]);
+    expect(download.fileName).toBe('project-tasks.csv');
+    const text = await new Response(download.stream()).text();
+    expect(text).toContain(`${ID},Sample,2026-10-05 03:00:00,2026-10-05 03:00:00\r\n`);
+    expect(calls.at(-1)).toEqual(['page', PARENT_ID, query, undefined]);
+  });
+
+  it('more rows than FILES_EXPORT_MAX_ROWS is a 400 before anything is read', async () => {
+    const calls: unknown[][] = [];
+    const service = new ProjectTasksService(repositoryCounting(100_001, calls));
+    expect(await rejectionOf(service.exportProjectTasks(PARENT_ID, query))).toMatchObject({
+      statusCode: 400,
+      errorCode: 'ERR_FILE_EXPORT_TOO_MANY_ROWS',
+    });
+    expect(calls).toHaveLength(1);
+  });
+});
+// files:end

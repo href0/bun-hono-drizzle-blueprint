@@ -1,5 +1,10 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 import { ServiceUnavailableError } from '../errors';
+import {
+  getRequestContext,
+  runWithRequestContext,
+  type RequestContext,
+} from '../context/request-context';
 import { logger } from '../logger';
 import { contentDisposition, DownloadResponse, type Download } from './download-response';
 
@@ -52,14 +57,27 @@ describe('DownloadResponse', () => {
     }
   });
 
-  it('a source that fails on the way errors the body and is logged', async () => {
-    const error = spyOn(logger, 'error').mockImplementation(() => undefined);
+  it('a source that fails on the way errors the body and is logged, with its request', async () => {
+    const seen: (string | undefined)[] = [];
+    const error = spyOn(logger, 'error').mockImplementation(() => {
+      seen.push(getRequestContext()?.requestId);
+    });
     try {
       const reason = new Error('storage gone');
-      const body = responseOf({ stream: () => chunks('a,b\n', reason) }).body();
-      expect(await new Response(body).text().catch((failure: unknown) => failure)).toBe(reason);
+      const context = { requestId: 'req-1', actor: 'user:ada' } as unknown as RequestContext;
+      // Built in the handler, sent after it returned.
+      const body = runWithRequestContext(context, () =>
+        responseOf({ stream: () => chunks('a,b\n', reason) }).body(),
+      );
+      // Whatever context the server reads it in.
+      const other = { requestId: 'other', actor: 'system' } as unknown as RequestContext;
+      const sent = runWithRequestContext(other, () =>
+        new Response(body).text().catch((failure: unknown) => failure),
+      );
+      expect(await sent).toBe(reason);
       expect(error).toHaveBeenCalledTimes(1);
       expect(error.mock.calls[0]?.[0]).toMatchObject({ err: reason, contentType: 'text/csv' });
+      expect(seen).toEqual(['req-1']);
     } finally {
       error.mockRestore();
     }

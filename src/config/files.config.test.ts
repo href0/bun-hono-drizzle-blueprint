@@ -115,12 +115,20 @@ describe('files configuration (D128, D129)', () => {
 });
 
 describe('upload configuration (D133, D134)', () => {
-  it('has a limit without being asked: 10 MB, 25 megapixels, links of 5 minutes', () => {
+  it('has a limit without being asked: 10 MB, 25 megapixels, links of 5 minutes, 100,000 rows', () => {
     expect(buildUploadConfig({})).toEqual({
       maxBytes: 10_485_760,
       maxImagePixels: 25_000_000,
       linkSeconds: 300,
+      exportMaxRows: 100_000,
     });
+  });
+
+  it('an export holds at most what one Excel sheet holds under its header', () => {
+    expect(buildUploadConfig({ FILES_EXPORT_MAX_ROWS: '1048575' }).exportMaxRows).toBe(1_048_575);
+    expect(() => buildUploadConfig({ FILES_EXPORT_MAX_ROWS: '1048576' })).toThrow(
+      'FILES_EXPORT_MAX_ROWS',
+    );
   });
 
   it('takes no body the server would refuse before the application sees it', () => {

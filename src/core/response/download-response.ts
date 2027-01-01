@@ -89,6 +89,7 @@ export class DownloadResponse {
             else controller.enqueue(value);
           } catch (err: unknown) {
             if (cancelled) return;
+            // Pulled in the context it was made in, so the line names the request (`requestId`).
             if (!(err instanceof ServiceUnavailableError)) {
               logger.error({ err, contentType }, 'Download broke off; the connection is closed');
             }

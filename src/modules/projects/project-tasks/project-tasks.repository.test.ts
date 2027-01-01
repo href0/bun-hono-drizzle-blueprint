@@ -62,4 +62,25 @@ describe('ProjectTasksRepository (Unit)', () => {
     );
     expect(rowQueries.at(1)).toStartWith('select count(*) from "project_tasks"');
   });
+
+  // files:start
+  it('counts and pages an export under the scope and filters of the list, newest first', async () => {
+    const query = { format: 'csv', timezone: 'UTC', q: 'sam' } as const;
+    recorder.respondWith([[PARENT_ID]], [[3]], [[PARENT_ID]], []);
+    expect(await asUser(OWNER, () => repository.countProjectTaskExport(PARENT_ID, query))).toBe(3);
+    expect(
+      await asUser(OWNER, () => repository.findProjectTaskExportPage(PARENT_ID, query, undefined)),
+    ).toEqual({ rows: [], nextCursor: null });
+    const [count, page] = recorder.statements
+      .filter((statement) => !statement.sql.startsWith('select "id" from "projects"'))
+      .map((statement) => statement.sql);
+    for (const sql of [count, page]) {
+      expect(sql).toContain('"projects"."owner_id" = $');
+      expect(sql).toContain('"project_tasks"."name" ilike $');
+    }
+    expect(page).toContain(
+      'order by "project_tasks"."created_at" desc, "project_tasks"."id" desc limit $',
+    );
+  });
+  // files:end
 });
