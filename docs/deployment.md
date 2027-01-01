@@ -102,7 +102,7 @@ Jadi bila request boleh berjalan 30 detik: `SHUTDOWN_TIMEOUT_SECONDS=30` dan wak
   (default: token yang kedaluwarsa lebih dari 7 hari; `--days <n>` untuk mengubahnya).
 <!-- files:start -->
 - **Pembersihan unggahan yang tidak dipakai**, harian, dengan image dan env yang sama: `bun run files:purge`
-  (default: yang diunggah lebih dari 24 jam lalu dan tidak ditautkan ke data apa pun, termasuk unggahan yang terputus saat disimpan beserta potongannya di disk (di S3: aturan lifecycle, §2); `--hours <n>` untuk mengubahnya). Dengan `FILES_STORAGE=disk`, pasang volume yang sama (`-v app-files:/data/files`), karena perintah ini juga menghapus isinya. Bila ada yang gagal dihapus, perintah berakhir dengan kode 1 dan run berikutnya mencoba lagi.
+  (default: yang diunggah lebih dari 24 jam lalu dan tidak ditautkan ke data apa pun, termasuk unggahan yang terputus saat disimpan beserta potongannya di disk (di S3: aturan lifecycle, §2); `--hours <n>` untuk mengubahnya). Dengan `FILES_STORAGE=disk`, pasang volume yang sama (`-v app-files:/data/files`), karena perintah ini juga menghapus isinya. Tanpa volume itu perintahnya menolak jalan: folder yang tidak punya `.files-root` (ditulis server saat start) bukan folder server. Bila ada yang gagal dihapus, perintah berakhir dengan kode 1 dan run berikutnya mencoba lagi.
 <!-- files:end -->
 
 ## 6. Log

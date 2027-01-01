@@ -1,5 +1,104 @@
-import { describe, expect, it } from 'bun:test';
-import { contentDisposition } from './download-response';
+import { describe, expect, it, spyOn } from 'bun:test';
+import { ServiceUnavailableError } from '../errors';
+import { logger } from '../logger';
+import { contentDisposition, DownloadResponse, type Download } from './download-response';
+
+const chunks = (...parts: (string | Error)[]): ReadableStream<Uint8Array> => {
+  const left = [...parts];
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const next = left.shift();
+      if (next === undefined) controller.close();
+      else if (next instanceof Error) controller.error(next);
+      else controller.enqueue(new TextEncoder().encode(next));
+    },
+  });
+};
+
+const responseOf = (download: Partial<Download>): DownloadResponse =>
+  new DownloadResponse({
+    contentType: 'text/csv',
+    fileName: 'tasks.csv',
+    disposition: 'inline',
+    stream: () => chunks('a,b\n'),
+    ...download,
+  });
+
+const headerOf = (response: DownloadResponse, name: string): string | undefined =>
+  response.headers().find(([header]) => header === name)?.[1];
+
+describe('DownloadResponse', () => {
+  it('sends inline only what a browser shows without running it', () => {
+    expect(headerOf(responseOf({}), 'Content-Disposition')).toStartWith('attachment; ');
+    expect(headerOf(responseOf({ contentType: 'text/html' }), 'Content-Disposition')).toStartWith(
+      'attachment; ',
+    );
+    for (const contentType of ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']) {
+      const response = responseOf({ contentType });
+      expect(headerOf(response, 'Content-Disposition')).toStartWith('inline; ');
+      expect(responseOf({ contentType, disposition: 'attachment' }).disposition).toBe('attachment');
+    }
+  });
+
+  it('a storage that fails on the way is not logged again: it logged its 503 itself', async () => {
+    const error = spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      const reason = new ServiceUnavailableError();
+      const body = responseOf({ stream: () => chunks(reason) }).body();
+      expect(await new Response(body).text().catch((failure: unknown) => failure)).toBe(reason);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('a source that fails on the way errors the body and is logged', async () => {
+    const error = spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      const reason = new Error('storage gone');
+      const body = responseOf({ stream: () => chunks('a,b\n', reason) }).body();
+      expect(await new Response(body).text().catch((failure: unknown) => failure)).toBe(reason);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error.mock.calls[0]?.[0]).toMatchObject({ err: reason, contentType: 'text/csv' });
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('sends the whole content, and a client that goes away is not logged', async () => {
+    const error = spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      expect(await new Response(responseOf({ stream: () => chunks('a', 'b') }).body()).text()).toBe(
+        'ab',
+      );
+      let cancelled: unknown;
+      const source = new ReadableStream<Uint8Array>({
+        cancel: (reason) => {
+          cancelled = reason;
+        },
+      });
+      await responseOf({ stream: () => source })
+        .body()
+        .cancel('gone');
+      expect(cancelled).toBe('gone');
+
+      // Gone while a read waits: the read ends when the source is cancelled.
+      const silent = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => undefined) });
+      const reader = responseOf({ stream: () => silent })
+        .body()
+        .getReader();
+      const waiting = reader.read();
+      // The source is asked before the client goes.
+      await Bun.sleep(5);
+      await reader.cancel('gone');
+      expect((await waiting).done).toBe(true);
+      await Bun.sleep(1);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
 
 /** The two names a client reads from the header; what is left of it must be nothing. */
 const parsed = (header: string): { plain: string; whole: string } => {

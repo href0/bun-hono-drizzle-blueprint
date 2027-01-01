@@ -24,7 +24,7 @@ import { fileStorage, newStorageKey } from '../../core/files';
 const storageKey = newStorageKey(); // 2026/12/<uuid>
 await fileStorage.save(storageKey, temporaryPath, 'application/pdf'); // the caller removes temporaryPath
 const stored = await fileStorage.open(storageKey); // { size, stream() } | undefined
-await fileStorage.delete(storageKey); // also what a broken save left; nothing there is no error
+await fileStorage.delete(storageKey); // on disk also what a broken save left (S3: §3); nothing there is no error
 ```
 
 - **The key is made by `newStorageKey()`**, never from a name a client sent. Every method refuses any other key before the storage sees it, so `../../etc/passwd` never becomes a path (R101).
@@ -104,6 +104,7 @@ async createProjectAttachment(projectId: string, { fileId }: CreateProjectAttach
 ```
 
 - **In the transaction that creates the record**: when the record fails, the file is free again.
+- **Only through `attach()`**: a table of your own that points to `files` without it keeps `files:purge` from deleting the file, because its foreign key fails. The purge logs and skips it (§8), but has emptied its `stored_at` first, so `FilesRepository` no longer finds it; its content stays.
 - **Once and for good**: a file belongs to one record. Of two that take it at the same moment, one gets it. Deleting the record keeps the file attached, so the record can be restored.
 - The table has a foreign key to `files` and an `activeUniqueIndex` on it.
 - Read the row of an attached file through the repository of the record (`withFiles()` in the example), never through `FilesRepository`: that one only knows the uploads of the caller.
@@ -123,7 +124,7 @@ return new ApiResponse(link, PROJECT_ATTACHMENT_MESSAGES.LINK_CREATED, 200); // 
 ```
 
 - **`DownloadResponse`** (R103) sends the content piece by piece, with the type that was found, `nosniff`, `no-store` and a safe name. A handler never builds such an answer itself. The route documents it with `describeEndpoint({ response: { status: 200, description, file: { contentTypes } } })`.
-- **`attachment` unless asked otherwise**, and `inline` for images and PDF only: `download()` and `link()` decide that, whatever the client wanted. The saved name gets an ending that is true (`page.html` holding a PDF becomes `page.html.pdf`).
+- **`attachment` unless asked otherwise**, and `inline` for images and PDF only: `DownloadResponse` and `link()` decide that, whatever the client wanted ([http-contract.md](http-contract.md) §1). The saved name gets an ending that is true (`page.html` holding a PDF becomes `page.html.pdf`).
 - **A link** (D132) is for `<img src>` and for saving a file, which send no access token. Whoever has it can open that one file until `expires_at` (`FILES_LINK_TTL_SECONDS`, 5 minutes): it cannot be taken back, so check the right to read before making one, and never log it.
 - **`url` has two forms**: with S3 a complete address of the storage, with `disk` a path of this API (`/api/v1/files/content?token=…`), because the application does not know its public address. A client resolves both the same way: `new URL(url, apiUrl)`.
 - The links of S3 are signed in `s3-link.ts`: `Bun.S3Client.presign()` refuses an address above about 960 characters, which a name of about 30 Chinese characters reaches.
@@ -137,3 +138,5 @@ return new ApiResponse(link, PROJECT_ATTACHMENT_MESSAGES.LINK_CREATED, 200); // 
 - **A file that a record uses stays**, also when the record is deleted: it can be restored (§6). Deleting such files for good, for a retention rule or a request of a person, is a decision of the project.
 - Safe beside running requests: it takes the lock `attach()` takes, so a file is either used and stays, or gone and a 404.
 - First `stored_at` is emptied, in a transaction of its own: from then on the file exists for nobody, whatever breaks off. Then the row and last the content go, in a second one: what cannot be deleted keeps its row, is tried again by the next run, and makes this one end with an error. Both changes are in `record_changes`.
+- A file that fails for its own reason (a table that points to it without `attach()`, §6) is logged and skipped, so it never holds back the others. Only a storage that refuses three files in a row ends the run early.
+- On `disk` it refuses a folder without `.files-root`, which the server writes at start: run in a container without the volume, it would delete the rows and leave their contents where nothing finds them again.

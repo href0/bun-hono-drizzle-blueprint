@@ -34,6 +34,13 @@ const partialOf = (target: string): string => `${target}.part`;
 const isMissing = (error: unknown): boolean => (error as { code?: string }).code === 'ENOENT';
 
 /**
+ * Written by `verify()`, which the server runs at start: a folder without it was never the one the
+ * server stored in. `files:purge` in a container without the volume would otherwise find an empty
+ * folder, delete the rows and leave their contents on the volume, where nothing finds them again.
+ */
+export const ROOT_MARK = '.files-root';
+
+/**
  * A folder of this machine: local development, and production with one server and a volume
  * (docs/deployment.md). With several servers each would see only its own files.
  */
@@ -101,7 +108,21 @@ export class DiskStorage extends FileStorage {
     const probe = join(this.root, `.write-check-${crypto.randomUUID()}`);
     await writeFile(probe, '');
     await rm(probe, { force: true });
+    await writeFile(join(this.root, ROOT_MARK), 'Files of the application are stored here.\n', {
+      mode: PRIVATE_FILE,
+    });
     // Some shared file systems refuse this, and every save() needs it.
     await syncFolder(this.root);
+  }
+
+  async checkInUse(): Promise<void> {
+    try {
+      await stat(join(this.root, ROOT_MARK));
+    } catch (err: unknown) {
+      if (!isMissing(err)) throw err;
+      throw new Error(
+        `${this.root} has no ${ROOT_MARK}, so the server never stored files there. Mount the volume of the server (docs/deployment.md §2), or start the server once.`,
+      );
+    }
   }
 }

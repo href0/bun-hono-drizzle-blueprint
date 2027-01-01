@@ -4,9 +4,9 @@ import { ServiceUnavailableError } from '../../errors';
 import { uploadConfig } from '../../../config/files';
 import { logger } from '../../logger';
 import { FILE_ERRORS } from '../files.errors';
-import type { Disposition, Download } from '../../response/download-response';
+import { INLINE_TYPES, type Disposition, type Download } from '../../response/download-response';
 import { FILE_MESSAGES } from '../files.messages';
-import { savedName, SHOWN_TYPES } from '../upload/file-type';
+import { savedName } from '../upload/file-type';
 import type { LinkTarget } from './file-link';
 import { assertStorageKey } from './storage-key';
 
@@ -114,6 +114,14 @@ export abstract class FileStorage {
   /** Throws the reason when files could not be stored now (the check at startup). */
   abstract verify(): Promise<void>;
 
+  /**
+   * Throws when this is not the storage the server stores in, before anything is deleted on its
+   * word; it creates nothing, unlike `verify()`. Only the disk can tell.
+   */
+  checkInUse(): Promise<void> {
+    return Promise.resolve();
+  }
+
   protected abstract write(key: string, sourcePath: string, contentType: string): Promise<void>;
   protected abstract read(key: string): Promise<StoredContent | undefined>;
   protected abstract remove(key: string): Promise<void>;
@@ -130,7 +138,8 @@ export abstract class FileStorage {
   /** Only what a browser shows safely may be `inline`; the name ends the way the content is. */
   private targetOf(file: SendableFile, wanted: Disposition): LinkTarget {
     const { storageKey, originalName, contentType } = file;
-    const disposition = SHOWN_TYPES.has(contentType) ? wanted : 'attachment';
+    // The rule of `DownloadResponse`, decided here too for the link, which is sent without it.
+    const disposition = INLINE_TYPES.has(contentType) ? wanted : 'attachment';
     return { storageKey, fileName: savedName(originalName, contentType), contentType, disposition };
   }
 

@@ -26,7 +26,7 @@ Services never receive the Hono `Context` and never return HTTP responses: they 
 
 **Transformers** (`<name>.transformer.ts`: `to<Name>Response`, `to<Name>ListResponse`) are pure functions typed by the response schema (`z.infer<typeof <name>ResponseSchema>`), so sensitive columns (password hashes, internal tokens) never leave the service. `[review-only]`: that a controller passes data through a transformer is not machine-checked — a raw entity with extra columns still compiles.
 
-An answer that is a file, not JSON, is a `new DownloadResponse(download)` (R103): `asyncHandler` streams it with its type, a safe name and the headers it needs. Never answer with `c.body()` or a `Response` of your own.
+An answer that is a file, not JSON, is a `new DownloadResponse(download)` (R103): `asyncHandler` streams it with its type, a safe name and the headers it needs. Never answer with `c.body()` or a `Response` of your own. It sends `inline` only for JPEG, PNG, WebP and PDF (`INLINE_TYPES`), whatever the handler asked; a source that fails on the way is logged and cuts the connection, so no client takes a part for the whole file.
 
 ## 2. Validation first
 

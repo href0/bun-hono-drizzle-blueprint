@@ -32,14 +32,6 @@ export const savedName = (name: string, contentType: string): string => {
   return endings.some((ending) => name.toLowerCase().endsWith(ending)) ? name : name + endings[0];
 };
 
-/** What a browser shows without running anything of it; everything else is only ever saved. */
-export const SHOWN_TYPES: ReadonlySet<string> = new Set([
-  FILE_TYPES.jpeg,
-  FILE_TYPES.png,
-  FILE_TYPES.webp,
-  FILE_TYPES.pdf,
-]);
-
 const read = async (file: FileHandle, position: number, length: number): Promise<Buffer> => {
   const buffer = Buffer.alloc(length);
   const { bytesRead } = await file.read(buffer, 0, length, position);

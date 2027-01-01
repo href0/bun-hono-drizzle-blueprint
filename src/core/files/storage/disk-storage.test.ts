@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describeFileStorage, FOREIGN_KEYS } from '../../../../test/helpers/file-storage-contract';
-import { DiskStorage } from './disk-storage';
+import { DiskStorage, ROOT_MARK } from './disk-storage';
 import { newStorageKey } from './storage-key';
 
 const base = mkdtempSync(join(tmpdir(), 'disk-storage-'));
@@ -36,8 +36,18 @@ describe('DiskStorage', () => {
     const root = join(base, 'new/folder');
     await new DiskStorage(root).verify();
     expect(statSync(root).mode & 0o777).toBe(0o700);
-    // The check itself leaves nothing.
-    expect(filesIn(root)).toEqual([]);
+    // The check leaves nothing but the mark that the server stores here.
+    expect(filesIn(root)).toEqual([join(root, ROOT_MARK)]);
+    expect(statSync(join(root, ROOT_MARK)).mode & 0o777).toBe(0o600);
+  });
+
+  it('checkInUse() refuses a folder the server never stored in, and creates nothing', async () => {
+    const root = join(base, 'not-the-volume');
+    const storage = new DiskStorage(root);
+    await expect(storage.checkInUse()).rejects.toThrow(`has no ${ROOT_MARK}`);
+    expect(existsSync(root)).toBe(false);
+    await storage.verify();
+    await storage.checkInUse();
   });
 
   it('never writes or deletes outside its folder', async () => {
@@ -50,7 +60,7 @@ describe('DiskStorage', () => {
       await storage.save(key, source, 'text/plain').catch(() => undefined);
       await storage.delete(key).catch(() => undefined);
     }
-    expect(filesIn(join(base, 'jail'))).toEqual([secret]);
+    expect(filesIn(join(base, 'jail')).sort()).toEqual([join(root, ROOT_MARK), secret].sort());
   });
 
   it('a copy that breaks off leaves neither the file nor a part of it', async () => {
