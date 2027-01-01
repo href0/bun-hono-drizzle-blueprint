@@ -22,7 +22,7 @@ The standards of this project live in `docs/standards/` — one file per topic, 
 | Raw SQL | `docs/standards/raw-queries.md` |
 | Dates, times, zones | `docs/standards/datetime.md` |
 | Cache, Redis, rate limits, nonces | `docs/standards/cache.md` |
-| The content of a file, attachments, `FILES_*` | `docs/standards/files.md` | <!-- files -->
+| The content of a file, attachments, Excel or CSV export and import, a heavy job, `FILES_*` | `docs/standards/files.md` | <!-- files -->
 | Logs | `docs/standards/logging.md` |
 | Starting a project, `bun run setup`, what it renames / removes | `docs/standards/project-setup.md` |
 | Environment variables, project-name values | `docs/standards/configuration.md` |

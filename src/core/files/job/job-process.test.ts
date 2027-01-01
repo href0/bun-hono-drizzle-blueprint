@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  leaveWorkDir,
   realIo,
   EXIT_ORPHANED,
   EXIT_UNKNOWN_JOB,
@@ -107,5 +111,25 @@ describe('runJobProcess (D136)', () => {
     expect(io.stdin).toBeInstanceOf(ReadableStream);
     expect(typeof io.stdout.write).toBe('function');
     expect(typeof io.exit).toBe('function');
+  });
+});
+
+describe('leaveWorkDir()', () => {
+  it('removes only an empty folder of the runner: one with files, or of another name, stays', () => {
+    const root = mkdtempSync(join(tmpdir(), 'leave-'));
+    try {
+      const empty = join(root, 'job-empty');
+      const written = join(root, 'job-written');
+      const other = join(root, 'not-a-job');
+      for (const folder of [empty, written, other]) mkdirSync(folder);
+      writeFileSync(join(written, 'part'), 'x');
+
+      for (const folder of [empty, written, other, join(root, 'job-gone')]) leaveWorkDir(folder);
+      expect(existsSync(empty)).toBe(false);
+      expect(existsSync(written)).toBe(true);
+      expect(existsSync(other)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

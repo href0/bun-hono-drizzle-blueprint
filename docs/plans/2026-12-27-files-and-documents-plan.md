@@ -2,20 +2,19 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1–4 di `main` dan dirilis sebagai v6.1.0 (PR #50–#55); Langkah 5 di `feat/import-jobs`; berikutnya checkpoint Langkah 4–5 dan rilis v6.2.0 |
+| Status | IN PROGRESS — Langkah 1–5 di `main` (PR #50–#56), Langkah 1–4 dirilis sebagai v6.1.0; checkpoint Langkah 4–5 diperbaiki di `fix/files-checkpoint-4-5`; berikutnya rilis v6.2.0 |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: `main` @ `7c2d322` berisi Langkah 1–4 dan versi 6.1.0 (PR #55); tag `v6.1.0` belum ada: push tag dari cloud ditolak, jadi user membuatnya dari laptopnya. Langkah 5 (pelaksana pekerjaan berat dan impor Excel) di `feat/import-jobs`.
+**Posisi repo**: `main` @ `661960b` berisi Langkah 1–5; versi 6.1.0 ada di `7c2d322` (PR #55), tag `v6.1.0` belum ada: push tag dari cloud ditolak, jadi user membuatnya dari laptopnya. Perbaikan checkpoint Langkah 4–5 di `fix/files-checkpoint-4-5`.
 **Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140; D135 (a) `hucre` 1.4.0 dikunci, dipilih user 2027-01-01; temuan checkpoint diperbaiki sebelum Langkah 4 (user, 2027-01-01); D136 (a) menurut usulnya, karena teks Langkah 5 yang disetujui sudah memintanya (2027-01-01, dijalankan otomatis atas izin user).
 **Berikutnya, berurutan**:
 
-1. Merge Langkah 5 setelah CI hijau.
-2. Checkpoint Langkah 4–5 (review terpisah, `README.md` → *Review checkpoints*).
-3. Rilis v6.2.0 menurut `git-workflow.md` §1.1; tag dan GitHub Release oleh user.
-4. Langkah 6 (PDF) di pelaksana Langkah 5.
+1. Merge perbaikan checkpoint Langkah 4–5 setelah CI hijau.
+2. Rilis v6.2.0 menurut `git-workflow.md` §1.1; tag dan GitHub Release oleh user (`v6.1.0` lebih dulu).
+3. Langkah 6 (PDF) di pelaksana Langkah 5.
 
 **Checkpoint Langkah 1–3** (review terpisah pada `37bb159`, isi `a9157dee`: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan). Diperbaiki di `fix/files-checkpoint`:
 
@@ -136,7 +135,7 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 | 2 | Unggah |  | ✅ | `7511479` |
 | 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ✅ | `37bb159` |
 | 4 | Ekspor Excel dan CSV → ikut **rilis v6.1.0** |  | ✅ | `505da86` |
-| 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | 👀 |  |
+| 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ✅ | `661960b` |
 | 6 | PDF |  | ⬜ |  |
 | 7 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
 | 8 | Dokumen akhir, keputusan ke `decisions.md`, **rilis v6.3.0** |  | ⬜ |  |
@@ -223,7 +222,7 @@ Gate setiap langkah: `validate:full`, `build`, `test:int`, `verify:scaffold`. La
 - [x] Di luar Linux batas memori tidak tersedia: dikatakan di log dan di dokumen, batas lainnya tetap berlaku
 - [x] Baris yang salah disebut nomor baris dan kolomnya, paling banyak 100 (D96), dan tidak ada yang tersimpan
 - [x] Templat yang diunduh, diisi, dan diunggah kembali diterima tanpa perubahan
-- [ ] Diuji juga di image Alpine lewat job CI `docker` (`test/docker/jobs-in-image.test.ts`; terbukti saat PR: tidak ada Docker di cloud)
+- [x] Diuji juga di image Alpine lewat job CI `docker` (`test/docker/jobs-in-image.test.ts`; hijau di PR #56)
 
 ### Langkah 6 — PDF
 
@@ -297,3 +296,6 @@ D128 dan seterusnya ke `decisions.md` §1 (yang sudah dikutip kode dipindahkan s
 | 2027-01-01 | 5 | **Review terpisah, putaran 3: APPROVED** pada isi `dc14f82b` (0 blocker, 0 should fix, 2 catatan). Catatan 1: peninjau mengukur bahwa Bun 1.5.0 memutus permintaan yang diam 10 detik hanya selama body-nya masih datang; handler yang sudah membaca body-nya dan menunggu 25 s tetap menjawab (dicek ulang sendiri: 13 s, dengan dan tanpa membaca body). Jadi `waitForJobs()` tidak berguna dan dihapus; should fix putaran 1 nomor 2 ternyata tidak terjadi, kalimatnya di `files.md` §11 dibetulkan. Catatan 2 (komentar terlalu panjang) dirapikan. Acceptance pada isi `dc14f82b`: kombinasi 1–4 lulus tahap A–B; tahap C dilewati karena database `.env.dev` belum dibuat |
 | 2027-01-01 | 5 | **Review terpisah, putaran 4** (penghapusan `waitForJobs()`, isi `cf7e9224`): CHANGES REQUESTED, 1 should fix: kalimat di `files.md` §11 terlalu luas, karena permintaan **tanpa** body (`GET`, `POST` kosong) tetap diputus Bun setelah 10 detik (diukur peninjau). Kalimatnya dibatasi pada permintaan dengan body, dan catatan untuk `GET` yang menjalankan job (PDF Langkah 6) ditambahkan ke `decisions.md` §3. Hanya dokumen; diperiksa sendiri |
 | 2027-01-01 | 5 | Gate pada isi akhir: `validate`, `test:cov` (2096 test), `build`, `docs:build`, `verify:scaffold`, `test:int` 186 (20 kasus S3 dilewati: tidak ada server S3 di cloud). Acceptance kombinasi 1–4 **lulus tahap A–C** pada commit snapshot isi `cf7e9224` (sesudahnya hanya dokumen); tahap D dilewati: tidak ada Docker. Image Alpine dibuktikan job CI `docker` di PR |
+| 2027-01-01 | 5 | PR #56 di-merge (rebase) → `main` `661960b`, CI 5/5 hijau, termasuk langkah `docker` yang menjalankan job di image Alpine |
+| 2027-01-01 | 4–5 | **Checkpoint Langkah 4–5**, review terpisah pada `661960b` (isi `e6fc7cd3`): CHANGES REQUESTED, 0 blocker, 5 should fix, 8 catatan. Diperbaiki di `fix/files-checkpoint-4-5`: job dimulai di folder kosong miliknya sendiri (0700) dengan `--no-env-file`, karena Bun membaca `bunfig.toml` dan `.env` dari folder kerjanya walau tanpa variabel (dibuktikan peninjau: `preload` di `/tmp` bersama berjalan di job); test integrasi impor di atas batas body umum (tanpa entri `BODY_LIMITS` kini 413, dibuktikan chaos); wizard, `--no-files`, `init-project`, README, `files.md` dan peta `project-standards` menyebut ekspor, impor, dan job; catatan terbuka Langkah 4–5 ke `decisions.md` §3; plan ini. Catatan yang ikut diperbaiki: contoh `files.md` §11 dengan tiga argumen `read-xlsx`; aturan depcruise `job-child-alone` (R101); D135 menyebut test yang memakai `hucre` langsung; angka sangat kecil di sel impor kini utuh (`1e-21` bukan `0`); `ARCHITECTURE.md` §10 job `docker`; job yang menulis selain JSON dicatat sebagai error dengan stderr-nya. Ke `decisions.md` §3: rentang filter XLSX, ekspor yang tidak berhenti di batas hitungannya, route contoh `project-tasks` di panduan, dan daftar job yang hanya ada di `src/core` |
+| 2027-01-01 | 4–5 | Perbaikan checkpoint, **review terpisah putaran 2: CHANGES REQUESTED** (isi `1c3927c7`, 1 should fix): folder job tertinggal di `/tmp` bila server mati saat job berjalan (test server yang dibunuh meninggalkan satu tiap kali jalan); kini job menghapus folder kosong `job-…` miliknya sendiri saat stdin-nya tertutup, dan test itu memakai `TMPDIR` sendiri. Acceptance kombinasi 3 gagal di `docs-sync`: kalimat baru `decisions.md` §3 menyebut `files-guide.md §3` dan `files.md §9`, yang tidak ada di proyek `--no-files`; dirumuskan tanpa nomor bagian. **Putaran 3: CHANGES REQUESTED** (isi `44d96ec0`, 1 should fix): CHANGELOG menulis *Security* dan *Fixed* untuk kode yang belum pernah dirilis; dilebur ke butir *Added*. Catatan ikut diperbaiki: `rmSync` folder job tidak lagi bisa menutupi hasil job, `leaveWorkDir()` hanya menghapus folder `job-…` yang kosong (dengan test), pembersihan test di `finally`. **Putaran 4: APPROVED** pada isi `336b273f` (2 catatan, boleh dibiarkan: server test tetap hidup bila sebuah `expect` gagal sebelum `kill`; `rmSync` saat spawn gagal tidak dijaga). Gate pada isi itu: `validate:full` (2098 test), `build`, `docs:build`, `verify:scaffold` dan `test:int` 187 (20 S3 dilewati) pada isi sebelumnya yang hanya berbeda di job dan CHANGELOG; acceptance kombinasi 1–4 tahap A–C lulus pada `ac0ba4f` (D tanpa Docker), diulang pada commit rilis |

@@ -21,6 +21,11 @@ describe('convertCell: a cell as a JSON body would hold its field', () => {
     expect(valueOf('text', 12345, 'UTC')).toBe('12345');
     expect(valueOf('text', 0.1, 'UTC')).toBe('0.1');
     expect(valueOf('text', 1e-7, 'UTC')).toBe('0.0000001');
+    // Tiny numbers keep their digits: no `0`, no `-0`, nothing cut after 20 decimals.
+    expect(valueOf('text', 1e-21, 'UTC')).toBe('0.000000000000000000001');
+    expect(valueOf('text', -1.25e-21, 'UTC')).toBe('-0.00000000000000000000125');
+    expect(valueOf('text', 1.234e-19, 'UTC')).toBe('0.0000000000000000001234');
+    expect(Number(valueOf('text', 1.234e-19, 'UTC'))).toBe(1.234e-19);
     expect(valueOf('text', 2 ** 60, 'UTC')).toBe('1152921504606846976');
     expect(valueOf('text', true, 'UTC')).toBe('TRUE');
     expect(valueOf('text', date('2026-02-03T00:00:00.000Z'), 'UTC')).toBe('2026-02-03');
@@ -39,6 +44,7 @@ describe('convertCell: a cell as a JSON body would hold its field', () => {
     expect(valueOf('decimal', 12.5, 'UTC')).toBe('12.5');
     expect(valueOf('decimal', '0012.50', 'UTC')).toBe('0012.50');
     expect(valueOf('decimal', '-3', 'UTC')).toBe('-3');
+    expect(valueOf('decimal', -1e-21, 'UTC')).toBe('-0.000000000000000000001');
     for (const wrong of ['1,5', '=1+1', 'NaN', '1e5', false]) {
       expect(valueOf('decimal', wrong, 'UTC')).toBe('problem: must be a number like 12.50');
     }

@@ -15,7 +15,7 @@ Arsitektur & alasannya (indeks aturan beserta penegaknya): [ARCHITECTURE.md](ARC
 - **RBAC berbasis permission** — setiap route menyebut permission-nya (R89), role dan izin tambahan per user diatur admin lewat API (`/roles`, `/permissions`, `/users/:id/roles`) — per item atau sekaligus dari layar checklist (`GET /permissions/options`, `GET /roles/options`, `PUT` seluruh set) — tanpa eskalasi hak; frontend membaca `GET /me/permissions`.
 - **Kanal inbound** — webhook vendor fail-closed dan idempoten.
 - **Gateway partner** — request server-to-server bertanda tangan HMAC (opsional: `bun run setup --no-partner` memangkasnya). <!-- partner -->
-- **Berkas** — isi berkas di disk atau S3 lewat satu antarmuka, baris berkas milik pengunggahnya (opsional: `bun run setup --no-files` memangkasnya). <!-- files -->
+- **Berkas** — isi berkas di disk atau S3 lewat satu antarmuka, baris berkas milik pengunggahnya, ekspor dan impor Excel/CSV, pekerjaan berat di proses tersendiri (opsional: `bun run setup --no-files` memangkasnya). <!-- files -->
 - **Platform** — konfigurasi Zod fail-fast, Redis fail-open, rate limit, health `UP`/`DEGRADED`/`DOWN`, OpenAPI + Scalar, waktu UTC (Temporal).
 - **Quality gates** — tsc, ESLint, ls-lint, Prettier, depcruise, knip, coverage, test penjaga, integration test, Husky, CI.
 
@@ -63,7 +63,7 @@ Server berjalan secara default di `http://localhost:3000` (URL juga dicatat di l
 - Portal dokumentasi web: `cd docs-site && bun install` sekali, lalu `bun run docs:dev` → `http://localhost:4321`
 - Health: `http://localhost:3000/api/health` (`UP` / `DEGRADED` / `DOWN`)
 - Login: `POST http://localhost:3000/api/v1/auth/login` dengan akun admin tadi; endpoint lain di `/api/v1/*` wajib `Authorization: Bearer <access_token>`. Panduan integrasi frontend: [docs/auth-guide.md](docs/auth-guide.md)
-- Unggah dan unduh berkas dari frontend: [docs/files-guide.md](docs/files-guide.md) <!-- files -->
+- Unggah, unduh, ekspor, dan impor berkas dari frontend: [docs/files-guide.md](docs/files-guide.md) <!-- files -->
 - Partner (server-to-server): kredensial dibuat admin di `/api/v1/partner-credentials`, request ke `/api/v1/partner/*` ditandatangani HMAC — panduan: [docs/partner-integration-guide.md](docs/partner-integration-guide.md) <!-- partner -->
 
 #### Alternatif: Full Containerized Development (Zero Host Install)

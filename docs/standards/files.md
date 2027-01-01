@@ -1,6 +1,6 @@
 # Files
 
-Read this file when: storing, reading or sending the content of a file, attaching a file to a record, or configuring where files are kept. Frontend-facing guide: [docs/files-guide.md](../files-guide.md).
+Read this file when: storing, reading or sending the content of a file, attaching a file to a record, configuring where files are kept, exporting or importing a list as Excel or CSV, or running heavy work in a process of its own. Frontend-facing guide: [docs/files-guide.md](../files-guide.md).
 
 ---
 
@@ -220,7 +220,7 @@ What reads a file somebody sent, or holds the server for long, runs in a process
 ```typescript
 await jobRunner.run({
   job: 'read-xlsx', // an entry of JOBS in job/jobs.ts
-  args: [path, String(maxRows)], // text only; the job reads what the server wrote for it
+  args: [path, String(maxRows), String(maxCells)], // text only; the job reads what the server wrote for it
   maxOutputBytes: 32 * 1024 * 1024,
   maxLineBytes: 256 * 1024, // one message; longer is killed before the server parses it
   signal, // of the request: a client that goes away ends its job
@@ -228,11 +228,11 @@ await jobRunner.run({
 });
 ```
 
-- **One process per job**, `bun src/core/files/job/job-child.ts <job> <args…>`, started in some 15 to 30 ms. It gets **no environment variable**, so no secret and no database, and sends messages, one line of JSON each, on its stdout. It needs the sources next to the server, as the image has them; `bun run build` alone is no server for it (every job is then a crash, logged as `The entry of a job is missing`).
+- **One process per job**, `bun src/core/files/job/job-child.ts <job> <args…>`, started in some 15 to 30 ms. It gets **no environment variable**, so no secret and no database, and starts in an empty folder of its own (0700, removed after it, or by the job itself when its server dies) with `--no-env-file`, because Bun reads `bunfig.toml` and `.env` from its working folder even without variables: one planted in a shared `/tmp` would run code in every job. It sends messages, one line of JSON each, on its stdout. It needs the sources next to the server, as the image has them; `bun run build` alone is no server for it (every job is then a crash, logged as `The entry of a job is missing`).
 - **Limits** (`FILES_JOB_*`): `FILES_JOB_CONCURRENCY` at once (default 2) and `FILES_JOB_QUEUE_LENGTH` waiting (20); the next one is a 503 `ERR_FILE_JOBS_BUSY` with `Retry-After`. A job is killed (`SIGKILL`) after `FILES_JOB_TIMEOUT_SECONDS` (30), above `FILES_JOB_MAX_MEMORY_MB` of resident memory (256), and when it writes more than `maxOutputBytes`. Each may take that memory, so the server needs `FILES_JOB_CONCURRENCY` × `FILES_JOB_MAX_MEMORY_MB` beside its own.
 - **The memory is read from Linux every 25 ms** (`/proc/<pid>/status`), Alpine included. A peak between two reads can pass it (measured up to 290 MB of 256 MB), so the container needs a memory limit of its own too. On macOS and Windows there is no such file: the server says so once in the log, and the other limits still hold.
 - **The request waits for it** when it has a body: once that has arrived, Bun's 10 silent seconds no longer end it (measured on Bun 1.5.0: answered after 25 s), so an import waits as long as the runner allows, while a client silent in the middle of its upload is still cut. A request without a body (a `GET`, an empty `POST`) is cut after 10 s: a route that runs a job from one lifts that with `server.timeout(c.req.raw, 0)` (Bun's server is Hono's `c.env`) or keeps the job under 10 s.
 - **No job outlives its request or its server**: a client that goes away ends its job (and leaves the line), the shutdown kills every running one (D85, `stopAll()` in `src/index.ts`), and a job whose server is killed ends by itself, because the server holds its stdin open and never writes to it. It notices once its own event loop turns, so a job that computes for long without waiting ends only then (measured: 1.6 s for the malicious workbook); its memory is then no longer watched, which is one more reason for a limit on the container.
 - **A message is parsed on the event loop of the server**, so `maxLineBytes` keeps one short: a line of 30 MB holds the server for some 170 ms.
-- **How it ended** is a `JobFailure` with its `reason`: `memory`, `time` and `output` are logged as a warning with the job, its time and its peak memory; `crashed` (the job threw, exited with another code, or wrote anything but JSON) as an error with the end of its stderr. The caller turns them into its answer: the import into the 400 of §10, a crash into a 500. `abandoned` and `stopped` are logged as info. A job that ends well without its last message (the import wants `{ end: true }`) counts as a crash too: rows may be missing.
+- **How it ended** is a `JobFailure` with its `reason`: `memory`, `time` and `output` are logged as a warning with the job, its time and its peak memory; `crashed` (the job threw, exited with another code, or wrote anything but JSON) as an error with the end of its stderr (`Job ended with an error`, or `Job wrote something other than a line of JSON`). The caller turns them into its answer: the import into the 400 of §10, a crash into a 500. `abandoned` and `stopped` are logged as info. A job that ends well without its last message (the import wants `{ end: true }`) counts as a crash too: rows may be missing.
 - **A new job** is a function `(args, emit) => Promise<void>` in a file that imports nothing of the server (no configuration, no database: they are not there in its process), with its entry in `JOBS`. What it refuses to do is a message, not a throw, so that the server can tell a bad file from a broken job.

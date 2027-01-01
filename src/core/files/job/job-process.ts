@@ -1,3 +1,6 @@
+import { rmdirSync } from 'node:fs';
+import { basename } from 'node:path';
+
 /** Sends one message to the server: a line of JSON on the job's stdout. */
 export type JobEmit = (message: unknown) => Promise<void>;
 
@@ -7,6 +10,9 @@ export type JobEmit = (message: unknown) => Promise<void>;
  * Whatever it refuses to do is a message too; a job that throws ends as a crash.
  */
 export type Job = (args: readonly string[], emit: JobEmit) => Promise<void>;
+
+/** The name of the working folder `JobRunner` makes for each job starts with it. */
+export const JOB_FOLDER_PREFIX = 'job-';
 
 /** The server went away: nobody waits for the result. */
 export const EXIT_ORPHANED = 3;
@@ -21,23 +27,42 @@ export interface JobProcessIo {
   stdin: ReadableStream<Uint8Array>;
   stdout: Pick<Bun.FileSink, 'write' | 'flush' | 'end'>;
   exit: (code: number) => never;
+  /** Removes the empty folder the runner made for the job, when the runner cannot any more. */
+  leaveWorkDir?: () => void;
 }
+
+/**
+ * Removes the working folder of a job whose server is gone. Only the empty folder the runner made
+ * (`job-…`): what a job wrote there is not deleted blindly, and any other folder stays.
+ */
+export const leaveWorkDir = (folder: string): void => {
+  if (!basename(folder).startsWith(JOB_FOLDER_PREFIX)) return;
+  try {
+    rmdirSync(folder);
+  } catch {
+    // Not empty, or not ours to remove: it stays.
+  }
+};
 
 export const realIo = (): JobProcessIo => ({
   stdin: Bun.stdin.stream(),
   stdout: Bun.stdout.writer(),
   exit: (code) => process.exit(code),
+  leaveWorkDir: (): void => {
+    leaveWorkDir(process.cwd());
+  },
 });
 
 /**
  * The server holds the stdin of a job open for as long as it lives and never writes to it: its end
  * means the server is gone (killed too, when it had no time to stop the job), so no job outlives it.
  */
-const exitWithTheServer = async ({ stdin, exit }: JobProcessIo): Promise<void> => {
+const exitWithTheServer = async ({ stdin, exit, leaveWorkDir }: JobProcessIo): Promise<void> => {
   const reader = stdin.getReader();
   while (!(await reader.read()).done) {
     // Nothing is ever written; only the end counts.
   }
+  leaveWorkDir?.();
   exit(EXIT_ORPHANED);
 };
 
