@@ -59,7 +59,7 @@ async function* pagesOf<TRow>(
 /**
  * A spreadsheet of rows, for a `DownloadResponse` (D135): written while it is sent, so the server
  * is never held by it and its memory does not grow with the rows. Check the number of rows before
- * (`exportRowLimit`): once sending started, a failure can only cut the connection, which the client
+ * (`assertExportable()`): once sending started, a failure can only cut the connection, which the client
  * sees as a broken download, not as a file that looks whole.
  */
 export const spreadsheetDownload = <TRow>(sheet: SpreadsheetExport<TRow>): Download => {
