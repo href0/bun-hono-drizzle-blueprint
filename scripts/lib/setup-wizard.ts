@@ -50,8 +50,8 @@ export const NO_PARTNER_WARNING = [
 /** Shown before the wizard removes the file storage; a separate Yes is asked after it. */
 export const NO_FILES_WARNING = [
   'WARNING — removing the file storage deletes from this project:',
-  '  src/core/files (contents on disk or S3, Excel and CSV export and import, the job runner), the files table',
-  '  with its repository, and the FILES_* settings.',
+  '  src/core/files (contents on disk or S3, Excel and CSV export and import, PDF, the job runner),',
+  '  the files table with its repository, and the FILES_* settings.',
   '  bun run feature:enable files brings it back later: docs/standards/project-setup.md §4.3.',
 ].join('\n');
 
@@ -155,7 +155,7 @@ const PARTNER_QUESTION: FeatureQuestion = {
 
 const FILES_QUESTION: FeatureQuestion = {
   title: 'File storage',
-  question: 'Store files (uploads on disk or S3, Excel/CSV export and import, heavy jobs)?',
+  question: 'Store files (uploads on disk or S3, Excel/CSV export and import, PDF, heavy jobs)?',
   warning: NO_FILES_WARNING,
   removal: 'Remove the file storage, with its export, import and jobs, from this project?',
 };

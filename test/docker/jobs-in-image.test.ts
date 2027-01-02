@@ -50,6 +50,25 @@ describe('jobs in the production image (D136)', () => {
     ]);
   });
 
+  it('a PDF is laid out in a process of its own, with the fonts of the image', async () => {
+    const path = join(tmpdir(), `jobs-in-image-${crypto.randomUUID()}.json`);
+    await Bun.write(path, JSON.stringify({ content: 'Pesanan Заказ', compress: false }));
+    const messages: Record<string, unknown>[] = [];
+    await runner.run({
+      job: 'write-pdf',
+      args: [path],
+      maxOutputBytes: 4 * MB,
+      onMessage: (message) => messages.push(message as Record<string, unknown>),
+    });
+    expect(messages.at(-1)).toEqual({ end: true, pages: 1 });
+    const pdf = Buffer.concat(
+      messages.slice(0, -1).map(({ chunk }) => Buffer.from(String(chunk), 'base64')),
+    ).toString('latin1');
+    expect(pdf.startsWith('%PDF-')).toBe(true);
+    // Its font is embedded, read from the pdfmake of the image (the subset is named after it).
+    expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+Roboto-Regular/);
+  });
+
   it.skipIf(process.platform !== 'linux')(
     'the malicious workbook is killed at its memory limit, not at its time',
     async () => {

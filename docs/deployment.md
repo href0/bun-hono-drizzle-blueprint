@@ -56,7 +56,7 @@ Saat start, log menyebut `File storage is ready`, atau sebuah peringatan beserta
 
 **Cadangan**: cadangkan database lebih dulu, baru isi berkas. Isi berkas tidak pernah berubah, jadi urutan itu menjamin setiap berkas yang dipakai sebuah data ada di cadangan. Jangan menjalankan `files:purge` (§5) di antara keduanya: isi unggahan yang belum dipakai bisa hilang dari cadangan, walau database masih menyebutnya. Pindah dari `disk` ke `s3`: salin isinya dengan nama yang sama (`aws s3 sync <folder> s3://<bucket>`), lalu ganti pengaturannya.
 
-**Memori untuk pekerjaan berat**: impor Excel dibaca di proses terpisah ([files.md](standards/files.md) §11). Setiap proses boleh memakai sampai `FILES_JOB_MAX_MEMORY_MB` (bawaan 256 MB), `FILES_JOB_CONCURRENCY` sekaligus (bawaan 2), jadi sediakan sekitar 512 MB di atas kebutuhan server sendiri. Batas itu dibaca dari Linux setiap 25 ms dan lonjakan di antaranya bisa melewatinya: pasang juga batas memori container (`docker run --memory`, `resources.limits.memory`). Proses itu menjalankan `src/`, jadi jalankan server dari image, bukan hanya dari hasil `bun run build`.
+**Memori untuk pekerjaan berat**: impor Excel dibaca, dan PDF dibuat, di proses terpisah ([files.md](standards/files.md) §11). Setiap proses boleh memakai sampai `FILES_JOB_MAX_MEMORY_MB` (bawaan 256 MB), `FILES_JOB_CONCURRENCY` sekaligus (bawaan 2), jadi sediakan sekitar 512 MB di atas kebutuhan server sendiri. Batas itu dibaca dari Linux setiap 25 ms dan lonjakan di antaranya bisa melewatinya: pasang juga batas memori container (`docker run --memory`, `resources.limits.memory`). Proses itu menjalankan `src/`, jadi jalankan server dari image, bukan hanya dari hasil `bun run build`.
 
 <!-- files:end -->
 ## 3. Urutan deploy

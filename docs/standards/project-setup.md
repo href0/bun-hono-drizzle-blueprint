@@ -58,7 +58,7 @@ Always look first: `--dry-run` (or the wizard's plan) prints every file it would
 | `--description "<text>"` | One line for `package.json` |
 | `--keep-examples` | Keep the example modules as a reference (the migrations then stay as they are) |
 | `--no-partner` | Remove the partner gateway (§4) — for a project that never accepts calls from partner systems |
-| `--no-files` | Remove the file storage (§4), with the Excel and CSV export and import and the runner of heavy jobs — for a project that never stores, exports or imports files |
+| `--no-files` | Remove the file storage (§4), with the Excel and CSV export and import, the PDF and the runner of heavy jobs — for a project that never stores, exports or imports files, nor makes a PDF |
 | `--dry-run` | Print the plan, change nothing |
 
 Both value forms work: `--title "API Gateway"` and `--title="API Gateway"`. An unknown option or a second name is refused with the usage.
@@ -90,7 +90,7 @@ A new option is added to `SETUP_USAGE` and classified in `SETUP_OPTION_COVERAGE`
 │  No
 ◇  Accept calls from partner systems (partner gateway: signed API keys, partner-credentials)?
 │  Yes
-◇  Store files (uploads on disk or S3, Excel/CSV export and import, heavy jobs)?
+◇  Store files (uploads on disk or S3, Excel/CSV export and import, PDF, heavy jobs)?
 │  Yes
 │
 ◇  Plan — nothing is changed yet ──────────────────────────────────╮
@@ -119,8 +119,8 @@ The wizard and the flags are one code path: the answers become the same argument
 
 ## 4. Optional features: partner gateway (`--no-partner`, D39), file storage (`--no-files`, D128)
 
-The partner gateway lets other systems call the API server-to-server with signed requests (signing v1). The file storage keeps the contents of files on disk or S3, and brings the Excel and CSV export and import and the runner of heavy jobs ([files.md](files.md)). <!-- files -->
-<!-- no-files: The partner gateway lets other systems call the API server-to-server with signed requests (signing v1). The file storage keeps the contents of files on disk or S3, and brings the Excel and CSV export and import and the runner of heavy jobs. -->
+The partner gateway lets other systems call the API server-to-server with signed requests (signing v1). The file storage keeps the contents of files on disk or S3, and brings the Excel and CSV export and import, the PDF and the runner of heavy jobs ([files.md](files.md)). <!-- files -->
+<!-- no-files: The partner gateway lets other systems call the API server-to-server with signed requests (signing v1). The file storage keeps the contents of files on disk or S3, and brings the Excel and CSV export and import, the PDF and the runner of heavy jobs. -->
 A project that never needs one can start without it. Both work the same way (§4.2, §4.3).
 
 ### 4.1 What the options remove

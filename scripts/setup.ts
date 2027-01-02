@@ -187,6 +187,7 @@ const EXAMPLE_MODULES: ExampleModule[] = [
       'src/modules/orders',
       'src/database/schema/domain/orders.schema.ts',
       'test/orders.e2e.test.ts',
+      'test/integration/orders-pdf.int.ts',
     ],
     lines: [
       { file: 'src/database/schema/domain/index.ts', line: "export * from './orders.schema';" },

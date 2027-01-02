@@ -125,7 +125,7 @@ describe('completeSetup (the wizard)', () => {
       'Description (one line for package.json; Enter to skip)',
       'Keep the example modules (orders, projects, demo-pay, user-posts) as a reference?',
       'Accept calls from partner systems (partner gateway: signed API keys, partner-credentials)?',
-      'Store files (uploads on disk or S3, Excel/CSV export and import, heavy jobs)?',
+      'Store files (uploads on disk or S3, Excel/CSV export and import, PDF, heavy jobs)?',
     ]);
     expect(session.placeholders.every((text) => text.startsWith('e.g. '))).toBe(true);
     expect(setupCommandOf(request)).toBe('bun run setup order-service --title="Order Service API"');

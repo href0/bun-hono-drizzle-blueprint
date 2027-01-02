@@ -15,6 +15,69 @@ import type {
 } from './orders.dto';
 import { orderItemNotFoundMessage, orderNotFoundMessage } from './orders.messages';
 import type { Order, OrderItem } from '../../database/schema';
+// files:start
+import { pdfDownload, type PdfDefinition } from '../../core/files';
+import type { Download } from '../../core/response';
+import type { OrderPdfQueryDto } from './orders.dto';
+
+/**
+ * The PDF of one order with its items: a table that repeats its header on every page it runs
+ * over, and the number of each page at its foot. Text of the order goes in as text, never as the
+ * source of an image: the job refuses a path or an address there.
+ */
+const orderPdfDefinition = (
+  order: Order,
+  items: readonly OrderItem[],
+  timeZone: string,
+): PdfDefinition => {
+  const createdAt = order.createdAt
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDateTime()
+    .toString({ smallestUnit: 'minute' })
+    .replace('T', ' ');
+  const total = items.reduce((sum, item) => sum + item.quantity, 0);
+  return {
+    info: { title: `Order ${order.code}` },
+    content: [
+      { text: `Order ${order.code}`, style: 'title' },
+      { text: `Created ${createdAt} (${timeZone})`, style: 'meta' },
+      ...(order.note === null ? [] : [{ text: order.note, style: 'note' }]),
+      {
+        table: {
+          headerRows: 1,
+          widths: ['auto', '*', 'auto'],
+          body: [
+            [
+              { text: 'No.', style: 'head' },
+              { text: 'Description', style: 'head' },
+              { text: 'Quantity', style: 'head', alignment: 'right' },
+            ],
+            ...items.map((item, index) => [
+              String(index + 1),
+              item.description,
+              { text: String(item.quantity), alignment: 'right' as const },
+            ]),
+            [
+              '',
+              { text: 'Total', bold: true },
+              { text: String(total), bold: true, alignment: 'right' },
+            ],
+          ],
+        },
+        layout: 'lightHorizontalLines',
+      },
+    ],
+    styles: {
+      title: { fontSize: 18, bold: true, margin: [0, 0, 0, 4] },
+      meta: { fontSize: 9, color: '#555555', margin: [0, 0, 0, 12] },
+      note: { margin: [0, 0, 0, 12] },
+      head: { bold: true },
+    },
+    defaultStyle: { fontSize: 10 },
+    footer: { text: 'Page {page} of {pages}', alignment: 'center', fontSize: 8 },
+  };
+};
+// files:end
 
 export class OrdersService {
   constructor(
@@ -77,6 +140,18 @@ export class OrdersService {
   async syncItems(headerId: string, dto: SyncOrderItemsDto): Promise<OrderItem[]> {
     return this.items.syncForParent(headerId, dto.items);
   }
+
+  // files:start
+  /** The order and its items as a PDF, made by a job (D136, D137): a 404 before any job starts. */
+  async orderPdf(id: string, query: OrderPdfQueryDto, request: Request): Promise<Download> {
+    const order = await this.getOrderById(id);
+    const items = await this.items.findAllForParent(id);
+    return pdfDownload(orderPdfDefinition(order, items, query.timezone), {
+      name: `order-${order.code}`,
+      request,
+    });
+  }
+  // files:end
 }
 
 export const ordersService = new OrdersService();

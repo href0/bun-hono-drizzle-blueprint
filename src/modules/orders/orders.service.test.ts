@@ -4,6 +4,9 @@ import { NotFoundError } from '../../core/errors';
 import { OrdersService } from './orders.service';
 import type { OrdersRepository, OrderItemsRepository } from './orders.repository';
 import type { Order, OrderItem } from '../../database/schema';
+// files:start
+import { pdfText } from '../../../test/helpers/pdf-text';
+// files:end
 
 const AT = Temporal.Instant.from('2026-10-05T03:00:00Z');
 const ORDER: Order = {
@@ -135,3 +138,57 @@ describe('OrdersService (Unit)', () => {
     await expect(service.deleteItem(ORDER.id, ITEM.id)).rejects.toThrow(NotFoundError);
   });
 });
+
+// files:start
+describe('OrdersService.orderPdf (D137)', () => {
+  const bytesOf = async (stream: ReadableStream<Uint8Array>): Promise<Uint8Array> =>
+    new Uint8Array(await new Response(stream).arrayBuffer());
+  const request = new Request('http://localhost/orders/x/pdf');
+
+  it('is the order with its items: a table over pages, its header on each, the pages numbered', async () => {
+    const items = Array.from({ length: 90 }, (_, index) => ({
+      ...ITEM,
+      description: `Widget ${String(index + 1)}`,
+      quantity: index + 1,
+    }));
+    const service = serviceWith(
+      { findById: async () => ({ ...ORDER, note: 'Kirim sebelum Jumat' }) },
+      { findAllForParent: async () => items },
+    );
+
+    const download = await service.orderPdf(ORDER.id, { timezone: 'Asia/Jakarta' }, request);
+
+    expect(download).toMatchObject({ contentType: 'application/pdf', fileName: 'order-ORD-1.pdf' });
+    const pages = await pdfText(await bytesOf(download.stream()));
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((page, index) => {
+      expect(page).toContain('No. Description Quantity');
+      expect(page).toContain(`Page ${String(index + 1)} of ${String(pages.length)}`);
+    });
+    expect(pages[0]).toContain('Order ORD-1');
+    // 03:00 UTC is 10:00 in Jakarta.
+    expect(pages[0]).toContain('Created 2026-10-05 10:00 (Asia/Jakarta)');
+    expect(pages[0]).toContain('Kirim sebelum Jumat');
+    const all = pages.join('\n');
+    expect(all).toContain('90 Widget 90 90');
+    expect(all).toContain(`Total ${String((90 * 91) / 2)}`);
+  });
+
+  it('is the 404 of the order before any job starts', async () => {
+    let itemsRead = false;
+    const service = serviceWith(
+      { findById: async () => null },
+      {
+        findAllForParent: async () => {
+          itemsRead = true;
+          return [];
+        },
+      },
+    );
+    await expect(service.orderPdf(ORDER.id, { timezone: 'UTC' }, request)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(itemsRead).toBe(false);
+  });
+});
+// files:end
