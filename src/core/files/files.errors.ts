@@ -110,8 +110,8 @@ export const FILE_ERRORS = defineErrorCodes({
   FILE_CLIENT_GONE: {
     type: 'BAD_REQUEST',
     meaning: {
-      id: 'Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim',
-      en: 'The client closed the connection before the file was made; nothing is sent',
+      id: 'Klien menutup koneksi sebelum jawabannya siap (PDF belum selesai dibuat, impor belum selesai dibaca); tidak ada yang dikirim atau disimpan',
+      en: 'The client closed the connection before the answer was ready (a PDF not made yet, an import not read yet); nothing is sent or saved',
     },
   },
   FILE_ALREADY_ATTACHED: {

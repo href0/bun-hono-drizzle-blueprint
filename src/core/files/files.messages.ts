@@ -38,8 +38,8 @@ export const FILE_MESSAGES = {
     en: 'The document is too large for the server to make. Make it smaller',
   },
   CLIENT_GONE: {
-    id: 'Koneksi ditutup sebelum berkas selesai dibuat',
-    en: 'The connection was closed before the file was made',
+    id: 'Koneksi ditutup sebelum jawabannya siap',
+    en: 'The connection was closed before the answer was ready',
   },
   IMPORT_NOT_WORKBOOK: {
     id: 'Yang bisa diimpor hanya buku kerja Excel (.xlsx)',

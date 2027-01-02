@@ -23805,6 +23805,7 @@
               }
             },
             "x-error-codes": [
+              "ERR_FILE_CLIENT_GONE",
               "ERR_FILE_IMPORT_HEADERS_MISMATCH",
               "ERR_FILE_IMPORT_INVALID_ROWS",
               "ERR_FILE_IMPORT_NOT_WORKBOOK",

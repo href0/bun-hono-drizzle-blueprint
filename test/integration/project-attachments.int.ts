@@ -168,6 +168,16 @@ describe('files attached to a project (D131)', () => {
     expect((await ada.raw(`/project-attachments/${id}/content`)).status).toBe(200);
   });
 
+  it('the files of a deleted project open no more, for its owner too, until it comes back', async () => {
+    const own = (await ada.call('POST', '/projects', { name: unique('files') })).data.id;
+    const { id } = (await attach(ada, await ada.upload(), own)).data;
+    expect((await ada.call('DELETE', `/projects/${own}`)).status).toBe(200);
+    expect((await ada.raw(`/project-attachments/${id}/content`)).status).toBe(404);
+    expect((await ada.call('POST', `/project-attachments/${id}/link`)).status).toBe(404);
+    expect((await ada.call('POST', `/projects/${own}/restore`)).status).toBe(200);
+    expect((await ada.raw(`/project-attachments/${id}/content`)).status).toBe(200);
+  });
+
   it('another user gets a 404 on every route; a deleted attachment keeps its file and comes back', async () => {
     const file = await ada.upload();
     const { id } = (await attach(ada, file)).data;

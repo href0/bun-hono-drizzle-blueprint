@@ -12,6 +12,11 @@ All notable changes to this boilerplate are documented in this file. The format 
 - `withoutIdleLimit(c, work)` (`src/core/files/job/idle-limit.ts`): a `GET` that waits for a job is no longer cut by Bun's 10 silent seconds while the job is in line or at work; the limit comes back for the answer.
 - Tests read a PDF back with another library, `unpdf` (a new dev dependency, with `@types/pdfmake`); `setup --no-files` removes the three packages.
 
+### Changed
+
+- An import whose client leaves while its workbook is read, after it arrived whole, answers `ERR_FILE_CLIENT_GONE` like a PDF, no longer `ERR_FILE_UPLOAD_INCOMPLETE`, which stays for a connection that ends during the upload; the code is in the contract of the example import route, and its meaning now names both cases. Nobody receives that answer: only the log changes.
+- `files.md` §11 says plainly that a job is given no secret but is no sandbox: it runs as the user of the server.
+
 ## [6.2.0] - 2027-01-01
 
 **MINOR.** The files feature reads Excel imports and runs heavy work in processes of its own: a workbook is read by a job without environment or database, with limits on time, memory and output, and the server keeps serving meanwhile. A project takes it without changing its own code or setting a variable: every new setting has a default, and there is no new migration. A project that started with `--no-files` gets none of it. The API contract of the platform only gains error codes (a safe change for `openapi:check`); the example `project-tasks` gains two routes.

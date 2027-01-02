@@ -2003,7 +2003,7 @@ Content-Disposition: attachment; filename="…"; filename*=UTF-8''…
 
 | Status | Code | Arti |
 |---|---|---|
-| 400 | `ERR_FILE_CLIENT_GONE` | Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim |
+| 400 | `ERR_FILE_CLIENT_GONE` | Klien menutup koneksi sebelum jawabannya siap (PDF belum selesai dibuat, impor belum selesai dibaca); tidak ada yang dikirim atau disimpan |
 | 400 | `ERR_FILE_PDF_TOO_LARGE` | PDF butuh memori, waktu, atau ukuran melebihi batas pekerjaan berat server (`FILES_JOB_*`): persempit isinya |
 | 400 | `ERR_INVALID_INPUT` | Input tidak memenuhi skema (lihat `details`) |
 | 400 | `ERR_NON_SNAKE_CASE_KEY` | Key body / query bukan snake_case (`field` = key seperti dikirim) |
@@ -2022,7 +2022,7 @@ Content-Disposition: attachment; filename="…"; filename*=UTF-8''…
 {
   "success": false,
   "status_code": 400,
-  "message": "Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim",
+  "message": "Klien menutup koneksi sebelum jawabannya siap (PDF belum selesai dibuat, impor belum selesai dibaca); tidak ada yang dikirim atau disimpan",
   "error": {
     "type": "BAD_REQUEST",
     "code": "ERR_FILE_CLIENT_GONE",

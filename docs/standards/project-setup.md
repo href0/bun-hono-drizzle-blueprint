@@ -125,7 +125,7 @@ A project that never needs one can start without it. Both work the same way (§4
 
 ### 4.1 What the options remove
 
-`--no-files` removes the `only` paths of the `files` entry in `FEATURES` (`src/core/files`, `src/database/files`, `src/modules/files`, the table `files`, the example `project-attachments`, its configuration and tests, the standard `files.md`), its marked regions (startup check, `Dockerfile`, compose, CI, documents) and the `FILES_*` settings. `--no-partner`:
+`--no-files` removes the `only` paths of the `files` entry in `FEATURES` (`src/core/files`, `src/database/files`, `src/modules/files`, the table `files`, its configuration and tests, `test/docker`, `scripts/purge-files.ts`, the standard `files.md`, the guide `files-guide.md`, `docs/api/files.md`), its examples (`project-attachments`, and the tests of the export, import and PDF routes; with `--keep-examples` those routes go from `project-tasks` and `orders` through their marked regions), its marked regions (startup check, `Dockerfile`, compose, CI, documents), the script `files:purge`, its packages (`hucre`, `pdfmake`, and for tests `read-excel-file`, `unpdf`, `@types/pdfmake`, also in `bun.lock`) and the `FILES_*` settings. `--no-partner`:
 
 | What | Where |
 |---|---|

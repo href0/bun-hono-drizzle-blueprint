@@ -77,7 +77,7 @@ The script also creates `.env.dev` from `.env.example` when missing (an old `.en
    A hit means a hardcoded identity that is missing from `IDENTITY_RULES` — fix the file now and tell the user so the rule can be added to the boilerplate.
 2. `bun install` (sync lockfile / install dependencies if `node_modules` is missing).
 3. `bun run typecheck && bun run lint && bun run test`.
-4. Without `--keep-examples`: `src/modules/orders`, `src/modules/projects`, `src/modules/payment-notifications`, `src/modules/user-posts`, `src/integrations/demo-pay` and `src/integrations/jsonplaceholder` are gone, `WEBHOOK_VENDORS` and `INTEGRATION_REGISTRY` are empty, and `drizzle/` holds a single `0000_*.sql` (the platform tables: users, auth_refresh_tokens, record_changes, partner_credentials, webhook_events, files). `src/modules/partner-gateway` stays (partners test their signing with its ping/echo) — with `--no-partner` it is gone too, with `partner_credentials`, and `git grep -il partner -- src test .env.example docs/api` prints nothing.
+4. Without `--keep-examples`: `src/modules/orders`, `src/modules/projects`, `src/modules/payment-notifications`, `src/modules/user-posts`, `src/integrations/demo-pay` and `src/integrations/jsonplaceholder` are gone, `WEBHOOK_VENDORS` and `INTEGRATION_REGISTRY` are empty, and `drizzle/` holds a single `0000_*.sql` (the platform tables: users, auth_refresh_tokens, record_changes, partner_credentials, webhook_events, and `files` unless `--no-files`). `src/modules/partner-gateway` stays (partners test their signing with its ping/echo) — with `--no-partner` it is gone too, with `partner_credentials`, and `git grep -il partner -- src test .env.example docs/api` prints nothing.
 
 ### 7. Git History (Optional — Ask, Never Assume)
 

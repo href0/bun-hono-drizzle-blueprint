@@ -208,8 +208,9 @@ const refused = (reason: 'resource' | 'definition', err: unknown): WritePdfMessa
 /**
  * Runs in a job's own process (D136, D137): makes the PDF of the definition in the JSON file at
  * `args[0]` with `pdfmake`, and sends it in pieces of base64, then its end. It opens no file but
- * its fonts and pdfkit's data, and no address (pdfmake's policies, then `guardReads()`): an image, an attachment or an SVG that points to one is refused, not
- * followed. An image of its own goes in the definition as a `data:` URL.
+ * its fonts and pdfkit's data, and no address (pdfmake's policies, then `guardReads()`): an
+ * image, an attachment or an SVG that points to one is refused, not followed. An image of its
+ * own goes in the definition as a `data:` URL.
  */
 export const writePdfJob: Job = async ([definitionPath], emit) => {
   const send = (message: WritePdfMessage): Promise<void> => emit(message);

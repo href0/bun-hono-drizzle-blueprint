@@ -8,7 +8,7 @@ import { UsersRepository } from '../../src/modules/users/users.repository';
 import { asActor, unique } from '../helpers/integration';
 
 /**
- * Example module — the tasks of a project as Excel or CSV (wave 4 step 4, D135), through
+ * Example module — the tasks of a project as Excel or CSV (D135), through
  * createApp() on a real PostgreSQL. The body is read after the handler returned, as a server sends
  * it: the scope of the owner (D107) must still hold for every page.
  * Removed with the projects, or with the files, by `bun run setup <name>`.

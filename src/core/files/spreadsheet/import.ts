@@ -13,7 +13,6 @@ import {
 } from '../files.messages';
 import { jobsBusy } from '../job/job-errors';
 import { JobFailure, jobRunner, type JobRunner } from '../job/job-runner';
-import { uploadIncomplete } from '../upload/upload-errors';
 import type { ColumnKind } from './cells';
 import { SPREADSHEET_CONTENT_TYPES } from './export';
 import { convertCell } from './import-cells';
@@ -94,7 +93,8 @@ const failureOf = (failure: JobFailure): Error => {
         code: FILE_ERRORS.FILE_IMPORT_UNREADABLE,
       });
     case 'abandoned':
-      return uploadIncomplete();
+      // The workbook arrived whole: the client left while it was being read (as for a PDF).
+      return new BadRequestError(FILE_MESSAGES.CLIENT_GONE, { code: FILE_ERRORS.FILE_CLIENT_GONE });
     case 'stopped':
       // The server is going away: another one, or this one started again, takes it.
       return jobsBusy(STOPPED_RETRY_AFTER_SECONDS);
