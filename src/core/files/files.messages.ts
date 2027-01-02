@@ -33,6 +33,14 @@ export const FILE_MESSAGES = {
     id: 'Server sedang mengerjakan banyak pekerjaan berat. Coba lagi beberapa saat lagi',
     en: 'The server is busy with many heavy jobs. Try again in a moment',
   },
+  PDF_TOO_LARGE: {
+    id: 'Dokumen terlalu besar untuk dibuat server. Persempit isinya',
+    en: 'The document is too large for the server to make. Make it smaller',
+  },
+  CLIENT_GONE: {
+    id: 'Koneksi ditutup sebelum berkas selesai dibuat',
+    en: 'The connection was closed before the file was made',
+  },
   IMPORT_NOT_WORKBOOK: {
     id: 'Yang bisa diimpor hanya buku kerja Excel (.xlsx)',
     en: 'Only an Excel workbook (.xlsx) can be imported',

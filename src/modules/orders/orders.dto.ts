@@ -6,6 +6,9 @@ import {
   strictListQuery,
 } from '../../core/dto/list-query.dto';
 import { isoInstant } from '../../core/openapi';
+// files:start
+import { timeZoneField } from '../../core/dto/datetime.dto';
+// files:end
 
 export const createOrderSchema = z.object({
   code: z.string().min(1, 'Code is required').max(50),
@@ -39,6 +42,17 @@ export const orderListQuerySchema = strictListQuery(
 );
 
 export type OrderListQueryDto = z.infer<typeof orderListQuerySchema>;
+
+// files:start
+/** `?timezone=`: the zone the time of the order is written in; a PDF has none of its own. */
+export const orderPdfQuerySchema = z.object({
+  timezone: timeZoneField.default('UTC').meta({
+    description: 'The zone the time of the order is written in (IANA name)',
+  }),
+});
+
+export type OrderPdfQueryDto = z.infer<typeof orderPdfQuerySchema>;
+// files:end
 
 const orderItemFields = z.object({
   description: z.string().min(1, 'Description is required').max(255),

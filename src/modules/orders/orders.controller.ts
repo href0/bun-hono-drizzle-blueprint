@@ -22,6 +22,11 @@ import type {
   UpdateOrderItemDto,
 } from './orders.dto';
 import { ORDER_MESSAGES } from './orders.messages';
+// files:start
+import { withoutIdleLimit } from '../../core/files';
+import { DownloadResponse } from '../../core/response';
+import type { OrderPdfQueryDto } from './orders.dto';
+// files:end
 
 export class OrdersController {
   constructor(private readonly service: OrdersService = ordersService) {}
@@ -93,6 +98,16 @@ export class OrdersController {
     await this.service.deleteItem(id, childId);
     return new ApiResponse(null, ORDER_MESSAGES.ITEM_DELETED, 200);
   });
+
+  // files:start
+  /** A `GET` that waits for a job: without Bun's idle limit while it does (`withoutIdleLimit()`). */
+  pdf = asyncHandler(async (c) => {
+    const { id } = getValidatedParams<UuidParamDto>(c);
+    const query = getValidatedQuery<OrderPdfQueryDto>(c);
+    const download = await withoutIdleLimit(c, () => this.service.orderPdf(id, query, c.req.raw));
+    return new DownloadResponse(download);
+  });
+  // files:end
 
   syncItems = asyncHandler(async (c) => {
     const { id } = getValidatedParams<UuidParamDto>(c);

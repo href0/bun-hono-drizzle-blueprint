@@ -16,6 +16,7 @@
 | `PUT /api/v1/orders/{id}/items` | Replace a order's item list (update kept ids, add new, delete missing) |
 | `PATCH /api/v1/orders/{id}/items/{childId}` | Update an item (only the given fields) |
 | `DELETE /api/v1/orders/{id}/items/{childId}` | Delete an item |
+| `GET /api/v1/orders/{id}/pdf` | Download a order with its items as a PDF |
 | `POST /api/v1/orders/{id}/restore` | Restore a soft-deleted order |
 
 ## `GET /api/v1/orders`
@@ -1943,6 +1944,202 @@ Pesan: `Item berhasil dihapus` (en: `Item deleted successfully`)
   "error": {
     "type": "INTERNAL_SERVER_ERROR",
     "code": "ERR_INTERNAL",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+## `GET /api/v1/orders/{id}/pdf`
+
+**Download a order with its items as a PDF**
+
+A file, not JSON: the items in a table that repeats its header on every page, each page numbered. Made by a heavy job (`FILES_JOB_*`) before the answer starts, so a full line is a 503 with `Retry-After`.
+
+- Access token: `Authorization: Bearer <access_token>`
+- Hanya: permission `orders.read`
+
+**Path parameter**
+
+| Nama | Tipe | Wajib | Aturan / keterangan |
+|---|---|---|---|
+| `id` | string (uuid) | ya |  |
+
+**Query**
+
+| Nama | Tipe | Wajib | Aturan / keterangan |
+|---|---|---|---|
+| `timezone` | string | tidak | default `"UTC"`; The zone the time of the order is written in (IANA name) |
+
+**Header**
+
+| Nama | Tipe | Wajib | Aturan / keterangan |
+|---|---|---|---|
+| `Accept-Language` | string | tidak | Language of response messages: id \| en (q-values honoured; unsupported or missing = DEFAULT_LOCALE). |
+| `X-Request-ID` | string | tidak | pola `^[A-Za-z0-9._:-]{1,128}$`; Correlation id, echoed back and written to every log line. Missing or not matching the pattern = a UUID v7 is generated. |
+
+**Contoh request**
+
+```http
+GET /api/v1/orders/0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e/pdf
+Authorization: Bearer <access_token>
+```
+
+**200 — The PDF**
+
+Isi berkas, bukan JSON: `application/pdf`
+
+```http
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="…"; filename*=UTF-8''…
+
+<isi berkas>
+```
+
+**Error**
+
+| Status | Code | Arti |
+|---|---|---|
+| 400 | `ERR_FILE_CLIENT_GONE` | Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim |
+| 400 | `ERR_FILE_PDF_TOO_LARGE` | PDF butuh memori, waktu, atau ukuran melebihi batas pekerjaan berat server (`FILES_JOB_*`): persempit isinya |
+| 400 | `ERR_INVALID_INPUT` | Input tidak memenuhi skema (lihat `details`) |
+| 400 | `ERR_NON_SNAKE_CASE_KEY` | Key body / query bukan snake_case (`field` = key seperti dikirim) |
+| 401 | `ERR_AUTH_TOKEN_EXPIRED` | Access token kedaluwarsa: refresh lalu ulangi |
+| 401 | `ERR_AUTH_TOKEN_INVALID` | Access token tidak valid |
+| 401 | `ERR_UNAUTHORIZED` | Header `Authorization: Bearer` tidak ada |
+| 403 | `ERR_PERMISSION_FORBIDDEN` | Pengguna tidak memiliki permission yang dibutuhkan endpoint ini |
+| 404 | `ERR_NOT_FOUND` | Data tidak ditemukan |
+| 429 | `ERR_RATE_LIMITED` | Batas request terlampaui: tunggu `Retry-After` detik |
+| 500 | `ERR_INTERNAL` | Error tak terduga di server (detail tidak pernah dikirim) |
+| 503 | `ERR_FILE_JOBS_BUSY` | Terlalu banyak pekerjaan berat (misalnya impor) sedang berjalan: tunggu `Retry-After` detik, lalu kirim lagi |
+
+<details><summary>Contoh 400</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 400,
+  "message": "Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim",
+  "error": {
+    "type": "BAD_REQUEST",
+    "code": "ERR_FILE_CLIENT_GONE",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 401</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 401,
+  "message": "Access token kedaluwarsa: refresh lalu ulangi",
+  "error": {
+    "type": "UNAUTHORIZED",
+    "code": "ERR_AUTH_TOKEN_EXPIRED",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 403</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 403,
+  "message": "Pengguna tidak memiliki permission yang dibutuhkan endpoint ini",
+  "error": {
+    "type": "FORBIDDEN",
+    "code": "ERR_PERMISSION_FORBIDDEN",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 404</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 404,
+  "message": "Data tidak ditemukan",
+  "error": {
+    "type": "NOT_FOUND",
+    "code": "ERR_NOT_FOUND",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 429</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 429,
+  "message": "Batas request terlampaui: tunggu `Retry-After` detik",
+  "error": {
+    "type": "TOO_MANY_REQUESTS",
+    "code": "ERR_RATE_LIMITED",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 500</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 500,
+  "message": "Error tak terduga di server (detail tidak pernah dikirim)",
+  "error": {
+    "type": "INTERNAL_SERVER_ERROR",
+    "code": "ERR_INTERNAL",
+    "origin": "APP"
+  },
+  "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+</details>
+
+<details><summary>Contoh 503</summary>
+
+```json
+{
+  "success": false,
+  "status_code": 503,
+  "message": "Terlalu banyak pekerjaan berat (misalnya impor) sedang berjalan: tunggu `Retry-After` detik, lalu kirim lagi",
+  "error": {
+    "type": "SERVICE_UNAVAILABLE",
+    "code": "ERR_FILE_JOBS_BUSY",
     "origin": "APP"
   },
   "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",

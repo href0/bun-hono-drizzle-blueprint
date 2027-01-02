@@ -38,6 +38,14 @@ const service: Partial<OrdersService> = {
   updateItem: async () => ITEM,
   deleteItem: async () => undefined,
   syncItems: async () => [ITEM],
+  // files:start
+  orderPdf: async (id, query, request) => ({
+    contentType: 'application/pdf',
+    fileName: `order-${id}-${query.timezone}-${new URL(request.url).pathname}.pdf`,
+    disposition: 'attachment',
+    stream: () => new Blob(['%PDF-']).stream(),
+  }),
+  // files:end
 };
 
 const controller = new OrdersController(service as OrdersService);
@@ -82,3 +90,26 @@ describe('OrdersController (Unit)', () => {
     expect((await call('syncItems', { ...params, validatedBody: { items: [] } })).status).toBe(200);
   });
 });
+
+// files:start
+describe('OrdersController files', () => {
+  it('answers the PDF of the service as a file, for the order and zone asked', async () => {
+    const raw = new Request('http://localhost/orders/x/pdf');
+    const headers = new Map<string, string>();
+    const context = {
+      ...contextWith({ ...params, validatedQuery: { timezone: 'Asia/Jakarta' } }),
+      req: { raw },
+      header: (name: string, value: string) => headers.set(name, value),
+      body: (stream: ReadableStream<Uint8Array>, status: number) =>
+        new Response(stream, { status }),
+    };
+    const response = (await (controller.pdf as any)(context, next)) as Response;
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('%PDF-');
+    expect(headers.get('Content-Type')).toBe('application/pdf');
+    expect(headers.get('Content-Disposition')).toContain(
+      encodeURIComponent(`order-${ORDER.id}-Asia/Jakarta-/orders/x/pdf.pdf`),
+    );
+  });
+});
+// files:end

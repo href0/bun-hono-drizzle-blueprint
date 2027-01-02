@@ -121,7 +121,27 @@ async function importTasks(projectId: string, file: File, accessToken: string) {
 - Angka di kolom teks disimpan sebagai teksnya (`0012` yang diubah Excel menjadi `12` tetap `12`). Format sel sebagai *Text* di Excel bila angka nol di depan penting.
 - Impor dikerjakan bergantian untuk semua pengguna. Server yang antreannya penuh menjawab 503 dengan `Retry-After`: tunggu, lalu kirim lagi.
 
-## 5. Kode error
+## 5. PDF
+
+Contoh `orders` menjawab satu pesanan beserta itemnya sebagai PDF: `GET /api/v1/orders/:id/pdf?timezone=Asia/Jakarta`. Seperti ekspor, route ini butuh access token, jadi unduh dengan `fetch`:
+
+```typescript
+async function openOrderPdf(orderId: string, accessToken: string) {
+  const res = await fetch(`${API}/api/v1/orders/${orderId}/pdf?timezone=Asia/Jakarta`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw await res.json(); // 404, 400 ERR_FILE_PDF_TOO_LARGE, 503 ERR_FILE_JOBS_BUSY
+  const url = URL.createObjectURL(await res.blob());
+  window.open(url); // atau <a download>, seperti ekspor
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+```
+
+- PDF dibuat utuh di server sebelum jawabannya dikirim, biasanya di bawah satu detik. Tampilkan tanda tunggu selama itu.
+- `timezone` menentukan jam di dokumen, karena PDF tidak punya zona waktu. Tanpa itu, jamnya UTC.
+- Server yang sedang sibuk dengan pekerjaan berat menjawab 503 `ERR_FILE_JOBS_BUSY` dengan header `Retry-After`: tunggu sekian detik, lalu minta lagi.
+
+## 6. Kode error
 
 | Kode | Status | Yang dilakukan |
 |---|---|---|
@@ -140,7 +160,9 @@ async function importTasks(projectId: string, file: File, accessToken: string) {
 | `ERR_FILE_IMPORT_UNREADABLE` | 400 | Buku kerja rusak, dilindungi kata sandi, atau terlalu berat: simpan ulang sebagai `.xlsx` atau bagi isinya |
 | `ERR_FILE_LINK_INVALID` | 403 | Tautan kedaluwarsa atau berubah: minta tautan baru |
 | `ERR_FILE_IMAGES_BUSY` | 503 | Tunggu selama header `Retry-After` (detik), lalu unggah lagi |
-| `ERR_FILE_JOBS_BUSY` | 503 | Tunggu selama header `Retry-After` (detik), lalu kirim impor lagi |
+| `ERR_FILE_PDF_TOO_LARGE` | 400 | Dokumen terlalu besar untuk dibuat server: persempit isinya |
+| `ERR_FILE_CLIENT_GONE` | 400 | Tidak pernah sampai: dijawab pada koneksi yang sudah ditutup klien sendiri |
+| `ERR_FILE_JOBS_BUSY` | 503 | Tunggu selama header `Retry-After` (detik), lalu kirim impor atau minta PDF lagi |
 | `ERR_FILE_STORAGE_UNAVAILABLE` | 503 | Gangguan di server: coba lagi nanti |
 
 Tautan S3 yang kedaluwarsa dijawab oleh S3 sendiri (403, XML), bukan dengan kode di atas. Di keduanya tindakannya sama: minta tautan baru.

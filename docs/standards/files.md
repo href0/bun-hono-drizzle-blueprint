@@ -1,6 +1,6 @@
 # Files
 
-Read this file when: storing, reading or sending the content of a file, attaching a file to a record, configuring where files are kept, exporting or importing a list as Excel or CSV, or running heavy work in a process of its own. Frontend-facing guide: [docs/files-guide.md](../files-guide.md).
+Read this file when: storing, reading or sending the content of a file, attaching a file to a record, configuring where files are kept, exporting or importing a list as Excel or CSV, making a PDF, or running heavy work in a process of its own. Frontend-facing guide: [docs/files-guide.md](../files-guide.md).
 
 ---
 
@@ -17,6 +17,7 @@ Files are an optional feature (D128): `bun run setup --no-files` removes it, `bu
 | Exporting a list as Excel or CSV | `spreadsheetDownload()`, `src/core/files/spreadsheet/`, example `project-tasks` (§9) |
 | Importing rows from Excel, its template | `readSpreadsheetImport()`, `importTemplateDownload()`, example `project-tasks` (§10) |
 | Heavy work in a process of its own | `JobRunner`, `src/core/files/job/` (§11) |
+| Making a PDF | `pdfDownload()`, `src/core/files/pdf/`, example `orders` (§12) |
 | Where contents are kept | `FILES_*`, `src/config/files.config.ts` (§3) |
 
 ## 1. Storage
@@ -231,8 +232,42 @@ await jobRunner.run({
 - **One process per job**, `bun src/core/files/job/job-child.ts <job> <args…>`, started in some 15 to 30 ms. It gets **no environment variable**, so no secret and no database, and starts in an empty folder of its own (0700, removed after it, or by the job itself when its server dies) with `--no-env-file`, because Bun reads `bunfig.toml` and `.env` from its working folder even without variables: one planted in a shared `/tmp` would run code in every job. It sends messages, one line of JSON each, on its stdout. It needs the sources next to the server, as the image has them; `bun run build` alone is no server for it (every job is then a crash, logged as `The entry of a job is missing`).
 - **Limits** (`FILES_JOB_*`): `FILES_JOB_CONCURRENCY` at once (default 2) and `FILES_JOB_QUEUE_LENGTH` waiting (20); the next one is a 503 `ERR_FILE_JOBS_BUSY` with `Retry-After`. A job is killed (`SIGKILL`) after `FILES_JOB_TIMEOUT_SECONDS` (30), above `FILES_JOB_MAX_MEMORY_MB` of resident memory (256), and when it writes more than `maxOutputBytes`. Each may take that memory, so the server needs `FILES_JOB_CONCURRENCY` × `FILES_JOB_MAX_MEMORY_MB` beside its own.
 - **The memory is read from Linux every 25 ms** (`/proc/<pid>/status`), Alpine included. A peak between two reads can pass it (measured up to 290 MB of 256 MB), so the container needs a memory limit of its own too. On macOS and Windows there is no such file: the server says so once in the log, and the other limits still hold.
-- **The request waits for it** when it has a body: once that has arrived, Bun's 10 silent seconds no longer end it (measured on Bun 1.5.0: answered after 25 s), so an import waits as long as the runner allows, while a client silent in the middle of its upload is still cut. A request without a body (a `GET`, an empty `POST`) is cut after 10 s: a route that runs a job from one lifts that with `server.timeout(c.req.raw, 0)` (Bun's server is Hono's `c.env`) or keeps the job under 10 s.
+- **The request waits for it** when it has a body: once that has arrived, Bun's 10 silent seconds no longer end it (measured on Bun 1.5.0: answered after 25 s), so an import waits as long as the runner allows, while a client silent in the middle of its upload is still cut. A request without a body (a `GET`, an empty `POST`) is cut after 10 s: a handler that runs a job from one wraps it in `withoutIdleLimit(c, …)`, which lifts the limit while the job is in line or at work and gives it back for the answer (`server.timeout()` of Bun's server, Hono's `c.env`; Bun checks it every 4 s or so). It gives back Bun's default of 10 s: a server started with another `idleTimeout` changes the constant beside it.
 - **No job outlives its request or its server**: a client that goes away ends its job (and leaves the line), the shutdown kills every running one (D85, `stopAll()` in `src/index.ts`), and a job whose server is killed ends by itself, because the server holds its stdin open and never writes to it. It notices once its own event loop turns, so a job that computes for long without waiting ends only then (measured: 1.6 s for the malicious workbook); its memory is then no longer watched, which is one more reason for a limit on the container.
 - **A message is parsed on the event loop of the server**, so `maxLineBytes` keeps one short: a line of 30 MB holds the server for some 170 ms.
 - **How it ended** is a `JobFailure` with its `reason`: `memory`, `time` and `output` are logged as a warning with the job, its time and its peak memory; `crashed` (the job threw, exited with another code, or wrote anything but JSON) as an error with the end of its stderr (`Job ended with an error`, or `Job wrote something other than a line of JSON`). The caller turns them into its answer: the import into the 400 of §10, a crash into a 500. `abandoned` and `stopped` are logged as info. A job that ends well without its last message (the import wants `{ end: true }`) counts as a crash too: rows may be missing.
 - **A new job** is a function `(args, emit) => Promise<void>` in a file that imports nothing of the server (no configuration, no database: they are not there in its process), with its entry in `JOBS`. What it refuses to do is a message, not a throw, so that the server can tell a bad file from a broken job.
+
+## 12. Making a PDF
+
+A module can answer a record as a PDF, laid out by `pdfmake` 0.3.16 (D137) in a job of its own (§11), so the server keeps serving while it is made. In the service of the module (example `orders`, `GET /orders/:id/pdf`):
+
+```typescript
+async orderPdf(id: string, query: OrderPdfQueryDto, request: Request): Promise<Download> {
+  const order = await this.getOrderById(id); // the 404 before any job starts
+  const items = await this.items.findAllForParent(id);
+  return pdfDownload(orderPdfDefinition(order, items, query.timezone), {
+    name: `order-${order.code}`, // `.pdf` is added
+    request, // a client that goes away ends the job
+  });
+}
+
+// controller: a GET that waits for a job, without Bun's idle limit while it does
+pdf = asyncHandler(async (c) => {
+  const { id } = getValidatedParams<UuidParamDto>(c);
+  const query = getValidatedQuery<OrderPdfQueryDto>(c);
+  return new DownloadResponse(
+    await withoutIdleLimit(c, () => this.service.orderPdf(id, query, c.req.raw)),
+  );
+});
+```
+
+The route documents `response: { file: { contentTypes: [PDF_CONTENT_TYPE] } }` and its errors: `ERR_FILE_PDF_TOO_LARGE` and `ERR_FILE_CLIENT_GONE` (400), `ERR_FILE_JOBS_BUSY` (503). It is read with the permission of reading the record, under its scope (D107).
+
+- **The definition is pdfmake's own, as data** (`PdfDefinition`): `content`, `styles`, `defaultStyle`, page size, orientation and margins, `info`, `language`. It travels to the job as JSON in a file of the server's own (a folder of mode 0700, removed afterwards), so a function in it is dropped on the way. A table repeats its first `headerRows` on every page it runs over. `header` and `footer` are one line each, in which `{page}` and `{pages}` stand for the number of the page and how many there are.
+- **One font, Roboto**, as the locked version of `pdfmake` brings it (`node_modules/pdfmake/fonts/Roboto/`, in the image too), never downloaded: Latin, Greek, Cyrillic and Vietnamese, regular, bold, italic. Another script (Arabic, CJK) needs a font of its own next to these, in the same list (`write-pdf-job.ts`).
+- **It opens no file and no address** of the definition: pdfmake's access policies allow its fonts alone, so an image, an attachment, an embedded file or an image inside an SVG that points to a path, a `file:` URL or an address is refused, not followed, and nothing is fetched. Those policies check text only and let every `data:` URL through, and pdfkit opens what else it is handed (a number as a file descriptor, a `data:` URL that is not its base64 as a path). So while it lays out, the job replaces the readers of `node:fs` that pdfmake and pdfkit use (`readFileSync`, `statSync`, `open`, `createReadStream`, … and `fs.promises`) and `fetch` with ones that open its fonts and pdfkit's own data (`node_modules/pdfkit/js/data/`, the colour profile of PDF/A) and nothing else, whatever the definition names; they are put back afterwards. The empty working folder of the job is the guard behind that. An image goes in as a base64 `data:` URL. Data of a record goes in as text, never as the source of an image. Such a definition is a mistake of the code: a 500, logged as `PDF definition points to a file or an address: refused` with what was refused. A definition pdfmake cannot lay out (an unknown font, a broken table) is a 500 too, logged as `PDF definition refused by pdfmake`.
+- **Made whole before the answer starts**: the job sends the PDF in pieces of 48 KB (base64, one line of JSON each), the server joins them in memory and then sends the file (`inline` when asked, `attachment` by default). A failure is therefore still an answer of its own, and the size is bounded: 20 MB by default (`maxBytes`, counted on the bytes as they arrive; the job ends there). Memory, time or size beyond the limits of a job is `ERR_FILE_PDF_TOO_LARGE`, a 400 like the import's, although the client cannot change the record: a project whose documents may pass those limits raises `FILES_JOB_*` or `maxBytes`, or splits the document. A full line is `ERR_FILE_JOBS_BUSY` with `Retry-After`.
+- **The definition waits in a temporary folder** (`pdf-…`, mode 0700, its file 0600) while the job is in line or at work, and it holds the data of the record. A server killed meanwhile leaves it behind: delete `pdf-*` in the temporary folder once no server runs, as the `upload-*` of §5.
+- **Measured** (cloud computer, Linux, Bun 1.5.0; from the call to the last byte, the start of the job included): one row 0.16 s (the job loads pdfmake and its fonts), 1,000 rows 0.3 s and 114 KB, 4,000 rows 0.6 s, 10,000 rows 1.3 s and 1 MB. The server was held 6 ms at most meanwhile; a test holds it to less than 50 ms for 4,000 rows.
+- **Tests read the text back** with another library (`unpdf`, Mozilla's pdf.js; `test/helpers/pdf-text.ts`), page by page, not only the size of the file.

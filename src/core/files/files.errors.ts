@@ -100,6 +100,20 @@ export const FILE_ERRORS = defineErrorCodes({
       en: 'Some rows are wrong, named by their cell in `details` (at most 100); nothing was stored',
     },
   },
+  FILE_PDF_TOO_LARGE: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'PDF butuh memori, waktu, atau ukuran melebihi batas pekerjaan berat server (`FILES_JOB_*`): persempit isinya',
+      en: 'The PDF needs more memory, time or size than the server gives a heavy job (`FILES_JOB_*`): make it smaller',
+    },
+  },
+  FILE_CLIENT_GONE: {
+    type: 'BAD_REQUEST',
+    meaning: {
+      id: 'Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim',
+      en: 'The client closed the connection before the file was made; nothing is sent',
+    },
+  },
   FILE_ALREADY_ATTACHED: {
     type: 'CONFLICT',
     meaning: {

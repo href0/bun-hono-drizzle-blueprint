@@ -48,7 +48,7 @@ src/
 │   ├── context/                 # RequestContext (AsyncLocalStorage): requestId, actor, locale, clientIp
 │   ├── dto/                     # Shared request schemas: common.dto.ts (uuidParamSchema, paginationQuerySchema, emailField), datetime.dto.ts, decimal.dto.ts (decimalField), list-query.dto.ts (sort, q, filters of a list — http-contract.md §8), cursor-query.dto.ts (the same with a cursor, D120)
 │   ├── errors/                  # ApiError hierarchy + APP_ERROR_CODES (error-codes.ts) + ERROR_CATALOG (status, type, meaning per code) + error-registry.ts (defineErrorCodes(): the codes of a module, D101)
-│   ├── files/                   # Contents of files, a feature of its own (D128): FileStorage on disk or S3, newStorageKey(), the check at startup; upload/ receives a file and checks its content; storage/file-link.ts signs the links of the disk, storage/s3-link.ts those of S3; spreadsheet/ writes an export as XLSX or CSV and reads an import with its template; job/ runs heavy jobs in processes of their own (JobRunner, D136); work-queue.ts: the line of the images and of the jobs (files.md) <!-- files -->
+│   ├── files/                   # Contents of files, a feature of its own (D128): FileStorage on disk or S3, newStorageKey(), the check at startup; upload/ receives a file and checks its content; storage/file-link.ts signs the links of the disk, storage/s3-link.ts those of S3; spreadsheet/ writes an export as XLSX or CSV and reads an import with its template; pdf/ makes a PDF in a job (pdfDownload(), D137); job/ runs heavy jobs in processes of their own (JobRunner, D136) and withoutIdleLimit() lets a GET wait for one; work-queue.ts: the line of the images and of the jobs (files.md) <!-- files -->
 │   ├── http/                    # HttpClientService (keep-alive pool, required timeout, X-Request-ID, vendor masking), vendor-body.ts (vendor body redaction for logs), access-token-cache.ts (single-flight vendor token)
 │   ├── i18n/                    # LocalizedMessage, translate(), I18N_MESSAGES (cross-cutting messages)
 │   ├── lifecycle/               # graceful-shutdown.ts: running requests finish within a limit, then the resources close (D85)
@@ -134,6 +134,7 @@ test/
 │   ├── upload-folder.ts         # ownUploadFolder(): a temporary folder of the calling tests, where only their uploads are <!-- files -->
 │   ├── killed-upload.ts         # killedUpload(): an upload whose server is killed, in a process of its own <!-- files -->
 │   ├── misbehaving-jobs.ts      # jobs that hang, grow, flood or crash, for the tests of JobRunner; also a server to be killed <!-- files -->
+│   ├── pdf-text.ts              # pdfText(): the text of each page of a PDF, read back by pdf.js (unpdf) <!-- files -->
 │   └── partner-signing-vectors.ts # published signing vectors of the partner gateway <!-- partner -->
 ├── docker/jobs-in-image.test.ts # the job runner inside the production image (Alpine), run there by the CI job `docker` <!-- files -->
 ├── integration/                 # bun run test:int: setup.ts (preload: disposable DB, migrations, fixtures) + data-layer, error-log, scripts, migrate, shutdown, startup, redis, auth, rbac, projects (example), … (*.int.ts)
@@ -141,6 +142,7 @@ test/
 │   ├── project-attachments.int.ts # example: files attached to a project, by two users and at the same moment <!-- files -->
 │   ├── project-tasks-export.int.ts # example: the tasks of a project as Excel and CSV, in pages, under the scope of the owner <!-- files -->
 │   ├── project-tasks-import.int.ts # example: the template, filled in and sent back; wrong rows store nothing; the malicious workbook <!-- files -->
+│   ├── orders-pdf.int.ts        # example: an order with its items as a PDF over pages, read back <!-- files -->
 │   └── partner.int.ts           # the partner gateway against a real database and Redis <!-- partner -->
 ├── *.e2e.test.ts                # health, auth, users, orders (example), vendor-webhooks, openapi, platform, default-deny, route-permissions (R89), rbac + rbac-user-access (RBAC admin API), outbound, list-query (every paginated list follows http-contract.md §8), validation-behaviour (built-in messages and UUIDs a client sees), …
 ├── extension-points.test.ts     # A project adds its own error codes, configuration, inbound channel, webhook vendor, cache prefix, public routes and tables without editing src/core, on the real pipeline (D101–D106)

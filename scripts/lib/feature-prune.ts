@@ -84,7 +84,7 @@ export const FEATURES = {
     name: 'files',
     label: 'file storage',
     trace:
-      '\\bFILES_|TEST_S3_|(core|config|database)/files\\b|files\\.(config|schema|repository)|FileStorage|storage[_-]?key|StoredFile|modules/files\\b|FILE_(ERRORS|LINK_PATH|MESSAGES|PERMISSIONS|TYPES)\\b|FILES_PUBLIC|files:purge|purge-files|files-guide|filesRouter|[pP]roject-?[aA]ttachments?',
+      '\\bFILES_|TEST_S3_|(core|config|database)/files\\b|files\\.(config|schema|repository)|FileStorage|storage[_-]?key|StoredFile|modules/files\\b|FILE_(ERRORS|LINK_PATH|MESSAGES|PERMISSIONS|TYPES)\\b|FILES_PUBLIC|files:purge|purge-files|files-guide|filesRouter|[pP]roject-?[aA]ttachments?|pdfDownload|PdfDefinition|PDF_CONTENT_TYPE|withoutIdleLimit|orderPdf|orders-pdf|pdf-text',
     only: [
       'src/config/files.config.ts',
       'src/config/files.config.test.ts',
@@ -99,6 +99,7 @@ export const FEATURES = {
       'test/helpers/upload-folder.ts',
       'test/helpers/killed-upload.ts',
       'test/helpers/misbehaving-jobs.ts',
+      'test/helpers/pdf-text.ts',
       'test/files.e2e.test.ts',
       'test/docker',
       'test/integration/files.int.ts',
@@ -113,11 +114,12 @@ export const FEATURES = {
       'test/integration/project-attachments.int.ts',
       'test/integration/project-tasks-export.int.ts',
       'test/integration/project-tasks-import.int.ts',
+      'test/integration/orders-pdf.int.ts',
       'docs/api/projects/project-attachments.md',
     ],
     scripts: ['files:purge'],
-    dependencies: ['hucre'],
-    devDependencies: ['read-excel-file'],
+    dependencies: ['hucre', 'pdfmake'],
+    devDependencies: ['read-excel-file', 'unpdf', '@types/pdfmake'],
     envKeys: [],
   },
 } as const satisfies Record<string, Feature>;

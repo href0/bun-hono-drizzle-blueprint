@@ -77,7 +77,7 @@ Error:
 - [auth](auth.md) — 6 endpoint
 - [files](files.md) — 2 endpoint
 - [health](health.md) — 3 endpoint
-- [orders](orders.md) — 11 endpoint
+- [orders](orders.md) — 12 endpoint
 - [partner-credentials](partner-credentials.md) — 10 endpoint
 - [partner-gateway](partner-gateway.md) — 2 endpoint
 - [payment-notifications](payment-notifications.md) — 1 endpoint
@@ -196,6 +196,7 @@ Pesan: `Layanan aktif` (en: `Service online`)
 | `ERR_EXT_TIMEOUT` | 504 | `EXTERNAL_SERVICE_ERROR` | Layanan vendor tidak menjawab tepat waktu |
 | `ERR_EXT_UNREACHABLE` | 502 | `EXTERNAL_SERVICE_ERROR` | Layanan vendor tidak bisa dihubungi |
 | `ERR_FILE_ALREADY_ATTACHED` | 409 | `CONFLICT` | Berkas sudah dipakai data lain; unggah lagi untuk memakainya di tempat lain |
+| `ERR_FILE_CLIENT_GONE` | 400 | `BAD_REQUEST` | Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim |
 | `ERR_FILE_EXPORT_TOO_MANY_ROWS` | 400 | `BAD_REQUEST` | Ekspor berisi lebih banyak baris daripada batas server (`FILES_EXPORT_MAX_ROWS`): persempit filternya |
 | `ERR_FILE_IMAGE_TOO_LARGE` | 400 | `BAD_REQUEST` | Ukuran gambar (lebar × tinggi) melebihi batas server |
 | `ERR_FILE_IMAGES_BUSY` | 503 | `SERVICE_UNAVAILABLE` | Terlalu banyak gambar sedang diproses: tunggu `Retry-After` detik, lalu unggah lagi |
@@ -207,6 +208,7 @@ Pesan: `Layanan aktif` (en: `Service online`)
 | `ERR_FILE_IMPORT_UNREADABLE` | 400 | `BAD_REQUEST` | Buku kerja tidak bisa dibaca: rusak, terkunci kata sandi, atau butuh memori atau waktu melebihi batas server |
 | `ERR_FILE_JOBS_BUSY` | 503 | `SERVICE_UNAVAILABLE` | Terlalu banyak pekerjaan berat (misalnya impor) sedang berjalan: tunggu `Retry-After` detik, lalu kirim lagi |
 | `ERR_FILE_LINK_INVALID` | 403 | `FORBIDDEN` | Tautan berkas sudah kedaluwarsa, diubah, atau bukan buatan server ini: minta tautan baru |
+| `ERR_FILE_PDF_TOO_LARGE` | 400 | `BAD_REQUEST` | PDF butuh memori, waktu, atau ukuran melebihi batas pekerjaan berat server (`FILES_JOB_*`): persempit isinya |
 | `ERR_FILE_STORAGE_UNAVAILABLE` | 503 | `SERVICE_UNAVAILABLE` | Penyimpanan berkas belum diatur di server, atau sedang tidak bisa dipakai |
 | `ERR_FILE_TYPE_UNSUPPORTED` | 400 | `BAD_REQUEST` | Isi berkas bukan JPEG, PNG, WebP, PDF, atau XLSX yang bisa dibaca, apa pun nama dan Content-Type-nya |
 | `ERR_FILE_UPLOAD_INCOMPLETE` | 400 | `BAD_REQUEST` | Koneksi terputus sebelum seluruh berkas diterima |

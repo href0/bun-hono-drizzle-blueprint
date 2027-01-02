@@ -4,6 +4,14 @@ All notable changes to this boilerplate are documented in this file. The format 
 
 ## [Unreleased]
 
+**MINOR.** The files feature makes PDFs: a job of its own lays one out with `pdfmake`, with no file or address of its definition, and the server keeps serving meanwhile. A project takes it without changing its own code or setting a variable, and there is no new migration; `pdfmake` is a new dependency. A project that started with `--no-files` gets none of it. The API contract of the platform only gains error codes (a safe change for `openapi:check`); the example `orders` gains one route.
+
+### Added
+
+- **PDF** (D137, [files.md](docs/standards/files.md) §12): `pdfDownload()` (`src/core/files/pdf/`) makes a PDF from a definition in pdfmake's terms, as data (`PdfDefinition`), in the job `write-pdf` of the runner (D136): a table repeats its header rows on every page it runs over, `{page}` and `{pages}` number the pages in a header or footer line, and the font is Roboto as the pinned `pdfmake` 0.3.16 brings it (Latin, Greek, Cyrillic, Vietnamese). An image, attachment, embedded file or SVG image that points to a path or an address is refused, and nothing is fetched: beside pdfmake's access policies, the job's own `node:fs` and `fetch` open nothing but its fonts and pdfkit's data while it lays out; an image goes in as a `data:` URL. The PDF is made whole before the answer (20 MB at most by default). New error codes: `ERR_FILE_PDF_TOO_LARGE` (beyond the limits of a job) and `ERR_FILE_CLIENT_GONE` (the client left while it was made); a full line is the 503 `ERR_FILE_JOBS_BUSY`. The example `orders` has `GET /orders/:id/pdf?timezone=` (permission `read`).
+- `withoutIdleLimit(c, work)` (`src/core/files/job/idle-limit.ts`): a `GET` that waits for a job is no longer cut by Bun's 10 silent seconds while the job is in line or at work; the limit comes back for the answer.
+- Tests read a PDF back with another library, `unpdf` (a new dev dependency, with `@types/pdfmake`); `setup --no-files` removes the three packages.
+
 ## [6.2.0] - 2027-01-01
 
 **MINOR.** The files feature reads Excel imports and runs heavy work in processes of its own: a workbook is read by a job without environment or database, with limits on time, memory and output, and the server keeps serving meanwhile. A project takes it without changing its own code or setting a variable: every new setting has a default, and there is no new migration. A project that started with `--no-files` gets none of it. The API contract of the platform only gains error codes (a safe change for `openapi:check`); the example `project-tasks` gains two routes.

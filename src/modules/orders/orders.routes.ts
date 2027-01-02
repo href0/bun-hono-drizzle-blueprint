@@ -16,6 +16,10 @@ import {
   updateOrderSchema,
 } from './orders.dto';
 import { ORDER_PERMISSIONS } from './orders.permissions';
+// files:start
+import { FILE_ERRORS, PDF_CONTENT_TYPE } from '../../core/files';
+import { orderPdfQuerySchema } from './orders.dto';
+// files:end
 
 const router = new Hono();
 const tags = ['Orders'];
@@ -103,6 +107,30 @@ router.delete(
   validate({ params: uuidParamSchema }),
   ordersController.remove,
 );
+// files:start
+router.get(
+  '/:id/pdf',
+  describeEndpoint({
+    tags,
+    summary: 'Download a order with its items as a PDF',
+    description:
+      'A file, not JSON: the items in a table that repeats its header on every page, each page numbered. Made by a heavy job (`FILES_JOB_*`) before the answer starts, so a full line is a 503 with `Retry-After`.',
+    response: {
+      status: 200,
+      description: 'The PDF',
+      file: { contentTypes: [PDF_CONTENT_TYPE] },
+    },
+    errors: [
+      404,
+      { status: 400, codes: [FILE_ERRORS.FILE_PDF_TOO_LARGE, FILE_ERRORS.FILE_CLIENT_GONE] },
+      { status: 503, codes: [FILE_ERRORS.FILE_JOBS_BUSY] },
+    ],
+  }),
+  requirePermission(ORDER_PERMISSIONS.read),
+  validate({ params: uuidParamSchema, query: orderPdfQuerySchema }),
+  ordersController.pdf,
+);
+// files:end
 router.post(
   '/:id/restore',
   describeEndpoint({
