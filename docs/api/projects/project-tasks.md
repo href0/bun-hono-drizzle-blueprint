@@ -1404,6 +1404,7 @@ Pesan: `Tugas berhasil diimpor` (en: `Tasks imported successfully`)
 
 | Status | Code | Arti |
 |---|---|---|
+| 400 | `ERR_FILE_CLIENT_GONE` | Klien menutup koneksi sebelum jawabannya siap (PDF belum selesai dibuat, impor belum selesai dibaca); tidak ada yang dikirim atau disimpan |
 | 400 | `ERR_FILE_IMPORT_HEADERS_MISMATCH` | Baris pertama lembar pertama bukan kepala kolom templat: unduh templatnya dan isi di situ |
 | 400 | `ERR_FILE_IMPORT_INVALID_ROWS` | Ada baris yang salah, disebut per sel di `details` (paling banyak 100); tidak ada yang disimpan |
 | 400 | `ERR_FILE_IMPORT_NOT_WORKBOOK` | Yang diimpor harus buku kerja Excel (XLSX), apa pun nama dan Content-Type-nya |
@@ -1428,10 +1429,10 @@ Pesan: `Tugas berhasil diimpor` (en: `Tasks imported successfully`)
 {
   "success": false,
   "status_code": 400,
-  "message": "Baris pertama lembar pertama bukan kepala kolom templat: unduh templatnya dan isi di situ",
+  "message": "Klien menutup koneksi sebelum jawabannya siap (PDF belum selesai dibuat, impor belum selesai dibaca); tidak ada yang dikirim atau disimpan",
   "error": {
     "type": "BAD_REQUEST",
-    "code": "ERR_FILE_IMPORT_HEADERS_MISMATCH",
+    "code": "ERR_FILE_CLIENT_GONE",
     "origin": "APP"
   },
   "request_id": "0192f1d0-7c2e-7a51-9b3e-4f5a6b7c8d9e",

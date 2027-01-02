@@ -283,7 +283,7 @@ describe('readSpreadsheetImport (D136)', () => {
         request: new Request('http://localhost/', { signal: gone.signal }),
       }),
     );
-    expect(left.errorCode).toBe('ERR_FILE_UPLOAD_INCOMPLETE');
+    expect(left.errorCode).toBe('ERR_FILE_CLIENT_GONE');
 
     const oneAtATime = new JobRunner({ ...LIMITS, concurrency: 1, queueLength: 0 });
     const bomb = await onDisk(await workbookBomb(HEADER, 200));

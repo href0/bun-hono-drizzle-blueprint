@@ -6,7 +6,7 @@ import { asActor, unique } from '../helpers/integration';
 import { pdfText } from '../helpers/pdf-text';
 
 /**
- * Example module — one order with its items as a PDF (wave 4 step 6, D137), through createApp() on
+ * Example module — one order with its items as a PDF (D137), through createApp() on
  * a real PostgreSQL and a real job of its own (D136). Removed with the examples, or with the files,
  * by `bun run setup <name>`.
  */

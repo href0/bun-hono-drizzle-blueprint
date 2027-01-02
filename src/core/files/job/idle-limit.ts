@@ -16,7 +16,7 @@ const serverOf = (c: Context): IdleTimer | undefined => {
 /**
  * Runs `work` with Bun's idle limit lifted from the request of `c`, then gives it back. Bun ends a
  * request without a body (a `GET`) that stays silent for 10 seconds, long before a job in line or
- * at work reaches `FILES_JOB_TIMEOUT_SECONDS` (measured on Bun 1.5.0, wave 4 step 5); a request
+ * at work reaches `FILES_JOB_TIMEOUT_SECONDS` (measured on Bun 1.5.0, 2027-01-01); a request
  * with a body is not cut once its body arrived. The limit comes back for the answer itself: a
  * client that stops reading it is still cut. A server started with another `idleTimeout` gets 10 s.
  * For a request without a body only: the limit of a route in `BODY_LIMITS` replaces `c.req.raw`,

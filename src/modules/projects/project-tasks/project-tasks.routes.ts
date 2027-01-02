@@ -106,6 +106,7 @@ parentRouter.post(
           FILE_ERRORS.FILE_IMPORT_TOO_MANY_ROWS,
           FILE_ERRORS.FILE_IMPORT_INVALID_ROWS,
           FILE_ERRORS.FILE_UPLOAD_INCOMPLETE,
+          FILE_ERRORS.FILE_CLIENT_GONE,
         ],
       },
       { status: 503, codes: [FILE_ERRORS.FILE_JOBS_BUSY] },

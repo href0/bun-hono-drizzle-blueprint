@@ -9,7 +9,7 @@ import { asActor, unique } from '../helpers/integration';
 import { samplePng, workbookBomb } from '../helpers/sample-files';
 
 /**
- * Example module — tasks of a project from an Excel workbook (wave 4 step 5, D136), through
+ * Example module — tasks of a project from an Excel workbook (D136), through
  * createApp() on a real PostgreSQL: the template of the route, filled in and sent back, read by a
  * job in its own process, every row or none.
  * Removed with the projects, or with the files, by `bun run setup <name>`.

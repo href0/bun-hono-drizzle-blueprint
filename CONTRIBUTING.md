@@ -29,7 +29,7 @@ Violations are caught automatically: the pre-commit and pre-push hooks block the
 | Raw SQL | [raw-queries.md](docs/standards/raw-queries.md) | A query the builder cannot express |
 | Date & time | [datetime.md](docs/standards/datetime.md) | Any date, time, duration or zone |
 | Cache | [cache.md](docs/standards/cache.md) | Caching, keys, TTLs, rate limits, nonces, Redis |
-| Files | [files.md](docs/standards/files.md) | Storing, reading or attaching a file | <!-- files -->
+| Files | [files.md](docs/standards/files.md) | Storing, reading or attaching a file; Excel or CSV export and import, a PDF, a heavy job | <!-- files -->
 | Logging | [logging.md](docs/standards/logging.md) | Writing logs, redaction, request correlation |
 | Project setup | [project-setup.md](docs/standards/project-setup.md) | Starting a project from this boilerplate; what `bun run setup` renames and removes |
 | Configuration | [configuration.md](docs/standards/configuration.md) | Environment variables |

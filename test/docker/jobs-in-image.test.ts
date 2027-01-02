@@ -69,6 +69,22 @@ describe('jobs in the production image (D136)', () => {
     expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+Roboto-Regular/);
   });
 
+  it('a PDF opens no file of the image that its definition names', async () => {
+    // pdfmake lets every data: URL through and pdfkit opens one that is not base64 as a path: only
+    // the guard of the job, which replaces the readers pdfkit calls, refuses it. This proves it
+    // holds with the packages of the image, not only with those of a developer machine.
+    const path = join(tmpdir(), `jobs-in-image-${crypto.randomUUID()}.json`);
+    await Bun.write(path, JSON.stringify({ content: [{ image: 'data:/../../../etc/hostname' }] }));
+    const messages: Record<string, unknown>[] = [];
+    await runner.run({
+      job: 'write-pdf',
+      args: [path],
+      maxOutputBytes: MB,
+      onMessage: (message) => messages.push(message as Record<string, unknown>),
+    });
+    expect(messages).toEqual([{ refused: 'resource', detail: expect.any(String) as string }]);
+  });
+
   it.skipIf(process.platform !== 'linux')(
     'the malicious workbook is killed at its memory limit, not at its time',
     async () => {

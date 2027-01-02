@@ -161,7 +161,7 @@ async function openOrderPdf(orderId: string, accessToken: string) {
 | `ERR_FILE_LINK_INVALID` | 403 | Tautan kedaluwarsa atau berubah: minta tautan baru |
 | `ERR_FILE_IMAGES_BUSY` | 503 | Tunggu selama header `Retry-After` (detik), lalu unggah lagi |
 | `ERR_FILE_PDF_TOO_LARGE` | 400 | Dokumen terlalu besar untuk dibuat server: persempit isinya |
-| `ERR_FILE_CLIENT_GONE` | 400 | Tidak pernah sampai: dijawab pada koneksi yang sudah ditutup klien sendiri |
+| `ERR_FILE_CLIENT_GONE` | 400 | Tidak pernah sampai: dijawab pada koneksi yang sudah ditutup klien sendiri (saat PDF dibuat atau impor dibaca) |
 | `ERR_FILE_JOBS_BUSY` | 503 | Tunggu selama header `Retry-After` (detik), lalu kirim impor atau minta PDF lagi |
 | `ERR_FILE_STORAGE_UNAVAILABLE` | 503 | Gangguan di server: coba lagi nanti |
 

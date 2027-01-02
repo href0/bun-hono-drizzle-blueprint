@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
 import fs, { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -168,16 +168,39 @@ describe('writePdfJob (D136, D137)', () => {
   });
 
   describe('refuses a definition that points to a file or an address, and fetches nothing', () => {
-    const fetched = spyOn(globalThis, 'fetch');
-    afterAll(() => {
-      expect(fetched).not.toHaveBeenCalled();
-      fetched.mockRestore();
+    // A server of the test's own: a spy on `fetch` would see nothing, since the job replaces
+    // `fetch` while it lays out; this one counts what reaches it.
+    let reached = 0;
+    const listener = Bun.serve({
+      port: 0,
+      fetch: () => {
+        reached += 1;
+        return new Response('x');
+      },
+    });
+    afterAll(async () => {
+      expect(reached).toBe(0);
+      await listener.stop(true);
     });
 
     const cases: readonly [string, unknown][] = [
       ['an image by its path', { content: [{ image: '/etc/hostname' }] }],
       ['an image by a file: URL', { content: [{ image: 'file:///etc/hostname' }] }],
       ['an image by an address', { content: [{ image: 'https://example.com/logo.png' }] }],
+      [
+        'an image of the dictionary by an address that answers',
+        { content: [{ image: 'logo' }], images: { logo: { url: `${listener.url.href}logo.png` } } },
+      ],
+      [
+        'an image inside an SVG by an address that answers',
+        {
+          content: [
+            {
+              svg: `<svg width="10" height="10" xmlns="http://www.w3.org/2000/svg"><image href="${listener.url.href}logo.png" width="5" height="5"/></svg>`,
+            },
+          ],
+        },
+      ],
       [
         'an image of the dictionary by its path',
         { content: [{ image: 'logo' }], images: { logo: '/etc/hostname' } },

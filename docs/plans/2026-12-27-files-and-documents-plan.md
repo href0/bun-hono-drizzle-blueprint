@@ -2,18 +2,18 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | IN PROGRESS — Langkah 1–5 dan perbaikan checkpoint Langkah 4–5 di `main` (PR #50–#57), Langkah 6 di PR-nya sendiri, di `main` begitu di-merge; Langkah 1–4 adalah v6.1.0, Langkah 5 v6.2.0 (tag dan GitHub Release menunggu user); berikutnya Langkah 7 |
+| Status | IN PROGRESS — Langkah 1–6 di `main` (PR #50–#61), Langkah 7 (review penutupan) di PR-nya sendiri; Langkah 1–4 adalah v6.1.0, Langkah 5 v6.2.0 (tag dan GitHub Release menunggu user); berikutnya Langkah 8 |
 | Tanggal | 2026-12-27 |
 | Tujuan | Proyek bisa menerima, menyimpan, dan membagikan berkas dengan aman, mengekspor dan mengimpor Excel, dan membuat PDF, tanpa server berhenti melayani dan tanpa menulis ulang pola itu sendiri (`decisions.md` §3, Wave 4) |
 
 ## Lanjut dari sini
 
-**Posisi repo**: `main` berisi Langkah 1–5 dan perbaikan checkpoint Langkah 4–5 (PR #57); Langkah 6 (PDF) masuk lewat PR-nya sendiri dan belum dirilis. Versi 6.1.0 ada di `7c2d322` (PR #55), versi 6.2.0 di commit rilisnya (PR dari `chore/release-v6.2.0`). Tag `v6.1.0` dan `v6.2.0` belum ada: push tag dari cloud ditolak, jadi user membuatnya dari laptopnya, `v6.1.0` lebih dulu.
+**Posisi repo**: `main` berisi Langkah 1–6 (Langkah 6, PDF, PR #61 di `74bbc7d`, belum dirilis); perbaikan review penutupan (Langkah 7) masuk lewat PR-nya sendiri dari `fix/files-closing-review`. Versi 6.1.0 ada di `7c2d322` (PR #55), versi 6.2.0 di commit rilisnya (PR dari `chore/release-v6.2.0`). Tag `v6.1.0` dan `v6.2.0` belum ada: push tag dari cloud ditolak, jadi user membuatnya dari laptopnya, `v6.1.0` lebih dulu.
 **Sudah diputuskan — jangan tanya lagi**: urutan Wave 4 → tenancy → Wave 1 Langkah 3–7 (2026-12-24); irama rilis D127: yang masuk `main` tidak merusak proyek turunan, jadi setiap bagian di bawah terbit sebagai MINOR begitu selesai; cakupan, urutan, dan D128–D132, semuanya (a); server S3 untuk test: Versity S3 Gateway (2026-12-27); D139 dan D140; D135 (a) `hucre` 1.4.0 dikunci, dipilih user 2027-01-01; temuan checkpoint diperbaiki sebelum Langkah 4 (user, 2027-01-01); D136 (a) menurut usulnya, karena teks Langkah 5 yang disetujui sudah memintanya (2027-01-01, dijalankan otomatis atas izin user); D137 (a) dengan alasan yang sama, karena teks Langkah 6 menyebut `pdfmake` (2027-01-02).
 **Berikutnya, berurutan**:
 
 1. Tag `v6.1.0` dan `v6.2.0` dan GitHub Release-nya oleh user (`git-workflow.md` §1.1 butir 4–5).
-2. Langkah 7: review penutupan seluruh Wave 4, lalu Langkah 8 (dokumen akhir, rilis v6.3.0 dengan PDF).
+2. Langkah 8: dokumen akhir, rilis v6.3.0 dengan PDF. Bahan dari review penutupan: baris D138 di `decisions.md` §1 baru menyebut `project-attachments` (ekspor dan impor di `project-tasks`, PDF di `orders` belum); butir Wave 4 di §3 masih menulis gelombang ini sebagai rencana; blok *Files, left open…* di §3 bisa ditandai khusus fitur `files`.
 
 **Checkpoint Langkah 1–3** (review terpisah pada `37bb159`, isi `a9157dee`: CHANGES REQUESTED, 0 blocker, 3 should fix, 7 catatan). Diperbaiki di `fix/files-checkpoint`:
 
@@ -135,8 +135,8 @@ Diputuskan di awal langkahnya, dengan usul yang sudah ada:
 | 3 | Unduh, tautan, dan pembersihan → **rilis v6.1.0** | 🔍 | ✅ | `37bb159` |
 | 4 | Ekspor Excel dan CSV → ikut **rilis v6.1.0** |  | ✅ | `505da86` |
 | 5 | Pelaksana pekerjaan berat dan impor Excel → **rilis v6.2.0** | 🔍 | ✅ | `661960b` |
-| 6 | PDF |  | ✅ | PR berikutnya setelah #58 |
-| 7 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | ⬜ |  |
+| 6 | PDF |  | ✅ | `74bbc7d` |
+| 7 | Review penutupan (`README.md` → *Review checkpoints*) | 🔍 | 👀 |  |
 | 8 | Dokumen akhir, keputusan ke `decisions.md`, **rilis v6.3.0** |  | ⬜ |  |
 
 Legenda: ⬜ belum · 🔄 dikerjakan · 👀 menunggu review · ✅ selesai · ⏸ ditunda

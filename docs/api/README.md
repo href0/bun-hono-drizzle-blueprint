@@ -196,7 +196,7 @@ Pesan: `Layanan aktif` (en: `Service online`)
 | `ERR_EXT_TIMEOUT` | 504 | `EXTERNAL_SERVICE_ERROR` | Layanan vendor tidak menjawab tepat waktu |
 | `ERR_EXT_UNREACHABLE` | 502 | `EXTERNAL_SERVICE_ERROR` | Layanan vendor tidak bisa dihubungi |
 | `ERR_FILE_ALREADY_ATTACHED` | 409 | `CONFLICT` | Berkas sudah dipakai data lain; unggah lagi untuk memakainya di tempat lain |
-| `ERR_FILE_CLIENT_GONE` | 400 | `BAD_REQUEST` | Klien menutup koneksi sebelum berkasnya selesai dibuat; tidak ada yang dikirim |
+| `ERR_FILE_CLIENT_GONE` | 400 | `BAD_REQUEST` | Klien menutup koneksi sebelum jawabannya siap (PDF belum selesai dibuat, impor belum selesai dibaca); tidak ada yang dikirim atau disimpan |
 | `ERR_FILE_EXPORT_TOO_MANY_ROWS` | 400 | `BAD_REQUEST` | Ekspor berisi lebih banyak baris daripada batas server (`FILES_EXPORT_MAX_ROWS`): persempit filternya |
 | `ERR_FILE_IMAGE_TOO_LARGE` | 400 | `BAD_REQUEST` | Ukuran gambar (lebar × tinggi) melebihi batas server |
 | `ERR_FILE_IMAGES_BUSY` | 503 | `SERVICE_UNAVAILABLE` | Terlalu banyak gambar sedang diproses: tunggu `Retry-After` detik, lalu unggah lagi |
