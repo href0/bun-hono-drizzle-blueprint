@@ -172,6 +172,7 @@ describe('writePdfJob (D136, D137)', () => {
     // `fetch` while it lays out; this one counts what reaches it.
     let reached = 0;
     const listener = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => {
         reached += 1;
@@ -192,7 +193,7 @@ describe('writePdfJob (D136, D137)', () => {
         { content: [{ image: 'logo' }], images: { logo: { url: `${listener.url.href}logo.png` } } },
       ],
       [
-        'an image inside an SVG by an address that answers',
+        'an image inside an SVG by an address that answers (pdfmake reads it as a path)',
         {
           content: [
             {
